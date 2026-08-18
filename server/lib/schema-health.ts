@@ -27,12 +27,18 @@ interface IndexCheck {
   table: string;
 }
 
+interface ConstraintCheck {
+  constraintName: string;
+  table: string;
+}
+
 interface SchemaHealthResult {
   valid: boolean;
   missingTables: string[];
   missingColumns: { table: string; column: string }[];
   missingFKCascades: FKCascadeCheck[];
   missingIndexes: IndexCheck[];
+  missingOrUnvalidatedConstraints: ConstraintCheck[];
   migrationHealth: MigrationHealthResult;
   checkedAt: string;
 }
@@ -137,6 +143,10 @@ const REQUIRED_TABLES = [
   "phase_prerequisite_proxies",
   // Task #2392: Durable publication record (migration 0093)
   "publication_records",
+  // P0 plan-scoped phase settlement + immutable recovery input.
+  "phase_dispositions",
+  "session_inputs",
+  "public_run_debits",
 ];
 
 // ─── Critical columns whose absence would break core runtime paths ─────────
@@ -152,10 +162,50 @@ const REQUIRED_COLUMNS: ColumnCheck[] = [
   { table: "user_sessions", column: "memory_enabled" },
   { table: "user_sessions", column: "display_mode_preference" },
   { table: "user_sessions", column: "reserved_run_balance" },
+  { table: "user_sessions", column: "active_run_claim_id" },
+  { table: "sessions", column: "public_run_claim_id" },
+  { table: "public_run_debits", column: "claim_id" },
+  { table: "public_run_debits", column: "user_session_id" },
+  { table: "public_run_debits", column: "source" },
+  { table: "public_run_debits", column: "account_id" },
+  { table: "public_run_debits", column: "invite_code_id" },
+  { table: "public_run_debits", column: "amount" },
+  { table: "public_run_debits", column: "status" },
+  { table: "public_run_debits", column: "session_id" },
+  { table: "public_run_debits", column: "comparison_group_id" },
+  { table: "public_run_debits", column: "expected_session_count" },
+  { table: "public_run_debits", column: "binding_complete" },
+  { table: "public_run_debits", column: "created_at" },
+  { table: "public_run_debits", column: "updated_at" },
+  { table: "public_run_debits", column: "claimed_at" },
+  { table: "public_run_debits", column: "refunded_at" },
+  { table: "public_run_debits", column: "refund_reason" },
   // Publication state columns (Task #1017)
   { table: "sessions", column: "publication_state" },
   { table: "sessions", column: "output_status" },
   { table: "sessions", column: "final_status" },
+  { table: "sessions", column: "terminal_decision_id" },
+  { table: "sessions", column: "terminal_decision_body_sha256" },
+  { table: "sessions", column: "terminal_committed_at" },
+  { table: "sessions", column: "terminal_commit_source" },
+  { table: "session_inputs", column: "input_text" },
+  { table: "session_inputs", column: "input_sha256" },
+  { table: "session_inputs", column: "receipt_version" },
+  { table: "phase_dispositions", column: "plan_id" },
+  { table: "phase_dispositions", column: "plan_revision" },
+  { table: "phase_dispositions", column: "route_execution_generation" },
+  { table: "phase_dispositions", column: "phase_id" },
+  { table: "phase_dispositions", column: "phase_attempt_id" },
+  { table: "phase_dispositions", column: "attempt_ordinal" },
+  { table: "phase_dispositions", column: "disposition" },
+  { table: "phase_dispositions", column: "canonical" },
+  { table: "phase_dispositions", column: "superseded_at" },
+  { table: "publication_records", column: "publication_id" },
+  { table: "publication_records", column: "internal_body_hash" },
+  { table: "publication_records", column: "rendered_body" },
+  { table: "publication_records", column: "rendered_body_hash" },
+  { table: "publication_records", column: "publication_state" },
+  { table: "publication_records", column: "is_active" },
   // Benchmark diagnostic payload (Task #1823A)
   { table: "auto_benchmark_cases", column: "diagnostic_payload" },
   // Document chunks full-text search
@@ -216,6 +266,17 @@ const REQUIRED_COLUMNS: ColumnCheck[] = [
   { table: "paypal_capture_attempts", column: "idempotency_key" },
   { table: "paypal_capture_attempts", column: "amount_cents" },
   { table: "paypal_capture_attempts", column: "status" },
+  // P0 V1 exact billing settlement (migration 0104)
+  { table: "parse_runs", column: "request_fingerprint_sha256" },
+  { table: "parse_runs", column: "updated_at" },
+  { table: "parse_runs", column: "dispatch_claimed_at" },
+  { table: "parse_runs", column: "billing_reconcile_checked_at" },
+  { table: "credits_ledger", column: "reverses_ledger_id" },
+  { table: "billing_events", column: "settlement_version" },
+  { table: "billing_events", column: "publication_id" },
+  { table: "billing_events", column: "publication_body_sha256" },
+  { table: "billing_events", column: "request_fingerprint_sha256" },
+  { table: "billing_events", column: "reservation_ledger_id" },
   // Task #2666: Output finalization ledger (migration 0101)
   { table: "sessions", column: "output_finalization_ledger" },
 ];
@@ -226,6 +287,50 @@ const REQUIRED_COLUMNS: ColumnCheck[] = [
 const REQUIRED_INDEXES: IndexCheck[] = [
   // Task #2466: unique partial index on verification_id for /verify lookups (migration 0099)
   { indexName: "sessions_verification_id_unique", table: "sessions" },
+  { indexName: "sessions_terminal_decision_id_unique", table: "sessions" },
+  { indexName: "idx_session_inputs_recorded_at", table: "session_inputs" },
+  { indexName: "phase_dispositions_attempt_unique", table: "phase_dispositions" },
+  { indexName: "phase_dispositions_canonical_phase_unique", table: "phase_dispositions" },
+  { indexName: "idx_phase_dispositions_settlement_scope", table: "phase_dispositions" },
+  { indexName: "pub_records_session_version_unique", table: "publication_records" },
+  { indexName: "pub_records_one_active_per_session", table: "publication_records" },
+  { indexName: "idx_publication_records_session_id", table: "publication_records" },
+  { indexName: "credits_ledger_parse_run_lifecycle_unique", table: "credits_ledger" },
+  { indexName: "credits_ledger_reversal_target_unique", table: "credits_ledger" },
+  { indexName: "audit_logs_session_credit_refund_unique", table: "audit_logs" },
+  { indexName: "public_run_debits_session_unique", table: "public_run_debits" },
+  { indexName: "public_run_debits_comparison_group_unique", table: "public_run_debits" },
+  { indexName: "idx_public_run_debits_user_session", table: "public_run_debits" },
+  { indexName: "idx_sessions_public_run_claim_id", table: "sessions" },
+];
+
+const REQUIRED_VALIDATED_CONSTRAINTS: ConstraintCheck[] = [
+  { constraintName: "sessions_terminal_publication_state_not_null", table: "sessions" },
+  { constraintName: "sessions_canonical_terminal_tuple_receipt", table: "sessions" },
+  { constraintName: "session_inputs_hash_shape", table: "session_inputs" },
+  { constraintName: "session_inputs_hash_matches", table: "session_inputs" },
+  { constraintName: "phase_dispositions_disposition_allowed", table: "phase_dispositions" },
+  { constraintName: "phase_dispositions_attempt_ordinal_positive", table: "phase_dispositions" },
+  { constraintName: "credits_ledger_parse_run_id_parse_runs_id_fk", table: "credits_ledger" },
+  { constraintName: "credits_ledger_reverses_ledger_id_fk", table: "credits_ledger" },
+  { constraintName: "billing_events_reservation_ledger_id_fk", table: "billing_events" },
+  { constraintName: "parse_runs_request_fingerprint_shape", table: "parse_runs" },
+  { constraintName: "credits_ledger_v1_reversal_binding", table: "credits_ledger" },
+  { constraintName: "billing_events_v1_exact_settlement", table: "billing_events" },
+  { constraintName: "protocol_tiers_credit_cost_positive", table: "protocol_tiers" },
+  { constraintName: "parse_runs_credits_cost_positive", table: "parse_runs" },
+  { constraintName: "organizations_monthly_credits_used_nonnegative", table: "organizations" },
+  { constraintName: "organizations_auto_overage_disabled_0104", table: "organizations" },
+  { constraintName: "public_run_debits_amount_positive", table: "public_run_debits" },
+  { constraintName: "public_run_debits_status_allowed", table: "public_run_debits" },
+  { constraintName: "public_run_debits_expected_count_positive", table: "public_run_debits" },
+  { constraintName: "public_run_debits_claimed_expected_count", table: "public_run_debits" },
+  { constraintName: "public_run_debits_source_binding", table: "public_run_debits" },
+  { constraintName: "public_run_debits_binding_shape", table: "public_run_debits" },
+  { constraintName: "public_run_debits_user_session_id_fkey", table: "public_run_debits" },
+  { constraintName: "public_run_debits_account_id_fkey", table: "public_run_debits" },
+  { constraintName: "public_run_debits_invite_code_id_fkey", table: "public_run_debits" },
+  { constraintName: "sessions_public_run_claim_id_fkey", table: "sessions" },
 ];
 
 // ─── FK cascade constraints that must have ON DELETE CASCADE ──────────────
@@ -308,6 +413,7 @@ export async function checkSchemaHealth(): Promise<SchemaHealthResult> {
   const missingColumns: { table: string; column: string }[] = [];
   const missingFKCascades: FKCascadeCheck[] = [];
   const missingIndexes: IndexCheck[] = [];
+  const missingOrUnvalidatedConstraints: ConstraintCheck[] = [];
 
   const tableResult = await db.execute(sql`
     SELECT table_name FROM information_schema.tables 
@@ -386,6 +492,30 @@ export async function checkSchemaHealth(): Promise<SchemaHealthResult> {
     }
   } catch (error) {
     console.error("[SCHEMA-HEALTH] Index check failed to execute:", error);
+    missingIndexes.push(...REQUIRED_INDEXES);
+  }
+
+  try {
+    const constraintResult = await db.execute(sql`
+      SELECT c.conname, c.convalidated
+      FROM pg_constraint c
+      JOIN pg_class r ON r.oid = c.conrelid
+      JOIN pg_namespace n ON n.oid = r.relnamespace
+      WHERE n.nspname = 'public'
+    `);
+    const validatedConstraints = new Set(
+      (constraintResult.rows as { conname: string; convalidated: boolean }[])
+        .filter((row) => row.convalidated === true)
+        .map((row) => row.conname),
+    );
+    for (const required of REQUIRED_VALIDATED_CONSTRAINTS) {
+      if (!validatedConstraints.has(required.constraintName)) {
+        missingOrUnvalidatedConstraints.push(required);
+      }
+    }
+  } catch (error) {
+    console.error("[SCHEMA-HEALTH] Constraint validation check failed to execute:", error);
+    missingOrUnvalidatedConstraints.push(...REQUIRED_VALIDATED_CONSTRAINTS);
   }
 
   const migrationHealth = checkMigrationHealth();
@@ -393,11 +523,13 @@ export async function checkSchemaHealth(): Promise<SchemaHealthResult> {
   const result: SchemaHealthResult = {
     valid: missingTables.length === 0 && missingColumns.length === 0 &&
            missingFKCascades.length === 0 && missingIndexes.length === 0 &&
+           missingOrUnvalidatedConstraints.length === 0 &&
            migrationHealth.healthy && !fkCheckFailed,
     missingTables,
     missingColumns,
     missingFKCascades,
     missingIndexes,
+    missingOrUnvalidatedConstraints,
     migrationHealth,
     checkedAt: new Date().toISOString(),
   };

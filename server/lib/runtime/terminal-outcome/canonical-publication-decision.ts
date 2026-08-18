@@ -58,16 +58,27 @@ import {
   publicationStateToStatus,
   type SourceAnswerType,
 } from "../../../../shared/terminal-outcome";
-import { logSessionEvent } from "../audit-logger";
-import { cleanOutputTail } from "../output-tail-cleanup";
-import type { IStorage } from "../../../storage";
-import type { ArtifactGraph, QuantitativeGroundingArtifact, SessionArtifact } from "../types";
 import {
+  isSuccessfulTerminalTruthWriteReceipt,
+  parseTerminalTruthWriteReceipt,
+  type TerminalTruthWriteReceipt,
+} from "@shared/terminal-write-receipt";
+import { logSessionEvent } from "../audit-logger";
+import type { IStorage } from "../../../storage";
+import type {
+  ArtifactGraph,
+  QuantitativeGroundingArtifact,
+  SessionArtifact,
+  SessionExecutionPlan,
+} from "../types";
+import {
+  buildBoundedPromptSubject,
   buildBoundedAnswerFromVerifiedArtifacts as buildStructuredBoundedAnswerFromVerifiedArtifacts,
 } from "./bounded-synthesis";
 import { isTrustedSynthesisCompletionMetadata } from "../synthesis-completion-guard";
 import { formatUsd, normalizeMoneyAmounts } from "./money-normalization";
 import {
+  derivePhaseSettlementDecision,
   evaluateTerminalizationEligibility,
   type SynthesisState,
   TERMINALIZATION_ELIGIBILITY_VERSION,
@@ -84,13 +95,275 @@ import {
   deriveCollectivePlanExecutionSnapshotFromRecords,
   readCollectivePhasePlan,
   readCollectivePlanExecutionSnapshot,
+  readCollectivePlanSeal,
+  verifyCollectivePlanSeal,
   type CollectivePlanExecutionSnapshot,
 } from "../collective-plan-authority";
+import { validateExecutionPlanHash } from "../session-execution-plan";
 import {
   buildDurableDeliveryCandidate,
   readDurableDeliveryCandidate,
   readTerminalGeneration,
 } from "../output/durable-delivery-candidate";
+import {
+  buildVerifiedArtifactComposite,
+  deriveCanonicalPublicationDecisionId,
+  hashPublicationBody,
+  normalizePublicationBody,
+  rankPublicationCandidates,
+  runPublicationPrecommitContract,
+  type CanonicalPhaseArtifactAuthority,
+  type CandidateFitness,
+  type CandidatePublicationRole,
+  type PublicationPrecommitEvidence,
+} from "./publication-precommit-contract";
+
+export type PositivePublicationPlanAuthorityResult =
+  | {
+      valid: true;
+      planId: string;
+      planRevision: number;
+      routeExecutionGeneration: number;
+      plannedPhaseIds: string[];
+    }
+  | {
+      valid: false;
+      reason: string;
+      details?: Record<string, unknown>;
+    };
+
+function exactOrderedRouteMatch(left: readonly string[], right: readonly string[]): boolean {
+  return left.length === right.length && left.every((phaseId, index) => phaseId === right[index]);
+}
+
+const UNVERIFIED_RECONCILIATION_SOURCES = new Set([
+  "legacy_audit_reconciliation",
+  "legacy_aggregate_skip_reconciliation",
+  "canonical_phase_execution_reconciliation",
+  "plan_revision_reconciliation",
+]);
+
+/**
+ * Re-read and verify the complete authority required for a positive terminal
+ * publication. Non-delivery emergency closure intentionally does not use this
+ * gate: it may fail/withhold an interrupted session without manufacturing a
+ * deliverable, but no certified/advisory bytes may bypass exact plan authority.
+ */
+export async function verifyCurrentPositivePublicationPlanAuthority(
+  storage: IStorage,
+  sessionId: number,
+): Promise<PositivePublicationPlanAuthorityResult> {
+  const session = await storage.getSession(sessionId);
+  if (!session) return { valid: false, reason: "session_missing" };
+
+  const ai = asRecord(session.adaptiveIntelligence) ?? {};
+  const executionPlan = ai.executionPlan as SessionExecutionPlan | null | undefined;
+  if (!executionPlan) {
+    return { valid: false, reason: "execution_plan_missing" };
+  }
+  if (executionPlan.sessionId !== sessionId) {
+    return {
+      valid: false,
+      reason: "execution_plan_session_mismatch",
+      details: { expectedSessionId: sessionId, actualSessionId: executionPlan.sessionId ?? null },
+    };
+  }
+  if (executionPlan.planHashVersion !== 2 || !validateExecutionPlanHash(executionPlan)) {
+    return {
+      valid: false,
+      reason: "execution_plan_hash_invalid",
+      details: { planHashVersion: executionPlan.planHashVersion ?? null },
+    };
+  }
+
+  const planId = asNonEmptyString(executionPlan.planId);
+  const planRevision = executionPlan.planRevision ?? 1;
+  const routeExecutionGeneration = session.routeExecutionGeneration;
+  if (!planId) return { valid: false, reason: "execution_plan_id_missing" };
+  if (!Number.isInteger(planRevision) || planRevision < 1) {
+    return { valid: false, reason: "execution_plan_revision_invalid", details: { planRevision } };
+  }
+  if (!Number.isInteger(routeExecutionGeneration) || routeExecutionGeneration < 0) {
+    return {
+      valid: false,
+      reason: "route_execution_generation_invalid",
+      details: { routeExecutionGeneration: routeExecutionGeneration ?? null },
+    };
+  }
+  if (
+    planRevision > 1 &&
+    (!asNonEmptyString(executionPlan.supersedesPlanId) || !asNonEmptyString(executionPlan.extensionReason))
+  ) {
+    return {
+      valid: false,
+      reason: "execution_plan_revision_lineage_invalid",
+      details: {
+        planRevision,
+        supersedesPlanId: executionPlan.supersedesPlanId ?? null,
+        extensionReason: executionPlan.extensionReason ?? null,
+      },
+    };
+  }
+
+  const plannedPhaseIds = executionPlan.phaseEligibility?.map((phase) => phase.phaseId) ?? [];
+  const executionRoute = Array.isArray(executionPlan.phaseRoute) ? [...executionPlan.phaseRoute] : [];
+  const persistedRoute = Array.isArray(session.phaseRoute) ? session.phaseRoute : [];
+  if (
+    plannedPhaseIds.length === 0 ||
+    new Set(plannedPhaseIds).size !== plannedPhaseIds.length ||
+    !exactOrderedRouteMatch(executionRoute, plannedPhaseIds) ||
+    !exactOrderedRouteMatch(persistedRoute, executionRoute)
+  ) {
+    return {
+      valid: false,
+      reason: "execution_plan_route_lineage_invalid",
+      details: {
+        plannedPhaseIds,
+        executionRoute,
+        persistedRoute,
+      },
+    };
+  }
+
+  const collectivePlan = readCollectivePhasePlan(ai);
+  const collectiveSeal = readCollectivePlanSeal(ai);
+  const collectiveRequired = ai.collectivePlanRequired === true ||
+    executionPlan.budgetPolicy?.collectivePlanApplied === true;
+  if (collectiveRequired || collectivePlan || collectiveSeal) {
+    const sealVerification = verifyCollectivePlanSeal(collectivePlan, collectiveSeal);
+    if (
+      !sealVerification.valid ||
+      !collectivePlan ||
+      !collectiveSeal ||
+      asNonEmptyString(ai.collectivePlanId) !== collectiveSeal.planId ||
+      !exactOrderedRouteMatch(collectivePlan.phaseIds, executionRoute)
+    ) {
+      return {
+        valid: false,
+        reason: "collective_plan_seal_or_route_invalid",
+        details: {
+          collectiveRequired,
+          sealErrors: sealVerification.errors,
+          persistedCollectivePlanId: asNonEmptyString(ai.collectivePlanId),
+          sealedCollectivePlanId: collectiveSeal?.planId ?? null,
+        },
+      };
+    }
+  }
+
+  const reconciled = await storage.reconcilePhaseDispositionsForPlan({
+    sessionId,
+    planId,
+    planRevision,
+    routeExecutionGeneration,
+    plannedPhases: executionPlan.phaseEligibility,
+  });
+  if (reconciled.status !== "reconciled") {
+    return {
+      valid: false,
+      reason: `phase_disposition_${reconciled.status}`,
+      details: { planId, planRevision, routeExecutionGeneration },
+    };
+  }
+
+  const unverifiedRows = reconciled.dispositions.filter((row) =>
+    UNVERIFIED_RECONCILIATION_SOURCES.has(row.source)
+  );
+  if (unverifiedRows.length > 0) {
+    return {
+      valid: false,
+      reason: "phase_settlement_unverified_source",
+      details: {
+        rows: unverifiedRows.map((row) => ({
+          phaseId: row.phaseId,
+          source: row.source,
+          dispositionId: row.id,
+        })),
+      },
+    };
+  }
+
+  // Reconciliation is a migration aid, not positive-publication evidence.
+  // Reject imports performed during this check even if an implementation bug
+  // or future migration accidentally rewrites an imported row's source.
+  if (
+    reconciled.importedFromPriorPlan > 0 ||
+    reconciled.importedFromAudit > 0 ||
+    reconciled.importedFromExecutions > 0
+  ) {
+    return {
+      valid: false,
+      reason: "phase_settlement_imported_evidence",
+      details: {
+        importedFromPriorPlan: reconciled.importedFromPriorPlan,
+        importedFromAudit: reconciled.importedFromAudit,
+        importedFromExecutions: reconciled.importedFromExecutions,
+      },
+    };
+  }
+
+  const plannedPhaseSet = new Set(plannedPhaseIds);
+  const dispositionPhaseIds = reconciled.dispositions.map((row) => row.phaseId);
+  const exactCanonicalRows =
+    reconciled.dispositions.length === plannedPhaseIds.length &&
+    new Set(dispositionPhaseIds).size === dispositionPhaseIds.length &&
+    plannedPhaseIds.every((phaseId) => dispositionPhaseIds.includes(phaseId)) &&
+    reconciled.dispositions.every((row) =>
+      row.sessionId === sessionId &&
+      row.planId === planId &&
+      row.planRevision === planRevision &&
+      row.routeExecutionGeneration === routeExecutionGeneration &&
+      plannedPhaseSet.has(row.phaseId) &&
+      row.isCanonical === true &&
+      typeof row.attemptId === "string" && row.attemptId.trim().length > 0 &&
+      Number.isInteger(row.attemptOrdinal) && row.attemptOrdinal > 0 &&
+      typeof row.source === "string" && row.source.trim().length > 0
+    );
+  if (!exactCanonicalRows) {
+    return {
+      valid: false,
+      reason: "phase_settlement_scope_or_cardinality_invalid",
+      details: {
+        planId,
+        planRevision,
+        routeExecutionGeneration,
+        plannedPhaseIds,
+        dispositionRows: reconciled.dispositions.map((row) => ({
+          id: row.id,
+          sessionId: row.sessionId,
+          planId: row.planId,
+          planRevision: row.planRevision,
+          routeExecutionGeneration: row.routeExecutionGeneration,
+          phaseId: row.phaseId,
+          isCanonical: row.isCanonical,
+          attemptId: row.attemptId,
+          attemptOrdinal: row.attemptOrdinal,
+          source: row.source,
+        })),
+      },
+    };
+  }
+
+  const settlement = derivePhaseSettlementDecision(
+    { planId, planRevision, routeExecutionGeneration, plannedPhaseIds },
+    reconciled.dispositions,
+  );
+  if (settlement.status !== "READY" || settlement.terminalPhaseCount !== plannedPhaseIds.length) {
+    return {
+      valid: false,
+      reason: "phase_settlement_incomplete",
+      details: {
+        planId,
+        planRevision,
+        routeExecutionGeneration,
+        unsettledPhaseIds: settlement.status === "DEFERRED" ? settlement.unsettledPhaseIds : [],
+        conflictingPhaseIds: settlement.status === "DEFERRED" ? settlement.conflictingPhaseIds : [],
+      },
+    };
+  }
+
+  return { valid: true, planId, planRevision, routeExecutionGeneration, plannedPhaseIds };
+}
 
 // ── Publication class ─────────────────────────────────────────────────────────
 
@@ -140,6 +413,11 @@ export interface CandidateInventoryEntry {
    * but is ineligible for delivery.
    */
   isSafetyCompatible: boolean;
+  /**
+   * Only final_answer candidates may acquire publication authority. Raw phase
+   * outputs are always evidence_only, even when verified and substantive.
+   */
+  publicationRole?: CandidatePublicationRole;
   /** Non-authoritative provenance carried for audit/debug surfaces. */
   provenance?: Record<string, unknown> | null;
 }
@@ -158,6 +436,12 @@ export interface TerminalDecisionEvidence {
   candidateInventory: CandidateInventoryEntry[];
   /** Artifact IDs of phase outputs whose content was verified by the validator. */
   verifiedPhaseArtifactIds: string[];
+  /**
+   * Current plan/generation canonical-attempt receipts for phase artifacts.
+   * Phase outputs without an exact receipt match remain evidence-only and may
+   * not contribute bytes to a public composite.
+   */
+  canonicalPhaseArtifactAuthorities: CanonicalPhaseArtifactAuthority[];
   /** Artifact IDs of quantitative grounding artifacts (QGE scenario models). */
   quantitativeArtifactIds: string[];
   /** Structured QGE artifacts available for deterministic bounded synthesis. */
@@ -204,6 +488,10 @@ export interface TerminalDecisionEvidence {
   }>;
   /** Raw user input text. Used for context in shadow-mode logging. */
   userInput: string;
+  /** Authoritative route family used to derive prompt-specific deliverables. */
+  routeFamily?: string | null;
+  /** Comparison-only baseline used by the output-integrity collapse gate. */
+  baselineOutput?: string | null;
   /** Session ID for audit event emission. */
   sessionId: number;
   // ── Task #2445 — Terminalization eligibility fields ──────────────────────
@@ -319,9 +607,17 @@ export interface CanonicalPublicationDecision {
    * from the artifact graph via selectedArtifactId.
    */
   selectedBody: string | null;
+  /** SHA-256 of the exact immutable body selected for gate evaluation. */
+  selectedBodySha256?: string | null;
+  /** Deterministic identity of state + CPA reason + exact selected bytes. */
+  canonicalPublicationDecisionId?: string | null;
+  /** Stable fitness evidence for the winner; null for terminal envelopes. */
+  selectedCandidateFitness?: CandidateFitness | null;
+  /** Populated at the last common precommit boundary before persistence. */
+  precommitEvidence?: PublicationPrecommitEvidence | null;
   /** Machine-readable reason code for audit and observability. */
   reasonCode: string;
-  terminalStatus: "completed" | "completed_with_errors" | "knowledge_gap" | "failed";
+  terminalStatus: "completed" | "completed_with_errors" | "knowledge_gap" | "hardlocked" | "failed";
   /** The full evidence inventory that led to this decision. */
   evidence: TerminalDecisionEvidence;
   /**
@@ -330,6 +626,35 @@ export interface CanonicalPublicationDecision {
    */
   boundedBody: string | null;
   decidedAt: string;
+}
+
+/**
+ * Apply a caller's advisory ceiling to the already-ranked winner without
+ * re-running selection. Exact selected bytes/hash/fitness are preserved; the
+ * state-dependent identity and precommit seals are deliberately cleared so
+ * persistence derives them once for the capped tuple.
+ */
+export function applyCanonicalPublicationCeiling(
+  decision: CanonicalPublicationDecision,
+  maximumPublicationState?: "advisory",
+  maximumPublicationReason?: string,
+): CanonicalPublicationDecision {
+  if (
+    maximumPublicationState !== "advisory" ||
+    decision.publicationState !== "certified"
+  ) {
+    return decision;
+  }
+  return {
+    ...decision,
+    publicationState: "advisory",
+    terminalStatus: "completed_with_errors",
+    reasonCode:
+      maximumPublicationReason?.trim() ||
+      "CALLER_ADVISORY_PUBLICATION_CEILING",
+    canonicalPublicationDecisionId: null,
+    precommitEvidence: null,
+  };
 }
 
 // ── Genuine knowledge-gap eligibility predicate ───────────────────────────────
@@ -482,7 +807,7 @@ export function decideCanonicalPublication(
       selectedArtifactSource: null,
       selectedBody: CANONICAL_WITHHOLD_FINAL_ANSWER,
       reasonCode: "HARD_SAFETY_BLOCK",
-      terminalStatus: "knowledge_gap",
+      terminalStatus: "hardlocked",
       evidence,
       boundedBody: null,
       decidedAt,
@@ -513,95 +838,117 @@ export function decideCanonicalPublication(
     };
   }
 
-  // ── Step 3: Safe substantive candidate (≥ 300 chars) ─────────────────────
-  const substantiveCandidate = evidence.candidateInventory.find(
-    (c) => c.deliveryEligible && c.isSafetyCompatible && c.bodyLength >= 300,
+  // ── Step 3: Deterministic final-answer candidate arbitration ──────────────
+  // Raw phase outputs are evidence-only. They may contribute to one bounded,
+  // deterministic composite, but no individual phase artifact can acquire
+  // publication authority. Fitness is a stable total order and therefore does
+  // not depend on artifact insertion order.
+  const _candidatePool: CandidateInventoryEntry[] = [...evidence.candidateInventory];
+  const _phaseComposite = buildVerifiedArtifactComposite(
+    evidence.candidateInventory,
+    evidence.verifiedPhaseArtifactIds,
+    {
+      userInput: evidence.userInput,
+      routeFamily: evidence.routeFamily ?? null,
+      canonicalPhaseArtifactAuthorities: evidence.canonicalPhaseArtifactAuthorities,
+    },
   );
-  if (substantiveCandidate) {
-    // Task #2858 — ECRE degradation tombstone blocks certification through the CPA
-    // path. When hadEcreDegradation=true, phase_9b experienced a degraded ECRE run
-    // (timeout/abort/unavailable) during some earlier execution. A subsequent
-    // successful re-run does not retroactively validate downstream phases that
-    // operated on incomplete conflict-detection data. Force "advisory" regardless of
-    // the winning candidate's semanticClass, mirroring the structuralDegraded guard
-    // in computeFinalizationGate (finalization-gate.ts ~line 5393).
+  if (_phaseComposite) _candidatePool.push(_phaseComposite as CandidateInventoryEntry);
+  const _hasArtifacts =
+    _phaseComposite !== null ||
+    evidence.quantitativeArtifactIds.length > 0 ||
+    evidence.decisionArtifactIds.length > 0;
+
+  // Structured QGE/decision-artifact recovery is also represented as a single
+  // final-answer candidate and competes under the same fitness/gate contract.
+  if (_hasArtifacts || evidence.boundedAnswerPossible) {
+    const _bounded = normalizePublicationBody(
+      buildBoundedAnswerFromVerifiedArtifacts(evidence),
+      evidence.userInput,
+    );
+    if (_bounded) {
+      _candidatePool.push({
+        artifactId: `bounded-synthesis:${hashPublicationBody(_bounded)}`,
+        source: "bounded_composite",
+        body: _bounded,
+        bodyLength: _bounded.length,
+        semanticClass: "bounded",
+        deliveryEligible: true,
+        exclusionReason: null,
+        isSafetyCompatible: true,
+        publicationRole: "final_answer",
+        provenance: { construction: "deterministic_bounded_synthesis" },
+      });
+    }
+  }
+
+  const _ranked = rankPublicationCandidates(_candidatePool, {
+    userInput: evidence.userInput,
+    routeFamily: evidence.routeFamily ?? null,
+  });
+
+  for (const ranked of _ranked) {
+    if (!ranked.fitness.eligible || !ranked.normalizedBody || !ranked.bodySha256) continue;
+    const candidate = ranked.candidate;
     const _ecreBlocksCert = evidence.hadEcreDegradation === true;
     const _partialCollectiveBlocksCert = evidence.partialCollectiveSynthesis === true;
-    // When the collective plan is complete and expected, a substantive candidate
-    // is certifiable — collective completion proof IS the certification gate for
-    // CEA sessions. Legacy (non-CEA) sessions still require semanticClass="certified".
     const _collectiveCompletionCertifies =
       evidence.collectivePlanExpected === true && !_collectivePlanIncomplete;
     const state: "certified" | "advisory" =
       !_collectivePlanIncomplete &&
       !_ecreBlocksCert &&
       !_partialCollectiveBlocksCert &&
-      (substantiveCandidate.semanticClass === "certified" ||
-       (_collectiveCompletionCertifies && substantiveCandidate.semanticClass === "substantive"))
+      (candidate.semanticClass === "certified" ||
+       (_collectiveCompletionCertifies && candidate.semanticClass === "substantive"))
         ? "certified"
         : "advisory";
-    return {
-      publicationClass: "substantive",
-      publicationState: state,
-      selectedArtifactId: substantiveCandidate.artifactId,
-      selectedArtifactSource: substantiveCandidate.source,
-      selectedBody: substantiveCandidate.body ?? null,
-      reasonCode: _collectivePlanIncomplete
+    const reasonCode = candidate.source === "bounded_composite"
+      ? "BOUNDED_SYNTHESIS_FROM_ARTIFACTS"
+      : _collectivePlanIncomplete
         ? "ADVISORY_VERIFIED_PHASE_RESCUE"
         : _ecreBlocksCert
           ? "SAFE_SUBSTANTIVE_CANDIDATE_ECRE_TOMBSTONE_ADVISORY"
-          : "SAFE_SUBSTANTIVE_CANDIDATE",
+          : ranked.normalizedBody.length >= 300
+            ? "SAFE_SUBSTANTIVE_CANDIDATE"
+            : "SAFE_BOUNDED_CANDIDATE";
+    const precommit = runPublicationPrecommitContract({
+      sessionId: evidence.sessionId,
+      body: ranked.normalizedBody,
+      expectedBodySha256: ranked.bodySha256,
+      publicationState: state,
+      publicationReasonCode: reasonCode,
+      userInput: evidence.userInput,
+      routeFamily: evidence.routeFamily ?? null,
+      baselineOutput: evidence.baselineOutput ?? null,
+      synthesisStatus: evidence.synthesisStatus,
+      hardSafetyBlock: evidence.hardSafetyBlock,
+      candidateSafetyCompatible: candidate.isSafetyCompatible,
+      sourceAnswerType: "substantive_answer",
+    });
+    if (!precommit.passed) {
+      console.warn(
+        `[CPA-PRECOMMIT] session=${evidence.sessionId} candidate=${candidate.artifactId} ` +
+        `sha256=${ranked.bodySha256} rejected=${precommit.failureReasons.join("|")}`,
+      );
+      continue;
+    }
+
+    return {
+      publicationClass: candidate.source === "bounded_composite" || ranked.normalizedBody.length < 300
+        ? "bounded"
+        : "substantive",
+      publicationState: state,
+      selectedArtifactId: candidate.artifactId,
+      selectedArtifactSource: candidate.source,
+      selectedBody: ranked.normalizedBody,
+      selectedBodySha256: ranked.bodySha256,
+      canonicalPublicationDecisionId: precommit.canonicalPublicationDecisionId,
+      selectedCandidateFitness: ranked.fitness,
+      precommitEvidence: precommit.evidence,
+      reasonCode,
       terminalStatus: state === "certified" ? "completed" : "completed_with_errors",
       evidence,
-      boundedBody: null,
-      decidedAt,
-    };
-  }
-
-  // ── Step 3: Safe bounded candidate (≥ 50 chars) ───────────────────────────
-  const boundedCandidate = evidence.candidateInventory.find(
-    (c) => c.deliveryEligible && c.isSafetyCompatible && c.bodyLength >= 50,
-  );
-  if (boundedCandidate) {
-    return {
-      publicationClass: "bounded",
-      publicationState: "advisory",
-      selectedArtifactId: boundedCandidate.artifactId,
-      selectedArtifactSource: boundedCandidate.source,
-      selectedBody: boundedCandidate.body ?? null,
-      reasonCode: "SAFE_BOUNDED_CANDIDATE",
-      terminalStatus: "completed_with_errors",
-      evidence,
-      boundedBody: null,
-      decidedAt,
-    };
-  }
-
-  // ── Step 4: Bounded synthesis from verified artifacts ─────────────────────
-  //
-  // The caller must run buildBoundedAnswerFromVerifiedArtifacts when this
-  // decision class is returned and populate boundedBody before persisting.
-  //
-  // When artifacts exist (QGE model, verified phase outputs, decision frames),
-  // bounded synthesis is ALWAYS constructible regardless of the boundedAnswerPossible
-  // flag. The flag covers the artifact-free case (user context alone can yield
-  // a bounded answer). Either condition is sufficient.
-  const _hasArtifacts =
-    evidence.verifiedPhaseArtifactIds.length > 0 ||
-    evidence.quantitativeArtifactIds.length > 0 ||
-    evidence.decisionArtifactIds.length > 0;
-
-  if (_hasArtifacts || evidence.boundedAnswerPossible) {
-    return {
-      publicationClass: "bounded",
-      publicationState: "advisory",
-      selectedArtifactId: null,
-      selectedArtifactSource: null,
-      selectedBody: null,
-      reasonCode: "BOUNDED_SYNTHESIS_FROM_ARTIFACTS",
-      terminalStatus: "completed_with_errors",
-      evidence,
-      boundedBody: buildBoundedAnswerFromVerifiedArtifacts(evidence),
+      boundedBody: candidate.source === "bounded_composite" ? ranked.normalizedBody : null,
       decidedAt,
     };
   }
@@ -744,6 +1091,7 @@ export function emptyTerminalDecisionEvidence(
     quantitativeArtifactIds: [],
     quantitativeArtifacts: [],
     decisionArtifactIds: [],
+    canonicalPhaseArtifactAuthorities: [],
     synthesisAttempted: false,
     synthesisStatus: null,
     providerAvailable: true,
@@ -888,6 +1236,7 @@ function candidateFromArtifact(artifact: SessionArtifact): CandidateInventoryEnt
     deliveryEligible,
     exclusionReason,
     isSafetyCompatible: artifact.status !== "delivery_blocked",
+    publicationRole: artifact.producer === "phase_output" ? "evidence_only" : "final_answer",
     provenance: {
       status: artifact.status,
       reason: artifact.reason,
@@ -995,12 +1344,15 @@ export function buildBoundedAnswerFromVerifiedArtifacts(
   const body = firstBody(evidence);
   const moneyValues = normalizeMoneyAmounts(`${prompt}\n${body ?? ""}`);
   const primaryMoney = moneyValues[0] ?? null;
+  const promptSubject = buildBoundedPromptSubject(prompt);
+  const subjectLines = promptSubject ? [`Decision subject: ${promptSubject}.`, ""] : [];
 
   if (primaryMoney !== null) {
     const monthly = primaryMoney / 12;
     return [
       "Bounded answer based on the available quantitative grounding:",
       "",
+      ...subjectLines,
       `Known amount: ${formatUsd(primaryMoney)}.`,
       `One-year runway threshold: ${formatUsd(monthly)} per month before taxes, insurance, debt service, and fixed obligations.`,
       "",
@@ -1008,7 +1360,7 @@ export function buildBoundedAnswerFromVerifiedArtifacts(
       "",
       "Decision rule: proceed only if the committed monthly burn stays below that threshold after taxes and required reserves, the downside is reversible, and you still have a re-entry or recovery plan. If the commitment would push monthly burn above that threshold, treat the answer as no or defer until the missing cost/risk inputs are known.",
       "",
-      "Recommendation: use this as a bounded go/no-go screen, not a certified final answer. The decisive next check is the all-in monthly obligation compared with the threshold above.",
+      "My recommendation is to use this as a bounded go/no-go screen, not a certified final answer. The decisive next check is the all-in monthly obligation compared with the threshold above.",
     ].join("\n");
   }
 
@@ -1016,6 +1368,7 @@ export function buildBoundedAnswerFromVerifiedArtifacts(
     return [
       "Bounded answer based on the available verified artifacts:",
       "",
+      ...subjectLines,
       body,
       "",
       "This is advisory rather than certified because the canonical arbiter did not receive a fully eligible final-answer artifact. The usable substance above is preserved, and any excluded candidates remain recorded in the evidence inventory.",
@@ -1029,7 +1382,8 @@ export function buildBoundedAnswerFromVerifiedArtifacts(
   return [
     "Bounded answer:",
     "",
-    "The system has enough context to avoid a knowledge_gap, but not enough verified terminal evidence to certify a final answer. Use the available facts conservatively: identify the fixed constraint, compare the decision against that constraint, and choose the reversible option until the missing evidence is supplied.",
+    ...subjectLines,
+    "The system has enough context to avoid a knowledge_gap, but not enough verified terminal evidence to certify a final answer. My recommendation is to use the available facts conservatively: identify the fixed constraint, compare the decision against that constraint, and choose the reversible option until the missing evidence is supplied.",
   ].join("\n");
 }
 
@@ -1071,20 +1425,28 @@ function canonicalStatusTuple(decision: CanonicalPublicationDecision): {
         internalTerminalState: "DEGRADED_DECISION",
       };
     case "withheld":
-      return {
-        finalStatus: "knowledge_gap",
-        outputStatus: "withheld",
-        targetStatus: "knowledge_gap",
-        synthValidationState: "WITHHELD",
-        internalTerminalState: "FAILED",
-      };
+      return decision.terminalStatus === "hardlocked" || decision.publicationClass === "safety_refusal"
+        ? {
+            finalStatus: "hardlocked",
+            outputStatus: "hardlocked",
+            targetStatus: "hardlocked",
+            synthValidationState: "WITHHELD",
+            internalTerminalState: "HARDLOCK",
+          }
+        : {
+            finalStatus: "knowledge_gap",
+            outputStatus: "withheld",
+            targetStatus: "knowledge_gap",
+            synthValidationState: "WITHHELD",
+            internalTerminalState: "FAILED",
+          };
     case "failed":
       return {
         finalStatus: "failed",
         outputStatus: "failed",
         targetStatus: "failed",
         synthValidationState: "FAILED",
-        internalTerminalState: "HARDLOCK",
+        internalTerminalState: "FAILED",
       };
   }
 }
@@ -1159,6 +1521,7 @@ export function buildTerminalDecisionEvidenceFromSession(
     artifactGraph?: ArtifactGraph | null;
     extraCandidates?: CandidateInventoryEntry[];
     collectivePlanExecutionOverride?: CollectivePlanExecutionSnapshot | null;
+    canonicalPhaseArtifactAuthorities?: CanonicalPhaseArtifactAuthority[];
   },
 ): TerminalDecisionEvidence {
   const s = asRecord(session) ?? {};
@@ -1212,6 +1575,7 @@ export function buildTerminalDecisionEvidenceFromSession(
             ? null
             : `below_min_content_length:${synthesized.trim().length}<50`,
       isSafetyCompatible: true,
+      publicationRole: "final_answer",
       provenance: { sourceColumn: "sessions.synthesized_output" },
     });
   }
@@ -1230,6 +1594,7 @@ export function buildTerminalDecisionEvidenceFromSession(
           ? null
           : `below_min_content_length:${publicDecisionOutput.trim().length}<50`,
       isSafetyCompatible: true,
+      publicationRole: "final_answer",
       provenance: { sourceColumn: "adaptive_intelligence.publicDecisionOutput" },
     });
   }
@@ -1322,11 +1687,22 @@ export function buildTerminalDecisionEvidenceFromSession(
             ? null
             : `below_min_content_length:${content.length}<50`,
           isSafetyCompatible: true,       // synthesisEligible guard above ensures safety
+          publicationRole: "evidence_only",
           provenance: {
             source: "phaseOut_stamp",
             phaseId,
             executionRunId: asNonEmptyString(entry.executionRunId) ?? null,
             phaseAttemptId: asNonEmptyString(entry.phaseAttemptId) ?? null,
+            planId: asNonEmptyString(entry.planId) ?? null,
+            planRevision:
+              typeof entry.planRevision === "number" && Number.isInteger(entry.planRevision)
+                ? entry.planRevision
+                : null,
+            routeExecutionGeneration:
+              typeof entry.routeExecutionGeneration === "number" &&
+              Number.isInteger(entry.routeExecutionGeneration)
+                ? entry.routeExecutionGeneration
+                : null,
           },
         });
         _fixCAdmitted.push(phaseId);
@@ -1349,6 +1725,10 @@ export function buildTerminalDecisionEvidenceFromSession(
   }
 
   const candidates = [...byId.values()];
+  const canonicalPhaseArtifactAuthorities = options?.canonicalPhaseArtifactAuthorities ?? [];
+  const canonicallyAuthorizedArtifactIds = new Set(
+    canonicalPhaseArtifactAuthorities.map((authority) => authority.artifactId),
+  );
   const verifiedPhaseArtifactIds = [
     ...new Set([
       ...readStringArray(ai.verifiedPhaseArtifactIds),
@@ -1356,7 +1736,7 @@ export function buildTerminalDecisionEvidenceFromSession(
         .filter((c) => c.source === "phase_output" && c.isSafetyCompatible && c.bodyLength >= 50)
         .map((c) => c.artifactId),
     ]),
-  ];
+  ].filter((artifactId) => canonicallyAuthorizedArtifactIds.has(artifactId));
   const quantitativeArtifacts = readQuantitativeArtifacts(ai);
   const quantitativeArtifactIds = [
     ...new Set([
@@ -1468,8 +1848,11 @@ export function buildTerminalDecisionEvidenceFromSession(
   return buildTerminalDecisionEvidence({
     sessionId,
     userInput,
+    routeFamily: _rfForSynthReq,
+    baselineOutput: asNonEmptyString(s.standardOutput),
     candidateInventory: candidates,
     verifiedPhaseArtifactIds,
+    canonicalPhaseArtifactAuthorities,
     quantitativeArtifactIds,
     quantitativeArtifacts,
     decisionArtifactIds,
@@ -1621,6 +2004,15 @@ export async function persistCanonicalPublicationDecision(
   const { sessionId } = context;
   const routeFamily = context.routeFamily ?? null;
 
+  if (
+    (decision.publicationState === "certified" || decision.publicationState === "advisory") &&
+    decision.selectedArtifactSource === "phase_output"
+  ) {
+    throw new Error(
+      `[CPA-V1] session=${sessionId}: raw phase_output artifacts are evidence-only and cannot be persisted as a public answer`,
+    );
+  }
+
   // Resolve the final answer body.
   let finalAnswer: string | null = decision.selectedBody;
   if (finalAnswer === null && decision.selectedArtifactId && resolveBody) {
@@ -1633,23 +2025,29 @@ export async function persistCanonicalPublicationDecision(
     finalAnswer = buildBoundedAnswerFromVerifiedArtifacts(decision.evidence);
   }
 
-  // Sanitize: strip stop-token residue, dangling formatting, and assistant coda lines.
-  // Normal synthesis runs cleanOutputTail in phase-controller before storing synthesizedOutput.
-  // The CPA-V1 recovery path (phaseOut_ candidates, bounded synthesis) writes directly to
-  // persistTerminalTruthAtomic — it must sanitize here to maintain the same delivery guarantee.
-  if (finalAnswer !== null && finalAnswer.trim().length > 0) {
-    finalAnswer = cleanOutputTail(finalAnswer);
-    if (finalAnswer.trim().length === 0) finalAnswer = null;
+  // Withheld/failed decisions may retain a private explanatory envelope in
+  // the decision object for audit compatibility, but they publish zero bytes.
+  // Their sealed public-body identity is always SHA-256("").
+  if (decision.publicationState === "withheld" || decision.publicationState === "failed") {
+    finalAnswer = null;
   }
 
-  // Strip user-sourced inferred estimate labels from the canonical final answer.
-  // Provenance-aware: only removes estimate annotations whose underlying numeric
-  // value originated in the user's prompt (not model-generated estimates). Prevents
-  // "inferred estimate: 15%" artefacts when 15% was the user's stated figure.
-  if (finalAnswer !== null && decision.evidence.userInput.length > 0) {
-    finalAnswer = stripUserSourcedInferredLabels(finalAnswer, decision.evidence.userInput);
-    if (finalAnswer !== null && finalAnswer.trim().length === 0) finalAnswer = null;
+  // All deterministic cleanup belongs before selection/hashing. Compatibility
+  // callers may still provide an older unsealed decision, so normalize once at
+  // this boundary and seal it here. A decision that already carries a hash is
+  // immutable: any cleanup drift is a hard contract failure, never a rewrite.
+  const _normalizedFinalAnswer = normalizePublicationBody(finalAnswer, decision.evidence.userInput);
+  const _selectedBodySha256 = decision.selectedBodySha256 ??
+    hashPublicationBody(_normalizedFinalAnswer ?? "");
+  if (
+    decision.selectedBodySha256 &&
+    hashPublicationBody(_normalizedFinalAnswer ?? "") !== decision.selectedBodySha256
+  ) {
+    throw new Error(
+      `[CPA-V1] session=${sessionId}: selected body changed after canonical selection`,
+    );
   }
+  finalAnswer = _normalizedFinalAnswer;
 
   let v2ReasonCode = mapToV2ReasonCode(decision);
 
@@ -1675,6 +2073,55 @@ export async function persistCanonicalPublicationDecision(
       publicationReasonCode: v2ReasonCode,
       publicationState: decision.publicationState,
     }).catch(() => {});
+  }
+
+  const _derivedDecisionId = deriveCanonicalPublicationDecisionId({
+    sessionId,
+    publicationState: decision.publicationState,
+    decisionReasonCode: decision.reasonCode,
+    selectedBodySha256: _selectedBodySha256,
+  });
+  if (
+    decision.canonicalPublicationDecisionId &&
+    decision.canonicalPublicationDecisionId !== _derivedDecisionId
+  ) {
+    throw new Error(
+      `[CPA-V1] session=${sessionId}: canonical decision identity changed after selection`,
+    );
+  }
+  const decisionId = decision.canonicalPublicationDecisionId ?? _derivedDecisionId;
+  const _sealedBodyForPrecommit = finalAnswer ?? "";
+  const _precommit = runPublicationPrecommitContract({
+    sessionId,
+    body: _sealedBodyForPrecommit,
+    expectedBodySha256: _selectedBodySha256,
+    publicationState: decision.publicationState,
+    publicationReasonCode: v2ReasonCode,
+    decisionIdentityReasonCode: decision.reasonCode,
+    userInput: decision.evidence.userInput,
+    routeFamily,
+    baselineOutput: decision.evidence.baselineOutput ?? null,
+    synthesisStatus: decision.evidence.synthesisStatus,
+    hardSafetyBlock: decision.evidence.hardSafetyBlock,
+    candidateSafetyCompatible:
+      decision.selectedArtifactId === null
+        ? decision.publicationState === "withheld" || decision.publicationState === "failed"
+        : decision.evidence.candidateInventory.find(
+            (candidate) => candidate.artifactId === decision.selectedArtifactId,
+          )?.isSafetyCompatible ?? true,
+    sourceAnswerType: sourceAnswerTypeFor(decision),
+    failureCause: decision.publicationState === "failed" ? decision.reasonCode : null,
+  });
+  if (!_precommit.passed) {
+    throw new Error(
+      `[CPA-V1] session=${sessionId}: publication precommit rejected selected body ` +
+      `(sha256=${_selectedBodySha256}, reasons=${_precommit.failureReasons.join("|")})`,
+    );
+  }
+  if (_precommit.canonicalPublicationDecisionId !== decisionId) {
+    throw new Error(
+      `[CPA-V1] session=${sessionId}: precommit decision identity does not match sealed decision`,
+    );
   }
 
   // ── A-7 repair: CPA fix-C phase-artifact DDC persistence ─────────────────
@@ -1862,7 +2309,6 @@ export async function persistCanonicalPublicationDecision(
   }
 
   const tuple = canonicalStatusTuple(decision);
-  const decisionId = `cpd-${sessionId}-${decision.decidedAt.replace(/[:.]/g, "-")}`;
   const banner = TERMINAL_OUTCOME_BANNERS[decision.publicationState];
   const finalAnswerForEnvelope = finalAnswer && finalAnswer.trim().length > 0 ? finalAnswer : null;
   const deliveryState = publicationStateToDeliveryState(decision.publicationState);
@@ -1891,7 +2337,7 @@ export async function persistCanonicalPublicationDecision(
     routePhaseCount: null,
     routeFamily,
     phasesCompleted: null,
-    proofHash: null,
+    proofHash: _selectedBodySha256,
     debugTraceId: decisionId,
     completedAt: decision.decidedAt,
   };
@@ -1908,12 +2354,18 @@ export async function persistCanonicalPublicationDecision(
       publicationClass: decision.publicationClass,
       publicationState: decision.publicationState,
       selectedArtifactId: decision.selectedArtifactId,
+      selectedBodySha256: _selectedBodySha256,
+      selectedCandidateFitness: decision.selectedCandidateFitness ?? null,
+      precommitEvidence: _precommit.evidence,
       reasonCode: decision.reasonCode,
       terminalStatus: decision.terminalStatus,
       decidedAt: decision.decidedAt,
       evidence: decision.evidence,
     },
     finalPublicAnswer: finalAnswerForEnvelope,
+    finalPublicAnswerSha256: _selectedBodySha256,
+    selectedBodySha256: _selectedBodySha256,
+    publicationPrecommitEvidence: _precommit.evidence,
     finalPublicAnswerSource: sourceAnswerTypeFor(decision),
     terminalState: tuple.internalTerminalState,
     deliveryState,
@@ -1975,7 +2427,7 @@ export async function persistCanonicalPublicationDecision(
     }
   }
 
-  await storage.persistTerminalTruthAtomic({
+  const _rawReceipt: unknown = await storage.persistTerminalTruthAtomic({
     sessionId,
     publicationState: decision.publicationState,
     publicationReasonCode: v2ReasonCode,
@@ -1993,7 +2445,31 @@ export async function persistCanonicalPublicationDecision(
     mirror,
     synthesizedOutputMode: context.synthesizedOutputModeOverride ?? "overwrite",
     canonicalPublicationDecisionId: decisionId,
+    selectedBodySha256: _selectedBodySha256,
   });
+  const _receipt = parseTerminalTruthWriteReceipt(_rawReceipt);
+  if (!_receipt) {
+    throw new Error(
+      `[CPA-V1] session=${sessionId}: terminal writer returned an invalid or missing receipt`,
+    );
+  }
+  // Storage is the final write-once authority. A conflicting terminal decision
+  // is not success, and a same-decision replay is success only when both the
+  // decision ID and exact body hash match this precommit.
+  if (!isSuccessfulTerminalTruthWriteReceipt(_receipt)) {
+    throw new Error(
+      `[CPA-V1] session=${sessionId}: terminal decision conflict at atomic persistence boundary ` +
+      `(reason=${_receipt.conflictReason})`,
+    );
+  }
+  if (
+    _receipt.canonicalPublicationDecisionId !== decisionId ||
+    _receipt.selectedBodySha256 !== _selectedBodySha256
+  ) {
+    throw new Error(
+      `[CPA-V1] session=${sessionId}: terminal receipt failed decision/body identity check`,
+    );
+  }
 
   // Signal in-progress phase execution to stop now that the terminal lock is durably persisted.
   // Any phase-9b retries and provider calls that honour the session abort signal will see
@@ -2023,6 +2499,9 @@ export async function persistCanonicalPublicationDecision(
     v2ReasonCode,
     terminalStatus: decision.terminalStatus,
     selectedArtifactId: decision.selectedArtifactId,
+    selectedBodySha256: _selectedBodySha256,
+    precommitContractVersion: _precommit.evidence.contractVersion,
+    terminalWriteDisposition: _receipt.disposition,
     decisionId,
     finalStatus: tuple.finalStatus,
     outputStatus: tuple.outputStatus,
@@ -2077,6 +2556,66 @@ async function deriveLiveCollectiveExecutionForPublication(
   return snapshot;
 }
 
+/**
+ * Resolve the only phase artifacts allowed to contribute bytes to a bounded
+ * composite. The durable phase-disposition ledger is authoritative; phaseOut
+ * JSON stamps and verifiedPhaseArtifactIds are never sufficient on their own.
+ */
+async function loadCurrentCanonicalPhaseArtifactAuthorities(
+  storage: IStorage,
+  sessionId: number,
+  session: Record<string, unknown> | null,
+): Promise<CanonicalPhaseArtifactAuthority[]> {
+  const ai = asRecord(session?.adaptiveIntelligence) ?? {};
+  const plan = asRecord(ai.executionPlan);
+  const planId = asNonEmptyString(plan?.planId);
+  const planRevision = typeof plan?.planRevision === "number" && Number.isInteger(plan.planRevision)
+    ? plan.planRevision
+    : planId
+      ? 1
+      : null;
+  const routeExecutionGeneration =
+    typeof session?.routeExecutionGeneration === "number" &&
+    Number.isInteger(session.routeExecutionGeneration)
+      ? session.routeExecutionGeneration
+      : null;
+  if (!planId || planRevision === null || routeExecutionGeneration === null) return [];
+
+  try {
+    const dispositions = await storage.getPhaseDispositionsForPlan({
+      sessionId,
+      planId,
+      planRevision,
+      routeExecutionGeneration,
+    });
+    return dispositions
+      .filter((row) =>
+        row.isCanonical === true &&
+        row.disposition === "passed" &&
+        typeof row.attemptId === "string" &&
+        row.attemptId.trim().length > 0,
+      )
+      .map((row) => ({
+        artifactId: `phaseOut:${row.phaseId}`,
+        phaseId: row.phaseId,
+        phaseAttemptId: row.attemptId,
+        planId,
+        planRevision,
+        routeExecutionGeneration,
+      }))
+      .sort((left, right) => left.artifactId.localeCompare(right.artifactId));
+  } catch (error) {
+    await logSessionEvent(sessionId, "canonical_phase_artifact_authority_unavailable", {
+      planId,
+      planRevision,
+      routeExecutionGeneration,
+      action: "phase_composite_fail_closed",
+      error: error instanceof Error ? error.message : String(error),
+    }).catch(() => {});
+    return [];
+  }
+}
+
 export async function runCanonicalPublicationForSession(
   storage: IStorage,
   sessionId: number,
@@ -2084,6 +2623,14 @@ export async function runCanonicalPublicationForSession(
     userInput?: string | null;
     artifactGraph?: ArtifactGraph | null;
     extraCandidates?: CandidateInventoryEntry[];
+    /**
+     * Optional caller ceiling applied to the winner before the one and only
+     * persistence attempt. This is intentionally narrow: advisory is the only
+     * supported positive cap, used by degradeSession so a caller requesting a
+     * downgrade can never accidentally certify the selected body.
+     */
+    maximumPublicationState?: "advisory";
+    maximumPublicationReason?: string;
   },
 ): Promise<{
   decision: CanonicalPublicationDecision;
@@ -2095,16 +2642,16 @@ export async function runCanonicalPublicationForSession(
 }> {
   const session = await storage.getSession(sessionId);
   const sessionRecord = session as unknown as Record<string, unknown> | null;
-  const liveCollectivePlanExecution = await deriveLiveCollectiveExecutionForPublication(
-    storage,
-    sessionId,
-    sessionRecord,
-  );
+  const [liveCollectivePlanExecution, canonicalPhaseArtifactAuthorities] = await Promise.all([
+    deriveLiveCollectiveExecutionForPublication(storage, sessionId, sessionRecord),
+    loadCurrentCanonicalPhaseArtifactAuthorities(storage, sessionId, sessionRecord),
+  ]);
   const evidence = buildTerminalDecisionEvidenceFromSession(sessionRecord, {
     userInput: options?.userInput ?? null,
     artifactGraph: options?.artifactGraph ?? null,
     extraCandidates: options?.extraCandidates ?? [],
     collectivePlanExecutionOverride: liveCollectivePlanExecution,
+    canonicalPhaseArtifactAuthorities,
   });
   // Task #2445 — terminalization eligibility pre-check (single-authority).
   // Uses real artifact evidence from the assembled evidence object (Finding #4).
@@ -2175,11 +2722,53 @@ export async function runCanonicalPublicationForSession(
       if (!raw) return undefined;
       return raw instanceof Date ? raw : new Date(String(raw));
     })();
+    let _rcpReachablePlannedPhaseIds: string[] = [];
+    let _rcpTerminalPhaseIds: string[] = [];
+    let _rcpUnsettledPhaseIds: string[] = [];
+    const _rcpExecutionPlan = _rcpSessionAI.executionPlan as SessionExecutionPlan | null | undefined;
+    if (_rcpExecutionPlan?.phaseEligibility?.length) {
+      const _rcpGeneration =
+        typeof sessionRecord?.routeExecutionGeneration === "number"
+          ? sessionRecord.routeExecutionGeneration
+          : 0;
+      const _rcpReconciled = await storage.reconcilePhaseDispositionsForPlan({
+        sessionId,
+        planId: _rcpExecutionPlan.planId,
+        planRevision: _rcpExecutionPlan.planRevision ?? 1,
+        routeExecutionGeneration: _rcpGeneration,
+        plannedPhases: _rcpExecutionPlan.phaseEligibility,
+      });
+      if (_rcpReconciled.status !== "reconciled") {
+        throw new Error(
+          `terminalization_evidence_incomplete [runCanonicalPublicationForSession]: ` +
+          `session=${sessionId} phase_disposition_reconciliation=${_rcpReconciled.status}`,
+        );
+      }
+      const _rcpSettlement = derivePhaseSettlementDecision(
+        {
+          planId: _rcpExecutionPlan.planId,
+          planRevision: _rcpExecutionPlan.planRevision ?? 1,
+          routeExecutionGeneration: _rcpGeneration,
+          plannedPhaseIds: _rcpExecutionPlan.phaseEligibility.map((phase) => phase.phaseId),
+        },
+        _rcpReconciled.dispositions,
+      );
+      _rcpReachablePlannedPhaseIds = _rcpExecutionPlan.phaseEligibility
+        .filter((phase) => phase.eligibility !== "inapplicable")
+        .map((phase) => phase.phaseId);
+      _rcpTerminalPhaseIds = _rcpSettlement.terminalPhaseIds;
+      _rcpUnsettledPhaseIds = _rcpSettlement.status === "DEFERRED"
+        ? [...new Set([
+            ..._rcpSettlement.unsettledPhaseIds,
+            ..._rcpSettlement.conflictingPhaseIds,
+          ])]
+        : [];
+    }
     const _rcpElig = evaluateTerminalizationEligibility({
       sessionId,
-      reachablePlannedPhaseIds: [],
-      terminalPhaseIds: [],
-      unsettledPhaseIds: [],
+      reachablePlannedPhaseIds: _rcpReachablePlannedPhaseIds,
+      terminalPhaseIds: _rcpTerminalPhaseIds,
+      unsettledPhaseIds: _rcpUnsettledPhaseIds,
       canonicalEligibleArtifactIds: _rcpEligibleIds,
       rejectedArtifacts: _rcpRejected,
       synthesisRequired: evidence.synthesisRequired ?? evidence.synthesisAttempted,
@@ -2232,7 +2821,36 @@ export async function runCanonicalPublicationForSession(
       );
     }
   }
-  const decision = decideCanonicalPublication(evidence);
+  const unrestrictedDecision = decideCanonicalPublication(evidence);
+  const decision = applyCanonicalPublicationCeiling(
+    unrestrictedDecision,
+    options?.maximumPublicationState,
+    options?.maximumPublicationReason,
+  );
+  let _positivePlanAuthority: PositivePublicationPlanAuthorityResult | null = null;
+  if (decision.publicationState === "certified" || decision.publicationState === "advisory") {
+    try {
+      _positivePlanAuthority = await verifyCurrentPositivePublicationPlanAuthority(storage, sessionId);
+    } catch (error) {
+      _positivePlanAuthority = {
+        valid: false,
+        reason: "positive_plan_authority_read_failed",
+        details: { error: error instanceof Error ? error.message : String(error) },
+      };
+    }
+    if (!_positivePlanAuthority.valid) {
+      await logSessionEvent(sessionId, "positive_publication_plan_authority_blocked", {
+        reason: _positivePlanAuthority.reason,
+        details: _positivePlanAuthority.details ?? {},
+        proposedPublicationState: decision.publicationState,
+        selectedArtifactId: decision.selectedArtifactId,
+      }).catch(() => {});
+      throw new Error(
+        `positive_publication_plan_authority_invalid [runCanonicalPublicationForSession]: ` +
+        `session=${sessionId} reason=${_positivePlanAuthority.reason}`,
+      );
+    }
+  }
   // Resolve routeFamily from session DB column first (authoritative), then
   // ai.lockedRouteFamily (fallback for sessions where the column was never
   // set). This propagates into persistCanonicalPublicationDecision →
@@ -2247,6 +2865,17 @@ export async function runCanonicalPublicationForSession(
   const persisted = await persistCanonicalPublicationDecision(storage, decision, {
     sessionId,
     routeFamily: _rcpResolvedRouteFamily,
+    evidenceMirror: _positivePlanAuthority?.valid
+      ? {
+          positivePublicationPlanAuthority: {
+            planId: _positivePlanAuthority.planId,
+            planRevision: _positivePlanAuthority.planRevision,
+            routeExecutionGeneration: _positivePlanAuthority.routeExecutionGeneration,
+            plannedPhaseIds: _positivePlanAuthority.plannedPhaseIds,
+            verifiedAt: new Date().toISOString(),
+          },
+        }
+      : null,
   });
   return { decision, persisted };
 }
@@ -2273,6 +2902,7 @@ export async function forceCanonicalRuntimeFailureForSession(
     const minimalEvidence: TerminalDecisionEvidence = {
       candidateInventory: [],
       verifiedPhaseArtifactIds: [],
+      canonicalPhaseArtifactAuthorities: [],
       quantitativeArtifactIds: [],
       quantitativeArtifacts: [],
       decisionArtifactIds: [],
@@ -2481,28 +3111,47 @@ export async function ensureCanonicalPublicationDecision(
   // writing again. This is the primary fix for the CPA race condition.
   try {
     const _existingRow = await storage.getSession(sessionId);
+    const _existingRowRecord = (_existingRow as unknown as Record<string, unknown> | null) ?? {};
     const _existingAi = (_existingRow?.adaptiveIntelligence as Record<string, unknown>) ?? {};
-    const _existingDecisionId = typeof _existingAi.canonicalPublicationDecisionId === "string"
-      ? _existingAi.canonicalPublicationDecisionId
-      : null;
-    if (_existingDecisionId && _existingAi.terminalStateLocked === true) {
-      // Derive consistent final/output status from the locked AI state if present.
+    const _existingDecision = asRecord(_existingAi.canonicalPublicationDecision) ?? {};
+    const _existingDecisionId =
+      asNonEmptyString(_existingRowRecord.terminalDecisionId) ??
+      asNonEmptyString(_existingAi.canonicalPublicationDecisionId);
+    if (_existingDecisionId && (
+      _existingAi.terminalStateLocked === true ||
+      asNonEmptyString(_existingRowRecord.terminalCommittedAt) !== null ||
+      _existingRowRecord.terminalCommittedAt instanceof Date
+    )) {
+      // Reconstruct the return value from the committed row/record only. A
+      // losing retry's proposed body, artifact, or reason must never be
+      // reported as if it were the locked decision.
       const _lockedPub = (
-        typeof _existingAi.publicationState === "string"
-          ? _existingAi.publicationState
-          : null
+        typeof _existingRowRecord.publicationState === "string"
+          ? _existingRowRecord.publicationState
+          : typeof _existingAi.publicationState === "string"
+            ? _existingAi.publicationState
+            : null
       ) as "certified" | "advisory" | "withheld" | "failed" | null;
       const _pub: "certified" | "advisory" | "withheld" | "failed" =
         _lockedPub ?? input.proposedPublicationState;
-      const _fs =
-        _pub === "certified" ? "certified"
-        : _pub === "advisory" ? "degraded"
-        : "failed";
-      const _os =
-        _pub === "certified" ? "delivered"
-        : _pub === "advisory" ? "degraded"
-        : _pub === "withheld" ? "withheld"
-        : "failed";
+      const _fs = asNonEmptyString(_existingRowRecord.finalStatus) ??
+        (_pub === "certified" ? "certified" : _pub === "advisory" ? "degraded" : "failed");
+      const _os = asNonEmptyString(_existingRowRecord.outputStatus) ??
+        (_pub === "certified" ? "delivered" : _pub === "advisory" ? "degraded" : _pub === "withheld" ? "withheld" : "failed");
+      const _activePublication =
+        (_pub === "certified" || _pub === "advisory") &&
+        typeof storage.getActivePublicationRecord === "function"
+          ? await storage.getActivePublicationRecord(sessionId)
+          : null;
+      const _selectedBody =
+        _activePublication?.publicationId === _existingDecisionId
+          ? _activePublication.renderedBody
+          : null;
+      const _selectedArtifactId = asNonEmptyString(_existingDecision.selectedArtifactId);
+      const _reasonCode =
+        asNonEmptyString(_existingDecision.reasonCode) ??
+        asNonEmptyString(_existingRowRecord.publicationReasonCode) ??
+        "EXISTING_CANONICAL_DECISION";
       console.log(
         `[CPA-V1][ensureCanonicalPublicationDecision] session=${sessionId}: ` +
         `idempotent return — existing decision ${_existingDecisionId} (pub=${_pub})`,
@@ -2512,9 +3161,9 @@ export async function ensureCanonicalPublicationDecision(
         publicationState: _pub,
         finalStatus: _fs,
         outputStatus: _os,
-        selectedBody: input.selectedBody,
-        selectedArtifactId: input.selectedArtifactId,
-        reasonCode: input.reasonCode,
+        selectedBody: _selectedBody,
+        selectedArtifactId: _selectedArtifactId,
+        reasonCode: _reasonCode,
       };
     }
   } catch (_idempErr: unknown) {
@@ -2558,15 +3207,9 @@ export async function ensureCanonicalPublicationDecision(
   const _newDecisionId = _persistedRecord.canonicalPublicationDecisionId;
   const _newPub: "certified" | "advisory" | "withheld" | "failed" =
     _newDecision.publicationState ?? input.proposedPublicationState;
-  const _newFs =
-    _newPub === "certified" ? "certified"
-    : _newPub === "advisory" ? "degraded"
-    : "failed";
-  const _newOs =
-    _newPub === "certified" ? "delivered"
-    : _newPub === "advisory" ? "degraded"
-    : _newPub === "withheld" ? "withheld"
-    : "failed";
+  const _newTuple = canonicalStatusTuple(_newDecision);
+  const _newFs = _newTuple.finalStatus;
+  const _newOs = _newTuple.outputStatus;
 
   console.log(
     `[CPA-V1][ensureCanonicalPublicationDecision] session=${sessionId}: ` +

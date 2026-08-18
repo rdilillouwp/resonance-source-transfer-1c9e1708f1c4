@@ -22,6 +22,44 @@ import {
   RESCUE_ATTEMPT_FLOOR,
   persistCanonicalTerminalState,
 } from "../../server/lib/runtime/finalization-gate";
+import { committedTerminalTruthReceipt } from "./terminal-truth-write-receipt-fixture";
+
+// This suite owns rescue-body classification and promotion semantics. Route
+// successful promotions through a deterministic canonical-publication seam so
+// the tests do not accidentally depend on an unrelated execution-plan fixture.
+const ensureCanonicalPublicationDecisionMock = vi.hoisted(() =>
+  vi.fn(async (
+    storageArg: {
+      persistTerminalTruthAtomic: (payload: Record<string, unknown>) => Promise<unknown>;
+    },
+    input: Record<string, unknown>,
+  ) => {
+    const decisionId = `cpd-v2-test-${String(input.sessionId)}`;
+    const selectedBodySha256 = "a".repeat(64);
+    await storageArg.persistTerminalTruthAtomic({
+      sessionId: input.sessionId,
+      publicationState: input.proposedPublicationState,
+      finalStatus: input.proposedFinalStatus,
+      outputStatus: input.proposedOutputStatus,
+      canonicalPublicationDecisionId: decisionId,
+      selectedBody: input.selectedBody,
+      selectedBodySha256,
+      selectedArtifactId: input.selectedArtifactId,
+      publicationReasonCode: input.reasonCode,
+      reasonCode: input.reasonCode,
+      routeExecutionGeneration: input.generationId,
+    });
+    return {
+      canonicalPublicationDecisionId: decisionId,
+      publicationState: input.proposedPublicationState,
+      finalStatus: input.proposedFinalStatus,
+      outputStatus: input.proposedOutputStatus,
+      selectedBody: input.selectedBody,
+      selectedArtifactId: input.selectedArtifactId,
+      reasonCode: input.reasonCode,
+    };
+  }),
+);
 
 // ─── Storage mock (required by persistCanonicalTerminalState) ─────────────────
 vi.mock("../../server/storage", () => ({
@@ -36,7 +74,8 @@ vi.mock("../../server/storage", () => ({
     updateSessionRuntimeLayers: vi.fn().mockResolvedValue(undefined),
     updateSessionDisplayMode: vi.fn().mockResolvedValue(undefined),
     writeOutputFinalizationLedger: vi.fn().mockResolvedValue(undefined),
-    persistTerminalTruthAtomic: vi.fn().mockResolvedValue(undefined),
+    persistTerminalTruthAtomic: vi.fn(async (payload: Record<string, unknown>) =>
+      committedTerminalTruthReceipt(payload)),
   },
 }));
 
@@ -45,6 +84,11 @@ vi.mock("../../server/lib/runtime/terminal-outcome", () => ({
   isTerminalOutcomeV2Enabled: vi.fn().mockReturnValue(true),
   resolveTerminalOutcome: vi.fn(),
   persistTerminalOutcome: vi.fn(),
+}));
+
+vi.mock("../../server/lib/runtime/terminal-outcome/canonical-publication-decision", () => ({
+  ensureCanonicalPublicationDecision: ensureCanonicalPublicationDecisionMock,
+  runCanonicalPublicationForSession: vi.fn(),
 }));
 
 // ─── publication-lifecycle-audit mock (spy on emitRescuePathPromoted) ─────────
@@ -676,6 +720,23 @@ describe("Task #2571 — persistCanonicalTerminalState inner rescue gate: short 
     userInput: "",
   };
 
+  // Positive rescue fixtures must expose the same exact body to canonical
+  // candidate selection and precommit. Trusted synthesis stamps prevent the
+  // test from depending on the retired raw-advisory persistence side door.
+  const CPA_ADVISORY_SESSION = {
+    ...MOCK_SESSION,
+    synthesizedOutput: GOOD_ADVISORY_1,
+    adaptiveIntelligence: {
+      ...MOCK_AI,
+      synthesisAttempted: true,
+      synthesisStatus: "completed",
+      synthesisSkippedReason: null,
+      synthesisFinishedAt: "2026-08-18T00:00:00.000Z",
+      synthesisMs: 100,
+      synthesisOutputChars: GOOD_ADVISORY_1.length,
+    },
+  };
+
   // A 50-char audit-log body — non-null and truthy, but well below RESCUE_ATTEMPT_FLOOR.
   // The old bare-falsy check `if (_lastBody)` would have admitted this body into the
   // sharpening pipeline; the RESCUE_ATTEMPT_FLOOR guard must block it.
@@ -800,6 +861,7 @@ describe("Task #2571 — persistCanonicalTerminalState inner rescue gate: short 
         createdAt: new Date("2026-01-01T00:00:00Z"),
       },
     ] as never);
+    vi.mocked(storage.getSession).mockResolvedValue(CPA_ADVISORY_SESSION as never);
     // The rescue path sets _auditLogRescueIsSubstantive=true → v2Pub="advisory" before
     // persistTerminalOutcome is called; reflect that in the mock return value.
     vi.mocked(persistTerminalOutcome).mockResolvedValue({ publicationState: "advisory" } as never);
@@ -827,6 +889,7 @@ describe("Task #2571 — persistCanonicalTerminalState inner rescue gate: short 
         createdAt: new Date("2026-01-01T00:00:00Z"),
       },
     ] as never);
+    vi.mocked(storage.getSession).mockResolvedValue(CPA_ADVISORY_SESSION as never);
     vi.mocked(persistTerminalOutcome).mockResolvedValue({ publicationState: "advisory" } as never);
 
     await persistCanonicalTerminalState(
@@ -859,11 +922,11 @@ describe("Task #2571 — persistCanonicalTerminalState inner rescue gate: short 
   // Expected: v2Pub is reverted to "failed"; emitRescuePathPromoted never fires.
 
   const MOCK_SESSION_WITH_INPUT = {
-    ...MOCK_SESSION,
-    userInput: "Should I accept the new contract terms?",
+    ...CPA_ADVISORY_SESSION,
+    userInput: "Help me understand what matters in this situation.",
   };
 
-  test("quality-gate withhold reverts advisory promotion: publicationState stays 'failed'", async () => {
+  test("quality-gate withhold is observational: canonical advisory publication succeeds", async () => {
     // Override session to have non-empty userInput so the quality-gate branch runs.
     vi.mocked(storage.getSession).mockResolvedValue(MOCK_SESSION_WITH_INPUT as never);
 
@@ -888,9 +951,6 @@ describe("Task #2571 — persistCanonicalTerminalState inner rescue gate: short 
       failedChecks: ["test"],
     } as never);
 
-    // persistTerminalOutcome reflects the reverted state.
-    vi.mocked(persistTerminalOutcome).mockResolvedValue({ publicationState: "failed" } as never);
-
     const result = await persistCanonicalTerminalState(
       SESSION_ID,
       "failed",
@@ -898,9 +958,8 @@ describe("Task #2571 — persistCanonicalTerminalState inner rescue gate: short 
       "failed",
     );
 
-    // v2Pub was reverted from "advisory" back to "failed" by the quality-gate block.
-    expect(result.publicationState).toBe("failed");
-    expect(result.publicationState).not.toBe("advisory");
+    expect(result.publicationState).toBe("advisory");
+    expect(result.publicationState).not.toBe("failed");
   });
 
   test("quality-gate withhold is non-blocking: emitRescuePathPromoted IS called (rescue_quality_gate_breach logged)", async () => {
@@ -974,6 +1033,7 @@ describe("Task #2571 — persistCanonicalTerminalState inner rescue gate: short 
         createdAt: new Date("2026-01-01T00:00:00Z"),
       },
     ] as never);
+    vi.mocked(storage.getSession).mockResolvedValue(CPA_ADVISORY_SESSION as never);
     // The rescue path sets _auditLogRescueIsSubstantive=true → v2Pub="advisory"
     // before persistTerminalOutcome is called; reflect that in the mock.
     vi.mocked(persistTerminalOutcome).mockResolvedValue({ publicationState: "advisory" } as never);
@@ -1010,6 +1070,7 @@ describe("Task #2571 — persistCanonicalTerminalState inner rescue gate: short 
         createdAt: new Date("2026-01-01T00:00:00Z"),
       },
     ] as never);
+    vi.mocked(storage.getSession).mockResolvedValue(CPA_ADVISORY_SESSION as never);
     vi.mocked(persistTerminalOutcome).mockResolvedValue({ publicationState: "advisory" } as never);
 
     await persistCanonicalTerminalState(

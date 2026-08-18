@@ -30,17 +30,50 @@ import {
   __setTerminalOutcomeV2FlagForTests,
   __resetTerminalOutcomeV2FlagForTests,
 } from "../../server/lib/runtime/terminal-outcome/feature-flag";
+import { committedTerminalTruthReceipt } from "../unit/terminal-truth-write-receipt-fixture";
 
 // ─── Storage mock (integration tests) ────────────────────────────────────────
 
 type StoragePayload = Record<string, unknown>;
 const persistCaptures: StoragePayload[] = [];
+const canonicalDecisionInputs = vi.hoisted(() => [] as Record<string, unknown>[]);
+const ensureCanonicalPublicationDecisionMock = vi.hoisted(() =>
+  vi.fn(async (
+    storageArg: {
+      persistTerminalTruthAtomic: (payload: Record<string, unknown>) => Promise<unknown>;
+    },
+    input: Record<string, unknown>,
+  ) => {
+    canonicalDecisionInputs.push({ ...input });
+    const canonicalPublicationDecisionId = `cpd-v2-test-${String(input.sessionId)}`;
+    const selectedBodySha256 = "a".repeat(64);
+    await storageArg.persistTerminalTruthAtomic({
+      sessionId: input.sessionId,
+      publicationState: input.proposedPublicationState,
+      finalStatus: input.proposedFinalStatus,
+      outputStatus: input.proposedOutputStatus,
+      canonicalPublicationDecisionId,
+      selectedBodySha256,
+      routeExecutionGeneration: input.generationId,
+    });
+    return {
+      canonicalPublicationDecisionId,
+      publicationState: input.proposedPublicationState,
+      finalStatus: input.proposedFinalStatus,
+      outputStatus: input.proposedOutputStatus,
+      selectedBody: input.selectedBody,
+      selectedArtifactId: input.selectedArtifactId,
+      reasonCode: input.reasonCode,
+    };
+  }),
+);
 
 vi.mock("../../server/storage", () => ({
   storage: {
     getSession: vi.fn(async (_id: number) => null),
     persistTerminalTruthAtomic: vi.fn(async (payload: StoragePayload) => {
       persistCaptures.push({ ...payload });
+      return committedTerminalTruthReceipt(payload);
     }),
     updateSessionAdaptiveIntelligence: vi.fn(async () => {}),
     createAuditLog: vi.fn(async () => {}),
@@ -51,8 +84,17 @@ vi.mock("../../server/storage", () => ({
   },
 }));
 
+vi.mock("../../server/lib/runtime/terminal-outcome/canonical-publication-decision", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../../server/lib/runtime/terminal-outcome/canonical-publication-decision")>();
+  return {
+    ...actual,
+    ensureCanonicalPublicationDecision: ensureCanonicalPublicationDecisionMock,
+  };
+});
+
 beforeEach(() => {
   persistCaptures.length = 0;
+  canonicalDecisionInputs.length = 0;
   __setTerminalOutcomeV2FlagForTests(true);
   process.env.NODE_ENV = "test";
 });
@@ -184,8 +226,8 @@ describe("Task #1292 — A3 gate behavior gated on routeFamily", () => {
 });
 
 // ─── Suite 3: fallback ladder semantics ──────────────────────────────────────
-// Documents and pins the session→AI fallback priority order used in
-// finalization-gate.ts: session.routeFamily ?? ai.lockedRouteFamily ?? ai.domainFamily ?? null
+// Documents and pins the sealed-authority fallback priority order used in
+// finalization-gate.ts: ai.lockedRouteFamily ?? session.routeFamily ?? ai.domainFamily ?? null
 
 describe("Task #1292 — routeFamily fallback ladder (priority order)", () => {
   function effectiveRouteFamily(
@@ -194,17 +236,17 @@ describe("Task #1292 — routeFamily fallback ladder (priority order)", () => {
     domainFamily: string | null | undefined,
   ): string | null {
     return (
-      (sessionRouteFamily ?? null)
-      || (lockedRouteFamily ?? null)
+      (lockedRouteFamily ?? null)
+      || (sessionRouteFamily ?? null)
       || (domainFamily ?? null)
       || null
     );
   }
 
-  it("session.routeFamily takes highest priority", () => {
+  it("ai.lockedRouteFamily takes highest priority once sealed", () => {
     expect(
       effectiveRouteFamily("decision_ethics_tradeoff", "personal_advisory_reflection", null),
-    ).toBe("decision_ethics_tradeoff");
+    ).toBe("personal_advisory_reflection");
   });
 
   it("ai.lockedRouteFamily is used when session.routeFamily is null", () => {
@@ -300,14 +342,10 @@ describe("Task #1292 — Integration: finalization-gate reads ai.lockedRouteFami
     expect(persistCaptures).toHaveLength(1);
     const payload = persistCaptures[0];
 
-    // Extract the TerminalOutcome embedded in the mirror.
-    const terminalOutcome = (payload.mirror as Record<string, unknown>)
-      ?.terminalOutcome as Record<string, unknown> | undefined;
-
     // Core assertion: routeFamily must be "personal_advisory_reflection" even
     // though session.routeFamily was null. The fallback ladder must have picked
     // it up from ai.lockedRouteFamily.
-    expect(terminalOutcome?.routeFamily).toBe("personal_advisory_reflection");
+    expect(canonicalDecisionInputs.at(-1)?.routeFamily).toBe("personal_advisory_reflection");
 
     // Secondary: the persisted publicationState must be non-null (session was
     // processed, not short-circuited).
@@ -356,14 +394,11 @@ describe("Task #1292 — Integration: finalization-gate reads ai.lockedRouteFami
 
     expect(persistCaptures).toHaveLength(1);
     const payload = persistCaptures[0];
-    const terminalOutcome = (payload.mirror as Record<string, unknown>)
-      ?.terminalOutcome as Record<string, unknown> | undefined;
-
     // When no fallback is available, routeFamily must be null (A3 does not fire).
-    expect(terminalOutcome?.routeFamily).toBeNull();
+    expect(canonicalDecisionInputs.at(-1)?.routeFamily).toBeNull();
   });
 
-  it("session.routeFamily takes priority over ai.lockedRouteFamily", async () => {
+  it("ai.lockedRouteFamily takes priority over a stale session.routeFamily", async () => {
     const { storage } = await import("../../server/storage");
     const { persistCanonicalTerminalState } = await import(
       "../../server/lib/runtime/finalization-gate"
@@ -403,11 +438,8 @@ describe("Task #1292 — Integration: finalization-gate reads ai.lockedRouteFami
 
     expect(persistCaptures).toHaveLength(1);
     const payload = persistCaptures[0];
-    const terminalOutcome = (payload.mirror as Record<string, unknown>)
-      ?.terminalOutcome as Record<string, unknown> | undefined;
-
-    // session.routeFamily takes priority — the outcome should reflect the
-    // authoritative DB column, not the lockedRouteFamily fallback.
-    expect(terminalOutcome?.routeFamily).toBe("decision_ethics_tradeoff");
+    // The sealed lockedRouteFamily is execution authority; the mutable DB
+    // display column cannot override it after route lock.
+    expect(canonicalDecisionInputs.at(-1)?.routeFamily).toBe("personal_advisory_reflection");
   });
 });

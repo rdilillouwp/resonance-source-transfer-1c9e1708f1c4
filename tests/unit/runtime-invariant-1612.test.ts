@@ -18,7 +18,7 @@
 //          publication_state=null.
 // ═══════════════════════════════════════════════════════════════════════════
 
-import { describe, it, expect, beforeEach, afterEach } from "vitest";
+import { describe, it, expect } from "vitest";
 import {
   normalizeTerminalSessionStatus,
   type TerminalOutcomeInputs,
@@ -28,16 +28,16 @@ import {
   type TerminalClosureReason,
   type MinimalTerminalClosureStorage,
 } from "../../server/lib/runtime/terminal-closure";
-import {
-  __resetTerminalOutcomeV2FlagForTests,
-  __setTerminalOutcomeV2FlagForTests,
-} from "../../server/lib/runtime/terminal-outcome/feature-flag";
+
+const EMPTY_BODY_SHA256 = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855";
 
 // ─── Shared mock helpers ──────────────────────────────────────────────────
 
 interface TrackedSession {
   status: string;
   publicationState: string | null;
+  terminalDecisionId?: string | null;
+  terminalDecisionBodySha256?: string | null;
   adaptiveIntelligence: Record<string, unknown>;
 }
 
@@ -61,18 +61,25 @@ function makeMockStorageWithTracking(initialSession: TrackedSession): MinimalTer
       if (status === "completed") mock.session.publicationState = "certified";
       return {};
     },
+    async persistNonDeliveryTerminalDecision(args: { sessionId: number }) {
+      const decisionId = `terminal-${args.sessionId}-runtime-invariant`;
+      mock.session.status = "failed";
+      mock.session.publicationState = "failed";
+      mock.session.terminalDecisionId = decisionId;
+      mock.session.terminalDecisionBodySha256 = EMPTY_BODY_SHA256;
+      return {
+        disposition: "committed" as const,
+        committed: true as const,
+        sessionId: args.sessionId,
+        canonicalPublicationDecisionId: decisionId,
+        selectedBodySha256: EMPTY_BODY_SHA256,
+        terminalCommittedAt: "2026-08-18T00:00:00.000Z",
+        routeExecutionGeneration: 1,
+      };
+    },
   };
   return mock;
 }
-
-beforeEach(() => {
-  __resetTerminalOutcomeV2FlagForTests();
-  __setTerminalOutcomeV2FlagForTests(false);
-});
-
-afterEach(() => {
-  __resetTerminalOutcomeV2FlagForTests();
-});
 
 // ─── INV-1: normalizeTerminalSessionStatus ────────────────────────────────
 
@@ -195,7 +202,7 @@ describe("INV-3 — ensureCanonicalTerminalClosure: all TerminalClosureReason va
     "canonical_write_failed",
   ];
 
-  it("every TerminalClosureReason produces publication_state non-null (V2 off — updateSessionStatus path)", async () => {
+  it("every TerminalClosureReason produces publication_state non-null through canonical receipt authority", async () => {
     for (const reason of ALL_REASONS) {
       const tracked: TrackedSession = {
         status: "in_progress",
@@ -212,10 +219,9 @@ describe("INV-3 — ensureCanonicalTerminalClosure: all TerminalClosureReason va
       });
 
       expect(result.attempted, `reason=${reason}: must be attempted`).toBe(true);
-      if (result.persisted) {
-        expect(tracked.publicationState, `reason=${reason}: publication_state must not be null after closure`).not.toBeNull();
-        expect(tracked.publicationState, `reason=${reason}: publication_state must not be undefined`).toBeDefined();
-      }
+      expect(result.persisted, `reason=${reason}: canonical receipt must persist`).toBe(true);
+      expect(tracked.publicationState, `reason=${reason}: publication_state must not be null after closure`).not.toBeNull();
+      expect(tracked.publicationState, `reason=${reason}: publication_state must not be undefined`).toBeDefined();
     }
   });
 

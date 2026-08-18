@@ -15,6 +15,7 @@
 
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { createHash } from "crypto";
+import { committedTerminalTruthReceipt } from "./terminal-truth-write-receipt-fixture";
 
 // ── Unit-test the event shape without importing the full module ───────────────
 // We test the logic that shapes the audit event payload — the field values,
@@ -115,10 +116,15 @@ describe("synthesis_terminal_written audit event [Fix 4]", () => {
 
   it("event emission mock: fires exactly once after successful atomic write", async () => {
     const createAuditLog = vi.fn().mockResolvedValue(undefined);
-    const persistTerminalTruthAtomic = vi.fn().mockResolvedValue(undefined);
+    const persistTerminalTruthAtomic = vi.fn(async (payload: Record<string, unknown>) =>
+      committedTerminalTruthReceipt(payload));
 
     // Simulate what persist-terminal-outcome.ts does:
-    await persistTerminalTruthAtomic({ sessionId: 34166 });
+    await persistTerminalTruthAtomic({
+      sessionId: 34166,
+      canonicalPublicationDecisionId: "cpd-v2-34166-test",
+      selectedBodySha256: "0".repeat(64),
+    });
     // Immediately after: fire synthesis_terminal_written (fire-and-forget)
     void createAuditLog({
       sessionId: 34166,

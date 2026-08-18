@@ -5,15 +5,13 @@
 // Integration 2: persistTerminalOutcome throw → failure envelope runs, publication_state=failed
 // ═══════════════════════════════════════════════════════════════════════════
 
-import { describe, it, expect, beforeEach, afterEach } from "vitest";
+import { describe, it, expect } from "vitest";
 import {
   ensureCanonicalTerminalClosure,
   type MinimalTerminalClosureStorage,
 } from "../../server/lib/runtime/terminal-closure";
-import {
-  __resetTerminalOutcomeV2FlagForTests,
-  __setTerminalOutcomeV2FlagForTests,
-} from "../../server/lib/runtime/terminal-outcome/feature-flag";
+
+const EMPTY_BODY_SHA256 = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855";
 
 // ─── Shared test helpers ─────────────────────────────────────────────────
 
@@ -21,6 +19,8 @@ interface TrackedSession {
   id: number;
   status: string;
   publicationState: string | null;
+  terminalDecisionId?: string | null;
+  terminalDecisionBodySha256?: string | null;
   adaptiveIntelligence: Record<string, unknown>;
 }
 
@@ -52,17 +52,28 @@ function buildIntegrationStorage(sessions: Map<number, TrackedSession>): Minimal
       }
       return {};
     },
+    async persistNonDeliveryTerminalDecision(args) {
+      writeCount++;
+      const sess = sessions.get(args.sessionId);
+      const decisionId = `terminal-${args.sessionId}-integration`;
+      if (sess) {
+        sess.status = "failed";
+        sess.publicationState = "failed";
+        sess.terminalDecisionId = decisionId;
+        sess.terminalDecisionBodySha256 = EMPTY_BODY_SHA256;
+      }
+      return {
+        disposition: "committed",
+        committed: true,
+        sessionId: args.sessionId,
+        canonicalPublicationDecisionId: decisionId,
+        selectedBodySha256: EMPTY_BODY_SHA256,
+        terminalCommittedAt: "2026-08-18T00:00:00.000Z",
+        routeExecutionGeneration: 1,
+      };
+    },
   };
 }
-
-beforeEach(() => {
-  __resetTerminalOutcomeV2FlagForTests();
-  __setTerminalOutcomeV2FlagForTests(false); // Use V2-off for integration tests that mock storage
-});
-
-afterEach(() => {
-  __resetTerminalOutcomeV2FlagForTests();
-});
 
 // ─── Integration 1: Mid-phase abandon simulation ──────────────────────────
 //
@@ -177,13 +188,16 @@ describe("Integration 2 — persistTerminalOutcome throw: failure envelope runs,
     const sessionId = 5010;
     let callCount = 0;
     const auditLog: Array<{ action: string }> = [];
+    const decisionId = `terminal-${sessionId}-failure-envelope`;
 
     const faultingStorage: MinimalTerminalClosureStorage & { finalStatus: string | null } = {
       finalStatus: null,
       async getSession(_id: number) {
         return {
-          status: "in_progress",
-          publicationState: null,
+          status: this.finalStatus ?? "in_progress",
+          publicationState: this.finalStatus === "failed" ? "failed" : null,
+          terminalDecisionId: this.finalStatus === "failed" ? decisionId : null,
+          terminalDecisionBodySha256: this.finalStatus === "failed" ? EMPTY_BODY_SHA256 : null,
           adaptiveIntelligence: {},
         };
       },
@@ -191,15 +205,26 @@ describe("Integration 2 — persistTerminalOutcome throw: failure envelope runs,
         auditLog.push({ action: entry.action });
         return {};
       },
-      async updateSessionStatus(_id: number, status: string) {
+      async updateSessionStatus() {
+        return {};
+      },
+      async persistNonDeliveryTerminalDecision(args) {
         callCount++;
         if (callCount === 1) {
           // Simulate primary write failure (e.g. invariant check failed)
           throw new Error("publication_state_invariant_violation: cannot write failed without prior advisory");
         }
         // Failure envelope attempt succeeds
-        this.finalStatus = status;
-        return {};
+        this.finalStatus = "failed";
+        return {
+          disposition: "committed",
+          committed: true,
+          sessionId: args.sessionId,
+          canonicalPublicationDecisionId: decisionId,
+          selectedBodySha256: EMPTY_BODY_SHA256,
+          terminalCommittedAt: "2026-08-18T00:00:00.000Z",
+          routeExecutionGeneration: 1,
+        };
       },
     };
 
@@ -219,17 +244,9 @@ describe("Integration 2 — persistTerminalOutcome throw: failure envelope runs,
     const primaryFailedLog = auditLog.find(e => e.action === "TERMINAL_CLOSURE_PRIMARY_FAILED");
     expect(primaryFailedLog).toBeDefined();
 
-    // Either the fallback succeeded (persisted=true) or both failed (persisted=false, logged unrecoverable)
-    // In V2-off mode the fallback uses updateSessionStatus again, which succeeds on call 2
-    if (result.persisted) {
-      expect(faultingStorage.finalStatus).toBe("failed");
-    } else {
-      // If both failed, TERMINAL_CLOSURE_FAILED_UNRECOVERABLE must be in audit log
-      const unrecoverableLog = auditLog.find(
-        e => e.action === "TERMINAL_CLOSURE_FAILED_UNRECOVERABLE",
-      );
-      expect(unrecoverableLog).toBeDefined();
-    }
+    expect(result.persisted).toBe(true);
+    expect(callCount).toBe(2);
+    expect(faultingStorage.finalStatus).toBe("failed");
   });
 
   it("should audit TERMINAL_CLOSURE_FAILED_UNRECOVERABLE when all write paths throw", async () => {
@@ -249,6 +266,9 @@ describe("Integration 2 — persistTerminalOutcome throw: failure envelope runs,
         return {};
       },
       async updateSessionStatus() {
+        throw new Error("db_connection_lost");
+      },
+      async persistNonDeliveryTerminalDecision() {
         throw new Error("db_connection_lost");
       },
     };

@@ -431,6 +431,8 @@ export async function logPhaseExecution(
   executionRunId?: string | null,
   attemptOrdinal?: number | null,
   supersedesAttemptId?: string | null,
+  planId?: string,
+  planRevision?: number,
 ): Promise<boolean> {
   // Task #836: enrich symbolic-interpretation AND packaging phase audit
   // entries with the full tone classification. Each family is tagged with
@@ -681,43 +683,46 @@ export async function logPhaseExecution(
     _lgAction === "phase_passed" &&
     _lgSynthesisEligible &&
     typeof result.output === "string" &&
-    result.output.length >= 100
+    result.output.length >= 100 &&
+    typeof capturedGeneration === "number" &&
+    typeof phaseAttemptId === "string" &&
+    phaseAttemptId.length > 0 &&
+    typeof planId === "string" &&
+    planId.length > 0 &&
+    typeof planRevision === "number" &&
+    Number.isInteger(planRevision) &&
+    planRevision > 0
   ) {
     const _fixCKey = `phaseOut_${result.phaseId}`;
     const _fixCEntry: Record<string, unknown> = {
       content: result.output.slice(0, 12000), // 12 KiB cap; advisory bodies don't need full text
       synthesisEligible: true,
       executionRunId: executionRunId ?? null,
-      phaseAttemptId: phaseAttemptId ?? null,
+      phaseAttemptId,
+      planId,
+      planRevision,
+      routeExecutionGeneration: capturedGeneration,
       length: result.output.length,
       capturedAt: Date.now(),
     };
     // Use a generation-fenced JSONB field write. A terminal commit advances
     // routeExecutionGeneration in the same transaction, so a late phase can no
     // longer stamp an advisory-recovery artifact after the ticket is closed.
-    if (capturedGeneration !== undefined) {
-      storage.updateExecutionAdaptiveIntelligenceFieldIfGenerationMatches(
-        sessionId,
-        capturedGeneration,
-        _fixCKey,
-        _fixCEntry,
-      ).then((written) => {
-        if (!written) {
-          console.warn(
-            `[FIX-C] Session ${sessionId}: skipped stale phaseOut stamp for ${result.phaseId}`,
-          );
-        }
-      }).catch((e: unknown) => console.warn(
-        `[FIX-C] Session ${sessionId}: phaseOut stamp failed for ${result.phaseId}:`,
-        e instanceof Error ? e.message : String(e),
-      ));
-    } else {
-      storage.updateSessionAdaptiveIntelligence(sessionId, { [_fixCKey]: _fixCEntry })
-        .catch((e: unknown) => console.warn(
-          `[FIX-C] Session ${sessionId}: phaseOut stamp failed for ${result.phaseId}:`,
-          e instanceof Error ? e.message : String(e),
-        ));
-    }
+    storage.updateExecutionAdaptiveIntelligenceFieldIfGenerationMatches(
+      sessionId,
+      capturedGeneration,
+      _fixCKey,
+      _fixCEntry,
+    ).then((written) => {
+      if (!written) {
+        console.warn(
+          `[FIX-C] Session ${sessionId}: skipped stale phaseOut stamp for ${result.phaseId}`,
+        );
+      }
+    }).catch((e: unknown) => console.warn(
+      `[FIX-C] Session ${sessionId}: phaseOut stamp failed for ${result.phaseId}:`,
+      e instanceof Error ? e.message : String(e),
+    ));
   }
 
   return true;

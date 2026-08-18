@@ -1,6 +1,7 @@
-import wolfSigilPath from "@assets/D2F6D6BE-55E5-48CE-AA36-8B6166934DEE_1773213051756.png";
 import type { RunState } from "./wheelTypes";
 import { CX, CY, SIGIL_RADIUS, INNER_CORE_R, INNER_IRIS_R, CORE_DECORATION_RADII, CORE_GRIDLINE_COUNT } from "./wheelConfig";
+
+const wolfSigilPath = "/favicon.png";
 
 interface CenterCoreProps {
   runState: RunState;

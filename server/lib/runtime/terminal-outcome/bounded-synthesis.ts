@@ -62,6 +62,16 @@ const BOUNDED_SYNTHESIS_MIN_LENGTH = 300;
 const MAX_PHASE_OUTPUTS = 5;
 // Maximum characters per phase output excerpt.
 const MAX_PHASE_EXCERPT_CHARS = 800;
+// Keep prompt grounding short and deterministic: enough to name the user's
+// subject without copying the full prompt into a recovery answer.
+const MAX_PROMPT_SUBJECT_TOKENS = 12;
+const MAX_PROMPT_SUBJECT_CHARS = 160;
+const PROMPT_SUBJECT_STOP_WORDS = new Set([
+  "a", "an", "and", "are", "can", "could", "do", "does", "for", "from",
+  "have", "help", "how", "i", "is", "it", "me", "my", "of", "on", "or",
+  "please", "should", "that", "the", "this", "to", "we", "what", "when",
+  "where", "whether", "which", "who", "why", "with", "would", "you", "your",
+]);
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
@@ -75,6 +85,44 @@ function formatNumber(value: number, decimals = 1): string {
 
 function humanizeKey(key: string): string {
   return key.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
+}
+
+/**
+ * Extract a bounded subject phrase from the prompt for deterministic recovery.
+ * Only word-like prompt tokens are retained; request boilerplate is removed and
+ * both token and character limits prevent the recovery body from echoing the
+ * full prompt.
+ */
+export function buildBoundedPromptSubject(userInput: string): string | null {
+  const tokens = userInput.match(/[$]?[\p{L}\p{N}]+(?:['’.-][\p{L}\p{N}]+)*/gu) ?? [];
+  const meaningful = tokens.filter((token) => {
+    // Numeric facts are rendered from the verified QGE/fallback fields below.
+    // Keeping them out of the subject phrase avoids creating a second,
+    // differently formatted numeric claim at the exact-body gate boundary.
+    if (/^[$]?\d/u.test(token)) return false;
+    const normalized = token
+      .toLocaleLowerCase("en-US")
+      .replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, "");
+    return normalized.length > 1 && !PROMPT_SUBJECT_STOP_WORDS.has(normalized);
+  });
+
+  const selected: string[] = [];
+  let selectedChars = 0;
+  for (const token of meaningful.slice(0, MAX_PROMPT_SUBJECT_TOKENS)) {
+    const separatorChars = selected.length > 0 ? 1 : 0;
+    const remaining = MAX_PROMPT_SUBJECT_CHARS - selectedChars - separatorChars;
+    if (remaining <= 0) break;
+    selected.push(token.slice(0, remaining));
+    selectedChars += separatorChars + Math.min(token.length, remaining);
+  }
+
+  const subject = selected.join(" ").trim();
+  return subject.length > 0 ? subject : null;
+}
+
+function appendPromptSubject(sections: string[], userInput: string): void {
+  const subject = buildBoundedPromptSubject(userInput);
+  if (subject) sections.push(`**Decision subject:** ${subject}.\n`);
 }
 
 // ── Emotional-context detection (deterministic from userInput) ────────────────
@@ -208,6 +256,7 @@ function buildFromQGE(
     "the full analysis pipeline and should be reviewed alongside professional advice " +
     "before any decisions are made._\n",
   );
+  appendPromptSubject(sections, userInput);
 
   // 1. Verified user facts
   const userFacts = qge.facts.filter((f) => f.source === "user");
@@ -272,14 +321,14 @@ function buildFromQGE(
     sections.push("### Bounded Recommendation\n");
     if (threshold) {
       sections.push(
-        `Recommendation: proceed only if the decision remains inside the threshold ` +
+        `My recommendation is to proceed only if the decision remains inside the threshold ` +
         `(${threshold.condition}) and the scenario outputs still leave a reversible ` +
         `downside. If the all-in obligation crosses that threshold, defer or reduce ` +
         `the commitment until the missing inputs are resolved.`,
       );
     } else {
       sections.push(
-        "Recommendation: use the scenario spread as the decision boundary. Favor the option " +
+        "My recommendation is to use the scenario spread as the decision boundary. Favor the option " +
         "that remains viable in the conservative scenario and defer commitments that only work " +
         "under the optimistic scenario.",
       );
@@ -344,6 +393,7 @@ function buildFromPhaseOutputs(
     "_Full synthesis was not completed for this session. The following content was " +
     "assembled from verified intermediate analysis outputs and may be incomplete._\n",
   ];
+  appendPromptSubject(sections, userInput);
 
   for (const output of verified) {
     const trimmed = output.content.trim();

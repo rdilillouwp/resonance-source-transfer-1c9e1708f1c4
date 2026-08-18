@@ -32,12 +32,15 @@ import {
   __setTerminalOutcomeV2FlagForTests,
   __resetTerminalOutcomeV2FlagForTests,
 } from "../../server/lib/runtime/terminal-outcome/feature-flag";
+import { hashPublicationBody } from "../../server/lib/runtime/terminal-outcome/publication-precommit-contract";
+import { committedTerminalTruthReceipt } from "./terminal-truth-write-receipt-fixture";
 
 // ─── Module-level mock — required so any fire-and-forget internal storage
 // imports inside persist-terminal-outcome.ts resolve to safe no-ops. ─────
 vi.mock("../../server/storage", () => ({
   storage: {
-    persistTerminalTruthAtomic: vi.fn(async () => {}),
+    persistTerminalTruthAtomic: vi.fn(async (payload: Record<string, unknown>) =>
+      committedTerminalTruthReceipt(payload)),
     getSession: vi.fn(async () => null),
     tryClaimFinalization: vi.fn(async () => true),
     reclaimStaleFinalization: vi.fn(async () => 0),
@@ -82,6 +85,7 @@ describe("B1: persistTerminalOutcome — withheld + canonical sentinel bypasses 
       const fakeStorage = {
         persistTerminalTruthAtomic: vi.fn(async (payload: Record<string, unknown>) => {
           persistedPayloads.push(payload);
+          return committedTerminalTruthReceipt(payload);
         }),
         getSession: vi.fn(async () => null),
         tryClaimFinalization: vi.fn(async () => true),
@@ -119,7 +123,7 @@ describe("B1: persistTerminalOutcome — withheld + canonical sentinel bypasses 
       expect(outcome.publicationReasonCode).toBe("WITHHELD_EMPTY_OR_INVALID");
       expect(outcome.finalAnswer).toBe(CANONICAL_SENTINEL);
 
-      await persistTerminalOutcome(
+      const persisted = await persistTerminalOutcome(
         fakeStorage as unknown as import("../../server/storage").IStorage,
         outcome,
       );
@@ -148,6 +152,31 @@ describe("B1: persistTerminalOutcome — withheld + canonical sentinel bypasses 
       const finalPayload = persistedPayloads[0];
       expect(finalPayload.publicationReasonCode).not.toBe(GATE_FAILURE_WITHHOLD_REASON);
       expect(finalPayload.publicationReasonCode).toBe("WITHHELD_EMPTY_OR_INVALID");
+
+      // The non-delivery decision is sealed over the exact empty public bytes.
+      // Its stable ID, hash, and common-precommit evidence must all cross the
+      // storage boundary together and be echoed by the typed receipt.
+      const emptyBodySha256 = hashPublicationBody("");
+      const mirror = finalPayload.mirror as Record<string, unknown>;
+      const precommitEvidence = mirror.publicationPrecommitEvidence as Record<string, unknown>;
+      expect(finalPayload.finalAnswer).toBeNull();
+      expect(finalPayload.selectedBodySha256).toBe(emptyBodySha256);
+      expect(finalPayload.canonicalPublicationDecisionId).toMatch(/^cpd-v2-5001-/);
+      expect(mirror.finalPublicAnswer).toBeNull();
+      expect(mirror.finalPublicAnswerSha256).toBe(emptyBodySha256);
+      expect(precommitEvidence).toMatchObject({
+        contractVersion: "publication-precommit-v2",
+        canonicalPublicationDecisionId: finalPayload.canonicalPublicationDecisionId,
+        selectedBodySha256: emptyBodySha256,
+        publicationInvariantBodySha256: emptyBodySha256,
+        exactBodyPreserved: true,
+        bypassReason: "terminal_envelope_withheld",
+      });
+      expect(persisted).toMatchObject({
+        disposition: "committed",
+        canonicalPublicationDecisionId: finalPayload.canonicalPublicationDecisionId,
+        selectedBodySha256: emptyBodySha256,
+      });
 
       infoSpy.mockRestore();
     },

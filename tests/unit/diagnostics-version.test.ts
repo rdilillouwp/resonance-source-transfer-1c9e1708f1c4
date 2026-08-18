@@ -51,9 +51,9 @@ describe("getVersionInfo — synchronous fields", () => {
 
 describe("getVersionInfo — terminalOutcomeMode uses canonical isTerminalOutcomeV2Enabled()", () => {
   // Canonical rules (from server/lib/runtime/terminal-outcome/feature-flag.ts):
-  //   Truthy  → V2 ON  (explicit enable)
-  //   Falsy   → V1     (emergency rollback — explicit disable)
-  //   Unset   → V2 ON  (default ON since Task #1255)
+  //   Truthy  → V2
+  //   Falsy   → V2 (retired disable request is ignored)
+  //   Unset   → V2
   const TRUTHY_VALUES = ["1", "true", "on", "yes"];
   const FALSY_VALUES = ["0", "false", "no", "off"];
 
@@ -68,11 +68,11 @@ describe("getVersionInfo — terminalOutcomeMode uses canonical isTerminalOutcom
   });
 
   FALSY_VALUES.forEach((val) => {
-    it(`reports V1 when TERMINAL_OUTCOME_V2="${val}" (emergency rollback)`, async () => {
+    it(`reports V2 when retired TERMINAL_OUTCOME_V2="${val}" is ignored`, async () => {
       vi.resetModules();
       process.env.TERMINAL_OUTCOME_V2 = val;
       const { getVersionInfo } = await import("../../server/lib/boot/version-info");
-      expect(getVersionInfo().terminalOutcomeMode).toBe("V1");
+      expect(getVersionInfo().terminalOutcomeMode).toBe("V2");
       delete process.env.TERMINAL_OUTCOME_V2;
     });
   });

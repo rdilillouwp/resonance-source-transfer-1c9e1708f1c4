@@ -22,6 +22,9 @@
 
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 
+const EMPTY_BODY_SHA256 = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855";
+const CANONICAL_DECISION_ID = "cpd-v2-test-mark-session-failed";
+
 // We intercept the `db` re-exports by mocking the source module. storage.ts
 // imports `db` from "./db" which is "server/db.ts" relative to repo root.
 //
@@ -54,7 +57,12 @@ vi.mock("../../server/db", () => {
   selectMock.mockReturnValue(selectChain);
   fromMock.mockReturnValue(fromChain);
   selectWhereMock.mockResolvedValue([
-    { adaptiveIntelligence: { canonicalPublicationCompatibility: "legacy_or_resumed_session" } },
+    {
+      status: "failed",
+      publicationState: "failed",
+      terminalDecisionId: CANONICAL_DECISION_ID,
+      terminalDecisionBodySha256: EMPTY_BODY_SHA256,
+    },
   ]);
   // .where() returns a builder object (not a promise) so .returning() can chain.
   whereMock.mockReturnValue(whereChain);
@@ -66,6 +74,8 @@ vi.mock("../../server/db", () => {
     retryQuery: async <T>(fn: () => Promise<T>) => fn(),
   };
 });
+
+let canonicalWriterSpy: ReturnType<typeof vi.spyOn> | null = null;
 
 // drizzle-orm helpers are referenced inside storage.ts top-level imports
 // and used by `eq`, `and`, `sql` calls inside the method body. Provide
@@ -89,7 +99,7 @@ describe("markSessionFailedWithRetry — invalid bounds still attempt once (Task
   let warnSpy: ReturnType<typeof vi.spyOn>;
   let errorSpy: ReturnType<typeof vi.spyOn>;
 
-  beforeEach(() => {
+  beforeEach(async () => {
     process.env.DATABASE_URL ??= "postgres://test:test@localhost:5432/test";
     warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
     errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
@@ -105,8 +115,26 @@ describe("markSessionFailedWithRetry — invalid bounds still attempt once (Task
     selectMock.mockReturnValue(selectChain);
     fromMock.mockReturnValue(fromChain);
     selectWhereMock.mockResolvedValue([
-      { adaptiveIntelligence: { canonicalPublicationCompatibility: "legacy_or_resumed_session" } },
+      {
+        status: "failed",
+        publicationState: "failed",
+        terminalDecisionId: CANONICAL_DECISION_ID,
+        terminalDecisionBodySha256: EMPTY_BODY_SHA256,
+      },
     ]);
+    if (!canonicalWriterSpy) {
+      const { storage } = await import("../../server/storage");
+      canonicalWriterSpy = vi.spyOn(storage, "persistNonDeliveryTerminalDecision");
+    }
+    canonicalWriterSpy.mockReset().mockImplementation(async (args) => ({
+      disposition: "committed" as const,
+      committed: true as const,
+      sessionId: args.sessionId,
+      canonicalPublicationDecisionId: CANONICAL_DECISION_ID,
+      selectedBodySha256: EMPTY_BODY_SHA256,
+      terminalCommittedAt: "2026-08-18T00:00:00.000Z",
+      routeExecutionGeneration: 1,
+    }));
     // .where() returns a builder object (not a Promise) so .returning() can chain.
     whereMock.mockReturnValue(whereChain);
     // .returning() resolves to a non-empty array → ≥1 row updated → happy path.
@@ -175,9 +203,9 @@ describe("markSessionFailedWithRetry — invalid bounds still attempt once (Task
     // Simulate persistent DB failure. The method should still attempt once
     // (because we normalized to safeMin=1) and then return false from the
     // terminal path — NOT silently return false from a zero-iteration loop.
-    // Task #1675: the failure point is now at .returning() (the sessions update),
-    // not at .where() — so we reject on returningMock to simulate the DB error.
-    returningMock.mockRejectedValue(new Error("connection refused"));
+    // The current writer is the canonical non-delivery authority, so reject
+    // that seam to simulate a persistent terminal-write failure.
+    canonicalWriterSpy!.mockRejectedValue(new Error("connection refused"));
     const { storage } = await import("../../server/storage");
     const result = await storage.markSessionFailedWithRetry(
       12560,
@@ -188,7 +216,7 @@ describe("markSessionFailedWithRetry — invalid bounds still attempt once (Task
     expect(result).toBe(false);
     // Critical: the failing path must have actually invoked db.update at
     // least once, proving the loop body executed.
-    expect(updateMock.mock.calls.length).toBeGreaterThanOrEqual(1);
+    expect(canonicalWriterSpy!.mock.calls.length).toBeGreaterThanOrEqual(1);
     // And it must have logged the normalization warning before the
     // attempt, so future operators have an audit trail of the bad input.
     const warned = warnSpy.mock.calls.some((c) =>

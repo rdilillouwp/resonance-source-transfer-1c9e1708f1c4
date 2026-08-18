@@ -4,6 +4,10 @@ import { storage } from "../storage";
 import { generateCertificate } from "./certificate-generator";
 import { sendMailWithTimeout } from "./email-send-with-timeout";
 import { PUBLICATION_TRUST_COPY } from "@shared/publication-contract";
+import {
+  resolveCanonicalPublicDelivery,
+  type CanonicalPublicDeliveryResult,
+} from "./runtime/canonical-public-delivery";
 
 // Task #1104 — every SMTP send now bounded by a hard 10s ceiling with
 // a single bounded retry on transient errors (network blip, 4xx
@@ -142,6 +146,73 @@ export interface NotificationResult {
   sent: boolean;
   email?: string;
   reason?: string;
+}
+
+export interface CompletionNotificationAuthority {
+  effectiveStatus: string;
+  publicationState: string | null;
+  delivery: CanonicalPublicDeliveryResult | null;
+}
+
+export interface CompletionNotificationClassification {
+  isDeliverableOutcome: boolean;
+  isSuccess: boolean;
+  isCertifiedOutcome: boolean;
+  isAdvisoryOutcome: boolean;
+  isWithheldOutcome: boolean;
+  isFailedOutcome: boolean;
+  isHardlock: boolean;
+  isKnowledgeGap: boolean;
+  isCancelled: boolean;
+}
+
+/**
+ * Re-read the terminal tuple and immutable publication before composing a
+ * completion notification. A caller-provided status can never authorize a
+ * positive label or an answer-bearing certificate attachment.
+ */
+export async function resolveCompletionNotificationAuthority(
+  sessionId: number,
+  callerStatus: string,
+): Promise<CompletionNotificationAuthority> {
+  const session = await storage.getSession(sessionId);
+  if (!session) {
+    return {
+      effectiveStatus: callerStatus,
+      publicationState: null,
+      delivery: null,
+    };
+  }
+
+  const activePublication = await storage.getActivePublicationRecord(sessionId);
+  return {
+    effectiveStatus: typeof session.status === "string" && session.status
+      ? session.status
+      : callerStatus,
+    publicationState: session.publicationState ?? null,
+    delivery: resolveCanonicalPublicDelivery(session, activePublication),
+  };
+}
+
+export function classifyCompletionNotificationAuthority(
+  authority: CompletionNotificationAuthority,
+): CompletionNotificationClassification {
+  const isDeliverableOutcome = authority.delivery?.kind === "deliverable";
+  return {
+    isDeliverableOutcome,
+    isSuccess: isDeliverableOutcome,
+    isCertifiedOutcome: isDeliverableOutcome
+      && authority.delivery?.publicationState === "certified",
+    isAdvisoryOutcome: isDeliverableOutcome
+      && authority.delivery?.publicationState === "advisory",
+    isWithheldOutcome: authority.publicationState === "withheld",
+    isFailedOutcome: authority.publicationState === "failed"
+      || authority.effectiveStatus === "failed",
+    isHardlock: authority.effectiveStatus === "hardlocked"
+      || authority.effectiveStatus === "hardlocked_reviewable",
+    isKnowledgeGap: authority.effectiveStatus === "knowledge_gap",
+    isCancelled: authority.effectiveStatus === "cancelled",
+  };
 }
 
 // DEDUP REQUIREMENT (task #700): Every call site of sendRunStartEmail MUST be
@@ -438,36 +509,43 @@ export async function sendCompletionNotification(
 
   const sessionUrl = getSessionUrl(sessionId);
 
-  // Task #2233 (round 20): re-read the locked session row so the email
-  // reflects the CANONICAL terminal state, not the caller's possibly stale
-  // pre-finalization snapshot. A session whose publication outcome is
-  // withheld or failed must never be announced as a successful completion,
-  // regardless of what status string the caller passed in.
+  // Re-read and resolve the immutable publication before selecting any
+  // positive label or answer-bearing attachment. A completed-looking session
+  // column is not sufficient publication authority.
   let effectiveStatus: string = status;
   let publicationState: string | null = null;
+  let publicDelivery: CanonicalPublicDeliveryResult | null = null;
   try {
-    const freshSession = await storage.getSession(sessionId);
-    if (freshSession) {
-      if (typeof freshSession.status === "string" && freshSession.status) {
-        effectiveStatus = freshSession.status;
-      }
-      publicationState = (freshSession as { publicationState?: string | null }).publicationState ?? null;
+    const authority = await resolveCompletionNotificationAuthority(sessionId, status);
+    effectiveStatus = authority.effectiveStatus;
+    publicationState = authority.publicationState;
+    publicDelivery = authority.delivery;
+    if (publicDelivery?.kind === "integrity_error") {
+      console.error(
+        `[EMAIL] Session ${sessionId}: canonical publication integrity failure (${publicDelivery.reason}); positive completion email suppressed`,
+      );
     }
   } catch (readErr) {
     console.warn(
-      `[EMAIL] Session ${sessionId}: canonical label re-read failed — using caller-provided status:`,
+      `[EMAIL] Session ${sessionId}: canonical publication read failed — positive completion email suppressed:`,
       readErr instanceof Error ? readErr.message : String(readErr),
     );
   }
-  const isWithheldOutcome = publicationState === "withheld";
-  const isFailedOutcome = publicationState === "failed";
-  const isCertifiedOutcome = publicationState === "certified";
-  const isAdvisoryOutcome = publicationState === "advisory";
-
-  const isSuccess = effectiveStatus === "completed" && !isWithheldOutcome && !isFailedOutcome;
-  const isHardlock = effectiveStatus === "hardlocked" || effectiveStatus === "hardlocked_reviewable";
-  const isKnowledgeGap = effectiveStatus === "knowledge_gap";
-  const isCancelled = effectiveStatus === "cancelled";
+  const {
+    isDeliverableOutcome,
+    isSuccess,
+    isCertifiedOutcome,
+    isAdvisoryOutcome,
+    isWithheldOutcome,
+    isFailedOutcome,
+    isHardlock,
+    isKnowledgeGap,
+    isCancelled,
+  } = classifyCompletionNotificationAuthority({
+    effectiveStatus,
+    publicationState,
+    delivery: publicDelivery,
+  });
 
   let subject: string;
   let statusLabel: string;
@@ -502,20 +580,22 @@ export async function sendCompletionNotification(
   const attachments: { filename: string; content: string; contentType: string }[] = [];
   let hasCertificate = false;
 
-  try {
-    const cert = await generateCertificate(sessionId, effectiveStatus);
-    attachments.push({
-      // Task #2233 step 4 (round 19): only a certified outcome may carry a
-      // "certification" attachment name — everything else is an execution record.
-      filename: isCertifiedOutcome
-        ? `resonance-certification-${sessionId}.html`
-        : `resonance-execution-record-${sessionId}.html`,
-      content: cert.document,
-      contentType: "text/html",
-    });
-    hasCertificate = true;
-  } catch (err) {
-    console.error(`[EMAIL] Failed to generate certificate for session ${sessionId}:`, err);
+  if (isDeliverableOutcome) {
+    try {
+      const cert = await generateCertificate(sessionId, effectiveStatus);
+      attachments.push({
+        // Task #2233 step 4 (round 19): only a certified outcome may carry a
+        // "certification" attachment name — everything else is an execution record.
+        filename: isCertifiedOutcome
+          ? `resonance-certification-${sessionId}.html`
+          : `resonance-execution-record-${sessionId}.html`,
+        content: cert.document,
+        contentType: "text/html",
+      });
+      hasCertificate = true;
+    } catch (err) {
+      console.error(`[EMAIL] Failed to generate certificate for session ${sessionId}:`, err);
+    }
   }
 
   if (isWithheldOutcome) {

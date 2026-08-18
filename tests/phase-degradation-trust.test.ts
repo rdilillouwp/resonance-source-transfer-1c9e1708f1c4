@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { describe, it, expect, beforeEach, vi } from "vitest";
 import {
   buildPhaseDegradation,
@@ -119,6 +120,12 @@ interface InMemorySession {
   status: string;
   finalStatus: string | null;
   outputStatus: string | null;
+  publicationState: string | null;
+  publicationReasonCode: string | null;
+  terminalDecisionId: string | null;
+  terminalDecisionBodySha256: string | null;
+  terminalCommittedAt: Date | null;
+  terminalCommitSource: string | null;
   synthesizedOutput: string | null;
   adaptiveIntelligence: Record<string, unknown>;
   createdAt: Date;
@@ -150,12 +157,14 @@ interface InMemoryCertificate {
 const sessions = new Map<number, InMemorySession>();
 const auditLogs: InMemoryAuditLog[] = [];
 const certificates = new Map<number, InMemoryCertificate>();
+const publications = new Map<number, Record<string, unknown>>();
 let nextCertId = 1;
 
 vi.mock("../server/storage", () => ({
   storage: {
     getDecisionCertificateBySession: async (sessionId: number) => certificates.get(sessionId) ?? null,
     getSession: async (sessionId: number) => sessions.get(sessionId) ?? null,
+    getActivePublicationRecord: async (sessionId: number) => publications.get(sessionId) ?? null,
     getAuditLogs: async (sessionId: number) => auditLogs.filter(l => l.sessionId === sessionId),
     getPhaseExecutions: async (_sessionId: number) => [],
     createDecisionCertificate: async (input: Omit<InMemoryCertificate, "id" | "generatedAt">) => {
@@ -179,6 +188,7 @@ describe("decision-certificate-generator + degradation downgrade (Task #753)", (
     sessions.clear();
     auditLogs.length = 0;
     certificates.clear();
+    publications.clear();
     nextCertId = 1;
   });
 
@@ -211,12 +221,48 @@ describe("decision-certificate-generator + degradation downgrade (Task #753)", (
     };
   }
 
+  function terminalBinding(
+    sessionId: number,
+    body: string,
+    publicationState: "certified" | "advisory",
+  ) {
+    const hash = createHash("sha256").update(body, "utf8").digest("hex");
+    const publicationId = `cpd-v2-${sessionId}`;
+    publications.set(sessionId, {
+      id: sessionId,
+      sessionId,
+      publicationId,
+      selectedArtifactId: `artifact:${sessionId}`,
+      internalBodyHash: hash,
+      renderedBody: body,
+      renderedBodyHash: hash,
+      publicationTransforms: null,
+      publicationState,
+      publishedAt: new Date("2026-08-18T12:00:00.000Z"),
+      publicationVersion: 1,
+      isActive: true,
+      createdAt: new Date("2026-08-18T12:00:00.000Z"),
+    });
+    return {
+      publicationState,
+      publicationReasonCode: publicationState === "certified"
+        ? "CERTIFIED"
+        : "ADVISORY_REQUIRED_PHASE_DEGRADATION",
+      terminalDecisionId: publicationId,
+      terminalDecisionBodySha256: hash,
+      terminalCommittedAt: new Date("2026-08-18T12:00:00.000Z"),
+      terminalCommitSource: "canonical-publication-decision",
+    };
+  }
+
   it("clean run → certificate is issued as `certified` with empty fallenBackLayers", async () => {
+    const body = "Canonical certified decision: ship the launch.";
     sessions.set(1, {
       id: 1,
       status: "completed",
       finalStatus: "certified",
       outputStatus: "delivered",
+      ...terminalBinding(1, body, "certified"),
       synthesizedOutput: "Decision: ship the launch.",
       adaptiveIntelligence: buildCleanAi(),
       createdAt: new Date(),
@@ -233,6 +279,8 @@ describe("decision-certificate-generator + degradation downgrade (Task #753)", (
       | undefined;
     expect(meta?.trustClass).toBe("certified");
     expect(meta?.fallenBackLayers).toEqual([]);
+    expect(result.certificate?.v2Output).toBe(body);
+    expect((result.certificate?.validatedFields as Record<string, unknown>)?.publicationId).toBe("cpd-v2-1");
 
     const certLog = auditLogs.find(l => l.action === "decision_certificate_generated");
     expect((certLog?.details as Record<string, unknown>)?.trustClass).toBe("certified");
@@ -252,11 +300,13 @@ describe("decision-certificate-generator + degradation downgrade (Task #753)", (
       }),
     ];
 
+    const body = "Canonical advisory decision: ship the launch with safeguards.";
     sessions.set(2, {
       id: 2,
-      status: "completed",
+      status: "completed_with_errors",
       finalStatus: "degraded",
-      outputStatus: "delivered",
+      outputStatus: "degraded",
+      ...terminalBinding(2, body, "advisory"),
       synthesizedOutput: "Decision: ship the launch (degraded).",
       adaptiveIntelligence: buildCleanAi({ phaseDegradations }),
       createdAt: new Date(),
@@ -293,11 +343,13 @@ describe("decision-certificate-generator + degradation downgrade (Task #753)", (
         severity: "optional",
       }),
     ];
+    const body = "Canonical certified decision: proceed after optional telemetry loss.";
     sessions.set(3, {
       id: 3,
       status: "completed",
       finalStatus: "certified",
       outputStatus: "delivered",
+      ...terminalBinding(3, body, "certified"),
       synthesizedOutput: "Decision: ship the launch.",
       adaptiveIntelligence: buildCleanAi({ phaseDegradations }),
       createdAt: new Date(),

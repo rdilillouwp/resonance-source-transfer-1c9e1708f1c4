@@ -721,7 +721,8 @@ export async function registerAuthRoutes(app: Express): Promise<void> {
     await storage.updateAccount(resetToken.accountId, { passwordHash });
 
     await db.execute(sql`DELETE FROM auth_sessions WHERE account_id = ${resetToken.accountId}`);
-    await db.execute(sql`DELETE FROM user_sessions WHERE account_id = ${resetToken.accountId}`);
+    // updateAccount revokes bearer tokens in place. Debit receipts retain the
+    // referenced user_session principal as immutable financial authority.
 
     res.json({ message: "Password reset successfully. All active sessions have been signed out." });
   });

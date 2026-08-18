@@ -76,6 +76,7 @@ const CREDIT_TIERS = [
   { slug: "full", name: "Full", credits: 5, price: "19.99", description: "Extended analysis suite" },
   { slug: "verification", name: "Verification", credits: 8, price: "29.99", description: "Complete verification package" },
 ];
+const PAID_BILLING_AVAILABLE = false;
 
 function StatusBadge({ status }: { status: string }) {
   const config: Record<string, { color: string; bg: string; border: string; label: string; icon: typeof CheckCircle2 }> = {
@@ -844,7 +845,7 @@ function RunsSection() {
 
   const packs = (packsQuery.data ?? []).filter(p => p.isActive);
   const balance = balanceQuery.data?.balance ?? 0;
-  const paypalConfigured = packs.length > 0;
+  const paypalConfigured = PAID_BILLING_AVAILABLE && packs.length > 0;
 
   return (
     <SectionPanel title="Runs" icon={Zap}>
@@ -1450,7 +1451,7 @@ export default function ProfilePage() {
                 </form>
               </SectionPanel>
 
-              {profile.paypalConfigured && (
+              {PAID_BILLING_AVAILABLE && profile.paypalConfigured && (
                 <SectionPanel title="Buy Credits" icon={ShoppingCart}>
                   <p className="text-xs mb-4" style={{ color: "rgba(255,255,255,0.5)" }} data-testid="text-buy-credits-description">
                     Purchase additional credits to increase your available uses. Credits are applied to your invite code immediately.

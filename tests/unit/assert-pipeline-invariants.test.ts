@@ -530,7 +530,7 @@ describe("persistTerminalOutcome composite invariant gate", () => {
     process.env.TERMINAL_OUTCOME_V2 = "1";
   });
 
-  it("rejects a write with no truthIntegrityMetadata (A1) BEFORE touching storage", async () => {
+  it("retires positive legacy writes before touching storage, even when A1 is also invalid", async () => {
     process.env.NODE_ENV = "test";
     const calls: unknown[] = [];
     const fakeStorage = {
@@ -547,11 +547,11 @@ describe("persistTerminalOutcome composite invariant gate", () => {
 
     await expect(
       persistTerminalOutcome(fakeStorage, baseOutcome({ truthIntegrityMetadata: null })),
-    ).rejects.toBeInstanceOf(PipelineInvariantViolationError);
+    ).rejects.toThrow("positive publication is retired");
     expect(calls).toEqual([]);
   });
 
-  it("happy-path certified outcome reaches storage exactly once", async () => {
+  it("does not let a nominally valid certified outcome reach the retired writer", async () => {
     process.env.NODE_ENV = "test";
     let calls = 0;
     const fakeStorage = {
@@ -566,10 +566,9 @@ describe("persistTerminalOutcome composite invariant gate", () => {
       createAuditLog: async () => {},
     } as unknown as Parameters<typeof persistTerminalOutcome>[0];
 
-    const result = await persistTerminalOutcome(fakeStorage, baseOutcome());
-    expect(calls).toBe(1);
-    expect(result.publicationState).toBe("certified");
-    expect(result.sessionId).toBe(999);
+    await expect(persistTerminalOutcome(fakeStorage, baseOutcome()))
+      .rejects.toThrow("positive publication is retired");
+    expect(calls).toBe(0);
   });
 
   // Hardening regression test (architect review #1170): a row carrying
@@ -616,7 +615,7 @@ describe("persistTerminalOutcome composite invariant gate", () => {
   // production. Invalid terminal states must never reach the DB in any
   // environment.
 
-  it("production: persistTerminalOutcome rejects write when violations present — TERMINAL_INVARIANT_FAIL_CLOSED (Task #2374)", async () => {
+  it("production: positive publication is rejected at the single-authority boundary", async () => {
     process.env.NODE_ENV = "production";
     vi.spyOn(console, "error").mockImplementation(() => {});
 
@@ -633,13 +632,13 @@ describe("persistTerminalOutcome composite invariant gate", () => {
 
     await expect(
       persistTerminalOutcome(fakeStorage, baseOutcome({ truthIntegrityMetadata: null })),
-    ).rejects.toThrow("TERMINAL_INVARIANT_FAIL_CLOSED");
+    ).rejects.toThrow("positive publication is retired");
 
     // Storage must not have been reached — the fail-closed guard fired before the write.
     expect(calls).toEqual([]);
   });
 
-  it("production: persistTerminalOutcome with hasBypassBug=true still reaches storage (exemption preserved)", async () => {
+  it("production: hasBypassBug cannot bypass positive-publication retirement", async () => {
     process.env.NODE_ENV = "production";
     vi.spyOn(console, "error").mockImplementation(() => {});
 
@@ -654,11 +653,11 @@ describe("persistTerminalOutcome composite invariant gate", () => {
       createAuditLog: async () => {},
     } as unknown as Parameters<typeof persistTerminalOutcome>[0];
 
-    // hasBypassBug=true: enforcePipelineInvariants skips and returns
-    // violations=[]; the fail-closed guard does not fire.
+    // hasBypassBug remains meaningful to the pure historical invariant
+    // helper, but it is not authority to publish through a retired writer.
     const broken = baseOutcome({ truthIntegrityMetadata: null, hasBypassBug: true });
-    const result = await persistTerminalOutcome(fakeStorage, broken);
-    expect(calls).toBe(1);
-    expect(result.sessionId).toBe(999);
+    await expect(persistTerminalOutcome(fakeStorage, broken))
+      .rejects.toThrow("positive publication is retired");
+    expect(calls).toBe(0);
   });
 });

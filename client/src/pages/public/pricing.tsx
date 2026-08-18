@@ -3,7 +3,7 @@ import { useLocation } from "wouter";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
-import { Loader2, Check, Zap, Layers, Shield, Crown, Sparkles, Target, CreditCard, AlertCircle, TrendingUp, Ban, ArrowRight, ChevronDown, ToggleLeft, ToggleRight } from "lucide-react";
+import { Loader2, Check, Zap, Layers, Shield, Crown, Sparkles, Target, CreditCard, AlertCircle, TrendingUp, Ban, ArrowRight, ChevronDown, ToggleLeft } from "lucide-react";
 import { useState, useEffect, useRef } from "react";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
@@ -51,7 +51,8 @@ type OrgSubscriptionStatus = {
     overageChargesAccrued: string;
     currentPeriodStart: string | null;
     autoOverageEnabled: boolean | null;
-    approvedVaultToken: string | null;
+    effectiveHasChargeAuthority: boolean;
+    overageCaptureStatus: "disabled_unverified_vault_provenance";
   };
   plan: SubscriptionPlan | null;
   creditsBalance: number;
@@ -69,6 +70,7 @@ type MySubscriptionResponse = {
 };
 
 type BillingType = "subscription" | "pass";
+const PAID_BILLING_AVAILABLE = false;
 
 const PLAN_STYLES: Record<string, { gradient: string; accent: string; icon: typeof Zap; badge?: string }> = {
   spark: {
@@ -101,9 +103,8 @@ const TIER_DESCRIPTIONS: Record<string, string> = {
   full_protocol: "Full multi-phase reasoning, evidence chain, and certification.",
 };
 
-function CurrentPlanBanner({ status, onOverageConsentChange }: {
+function CurrentPlanBanner({ status }: {
   status: OrgSubscriptionStatus;
-  onOverageConsentChange?: (enabled: boolean) => void;
 }) {
   const { org, plan, creditsBalance, monthlyCreditsUsed, overageChargesAccrued } = status;
   if (!plan) return null;
@@ -114,35 +115,6 @@ function CurrentPlanBanner({ status, onOverageConsentChange }: {
   const usagePercent = plan.monthlyCredits > 0 ? Math.min(100, (monthlyCreditsUsed / plan.monthlyCredits) * 100) : 0;
   const overageAmount = parseFloat(overageChargesAccrued);
   const isPass = org.billingMode === "pass";
-  const autoOverageEnabled = org.autoOverageEnabled ?? false;
-  const { toast } = useToast();
-
-  const overageConsentMutation = useMutation({
-    mutationFn: async (enabled: boolean) => {
-      if (enabled && !org.approvedVaultToken) {
-        throw new Error("A vaulted PayPal payment method is required to enable automatic overage. Please add a payment method through support.");
-      }
-      const res = await apiRequest("PATCH", "/api/public/overage-consent", { autoOverageEnabled: enabled });
-      return res.json();
-    },
-    onSuccess: (_data, enabled) => {
-      toast({
-        title: enabled ? "Automatic overage enabled" : "Automatic overage disabled",
-        description: enabled
-          ? "Credits will be purchased automatically when your balance runs low."
-          : "Automatic overage is now off. Sessions will stop when credits are exhausted.",
-      });
-      queryClient.invalidateQueries({ queryKey: ["/api/public/my-subscription"] });
-      onOverageConsentChange?.(enabled);
-    },
-    onError: (err: Error) => {
-      toast({
-        title: "Could not update overage setting",
-        description: err.message,
-        variant: "destructive",
-      });
-    },
-  });
 
   return (
     <Card
@@ -204,7 +176,7 @@ function CurrentPlanBanner({ status, onOverageConsentChange }: {
           </div>
 
           <div className="bg-black/30 rounded-lg p-4 border border-white/5">
-            <span className="text-sm text-white/40 uppercase tracking-wider">Overage Charges</span>
+            <span className="text-sm text-white/40 uppercase tracking-wider">Historical Overage Charges</span>
             <div className="mt-1">
               <span className="text-2xl font-semibold" data-testid="text-overage-charges"
                 style={{ color: overageAmount > 0 ? "rgba(234,179,8,0.85)" : "rgba(255,255,255,0.6)" }}
@@ -215,13 +187,14 @@ function CurrentPlanBanner({ status, onOverageConsentChange }: {
             {overageAmount > 0 && (
               <div className="flex items-center gap-1 mt-1">
                 <TrendingUp className="w-3 h-3 text-yellow-400/60" />
-                <span className="text-sm text-yellow-400/60">At ${parseFloat(plan.overageRate).toFixed(2)}/credit</span>
+                <span className="text-sm text-yellow-400/60">Previously accrued balance</span>
               </div>
             )}
           </div>
         </div>
 
-        {/* Overage consent toggle — subscription plans only (not 30-day passes) */}
+        {/* Automatic overage is intentionally unavailable until a verified,
+            provider-idempotent vault-consent authority is shipped. */}
         {!isPass && (
           <div
             className="mt-4 border border-white/5 rounded-lg p-4 bg-black/20"
@@ -230,47 +203,27 @@ function CurrentPlanBanner({ status, onOverageConsentChange }: {
             <div className="flex items-center justify-between gap-4">
               <div className="flex-1 min-w-0">
                 <div className="flex items-center gap-2 mb-0.5">
-                  {autoOverageEnabled ? (
-                    <ToggleRight className="w-4 h-4 text-green-400/80 flex-shrink-0" />
-                  ) : (
-                    <ToggleLeft className="w-4 h-4 text-white/30 flex-shrink-0" />
-                  )}
+                  <ToggleLeft className="w-4 h-4 text-white/30 flex-shrink-0" />
                   <span className="text-sm font-bold text-foreground/70">
                     Automatic Overage
                   </span>
-                  {autoOverageEnabled && (
-                    <Badge className="text-xs py-0 px-1.5 bg-green-500/15 text-green-400 border border-green-500/20">
-                      ON
-                    </Badge>
-                  )}
+                  <Badge className="text-xs py-0 px-1.5 bg-amber-500/15 text-amber-300 border border-amber-500/20">
+                    DISABLED
+                  </Badge>
                 </div>
                 <p className="text-xs text-white/35 leading-relaxed">
-                  {autoOverageEnabled
-                    ? `When credits run out, overage is charged at $${parseFloat(plan.overageRate).toFixed(2)}/credit via your vaulted PayPal method.`
-                    : "When credits are exhausted, sessions will stop. Enable to allow automatic credit top-ups."}
+                  Automatic overage charging is temporarily disabled. When credits are exhausted,
+                  sessions stop until verified credits are added by support or your account administrator.
                 </p>
-                {autoOverageEnabled && !org.approvedVaultToken && (
-                  <p className="text-xs text-yellow-400/60 mt-1 flex items-center gap-1">
-                    <AlertCircle className="w-3 h-3 flex-shrink-0" />
-                    No payment method on file — add one to allow charges.
-                  </p>
-                )}
               </div>
               <Button
                 size="sm"
                 variant="outline"
-                disabled={overageConsentMutation.isPending}
-                onClick={() => overageConsentMutation.mutate(!autoOverageEnabled)}
+                disabled
                 data-testid="button-overage-consent-toggle"
                 className="flex-shrink-0 text-xs border-white/10 hover:border-white/20 bg-transparent text-muted-foreground hover:text-foreground/80"
               >
-                {overageConsentMutation.isPending ? (
-                  <Loader2 className="w-3 h-3 animate-spin" />
-                ) : autoOverageEnabled ? (
-                  "Disable"
-                ) : (
-                  "Enable"
-                )}
+                Unavailable
               </Button>
             </div>
           </div>
@@ -281,7 +234,7 @@ function CurrentPlanBanner({ status, onOverageConsentChange }: {
             <div className="flex items-center gap-2">
               <Ban className="w-3.5 h-3.5 text-white/25 flex-shrink-0" />
               <span className="text-xs text-white/30">
-                Automatic overage is not available on 30-day passes. Upgrade to a subscription for overage billing.
+                Automatic overage and paid top-ups are unavailable in this release. Contact support for verified credits.
               </span>
             </div>
           </div>
@@ -383,8 +336,8 @@ function TechLimitsAccordion({ plan, accentClass }: { plan: SubscriptionPlan; ac
             <span className="text-xs text-muted-foreground" data-testid={`text-plan-concurrency-${plan.slug}`}>{plan.maxConcurrency}</span>
           </div>
           <div className="flex items-center justify-between">
-            <span className="text-xs text-white/35">Overage rate</span>
-            <span className="text-xs text-muted-foreground" data-testid={`text-plan-overage-${plan.slug}`}>${parseFloat(plan.overageRate).toFixed(2)}/credit</span>
+            <span className="text-xs text-white/35">Automatic overage</span>
+            <span className="text-xs text-muted-foreground" data-testid={`text-plan-overage-${plan.slug}`}>Unavailable</span>
           </div>
         </div>
       )}
@@ -729,10 +682,10 @@ function ComparisonTable({ plans }: { plans: SubscriptionPlan[] }) {
               ))}
             </tr>
             <tr className="hover:bg-white/[0.02]">
-              <td className="px-4 py-2.5 text-xs text-muted-foreground">Overage Eligible</td>
+              <td className="px-4 py-2.5 text-xs text-muted-foreground">Automatic overage</td>
               {plans.map(plan => (
                 <td key={plan.slug} className="px-4 py-2.5 text-center text-xs text-muted-foreground">
-                  {plan.slug === "spark" ? "—" : `$${parseFloat(plan.overageRate).toFixed(2)}/cr`}
+                  Unavailable
                 </td>
               ))}
             </tr>
@@ -775,7 +728,12 @@ export default function PricingPage() {
     staleTime: 60000,
     retry: 1,
   });
-  const paypalUnavailable = !paypalHealth || paypalHealthError || !paypalHealth.configured || !paypalHealth.apiReachable || !paypalHealth.webhookConfigured;
+  const paypalUnavailable = !PAID_BILLING_AVAILABLE
+    || !paypalHealth
+    || paypalHealthError
+    || !paypalHealth.configured
+    || !paypalHealth.apiReachable
+    || !paypalHealth.webhookConfigured;
 
   const { data: authStatus } = useQuery<AuthStatus>({
     queryKey: ["/api/public/auth-status"],
@@ -924,8 +882,9 @@ export default function PricingPage() {
         monthlyCreditsUsed: mySubscription.monthlyCreditsUsed || 0,
         overageChargesAccrued: mySubscription.overageChargesAccrued || "0",
         currentPeriodStart: mySubscription.org?.currentPeriodStart || null,
-        autoOverageEnabled: mySubscription.org?.autoOverageEnabled ?? null,
-        approvedVaultToken: mySubscription.org?.approvedVaultToken ?? null,
+        autoOverageEnabled: false,
+        effectiveHasChargeAuthority: false,
+        overageCaptureStatus: "disabled_unverified_vault_provenance",
       },
       plan: mySubscription.plan,
       creditsBalance: mySubscription.creditsBalance || 0,
@@ -1003,10 +962,10 @@ export default function PricingPage() {
                         <AlertCircle className="w-5 h-5 shrink-0" style={{ color: "rgba(239,68,68,0.7)" }} />
                         <div>
                           <p className="text-sm font-semibold" style={{ color: "rgba(239,68,68,0.85)" }}>
-                            Payments temporarily unavailable
+                            Paid checkout unavailable in this release
                           </p>
                           <p className="text-xs text-white/45 mt-0.5">
-                            Our payment system is currently experiencing issues. Please try again later.
+                            Subscription, pass, and credit-pack activation is disabled until exact payment settlement is available. Contact support for verified credits.
                           </p>
                         </div>
                       </CardContent>
@@ -1085,7 +1044,7 @@ export default function PricingPage() {
                     </button>
                     <div className="text-center space-y-2">
                       <p className="text-sm text-white/35">
-                        Credits reset each billing period. Overages require explicit consent and are only available on subscription plans.
+                        Credits are consumed per run. If your balance is insufficient, contact support or your account administrator before starting another run.
                       </p>
                       <button
                         onClick={() => setLocation("/terms")}

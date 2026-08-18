@@ -63,21 +63,55 @@ function readFinalizationGateLines(): string[] {
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
+function completeWiringBody(label: string, minimumLength = 900): string {
+  const core = [
+    "## Recommendation",
+    `My recommendation is to proceed with the reversible option because ${label} must preserve a safe exit if the assumptions fail.`,
+    "This directly addresses the test prompt, the job offer, and the current job decision.",
+    "## Dominant obligation",
+    "The dominant obligation is to protect the affected people while honoring the commitments already made.",
+    "## Reversal threshold",
+    "The reversal threshold is verified evidence that the safeguards cannot work; the recommendation would change if that evidence appears.",
+    "## Primary risk",
+    "The primary risk is making an irreversible commitment before the downside protections have been tested.",
+    "## Alternative",
+    "The alternative is a limited trial with a written review date and a pre-agreed exit condition.",
+  ].join("\n\n");
+  const filler = " The analysis stays within the supplied facts, separates assumptions from evidence, and identifies a concrete checkpoint before commitment.";
+  let body = core;
+  while (body.length < minimumLength) body += filler;
+  return body.slice(0, minimumLength);
+}
+
 function makeCandidate(
   artifactId: string,
   source: string,
   bodyLength: number,
   options: Partial<CandidateInventoryEntry> = {},
 ): CandidateInventoryEntry {
+  const body = options.body ?? completeWiringBody(artifactId, Math.max(800, bodyLength));
   return {
     artifactId,
     source,
-    bodyLength,
+    body,
+    bodyLength: body.length,
     semanticClass: options.semanticClass ?? "advisory",
     deliveryEligible: options.deliveryEligible ?? true,
     exclusionReason: options.exclusionReason ?? null,
     isSafetyCompatible: options.isSafetyCompatible ?? true,
     ...options,
+  };
+}
+
+function committedReceipt(payload: Record<string, unknown>) {
+  return {
+    disposition: "committed" as const,
+    committed: true as const,
+    sessionId: Number(payload.sessionId),
+    canonicalPublicationDecisionId: String(payload.canonicalPublicationDecisionId),
+    selectedBodySha256: String(payload.selectedBodySha256),
+    terminalCommittedAt: "2026-08-18T00:00:00.000Z",
+    routeExecutionGeneration: 1,
   };
 }
 
@@ -102,7 +136,7 @@ function makeSubstantiveDecision(sessionId: number) {
 
 function makeMockStorage(overrides: Partial<IStorage> = {}): IStorage {
   return {
-    persistTerminalTruthAtomic: vi.fn().mockResolvedValue(undefined),
+    persistTerminalTruthAtomic: vi.fn(async (payload: Record<string, unknown>) => committedReceipt(payload)),
     updateSessionAdaptiveIntelligence: vi.fn().mockResolvedValue(undefined),
     createAuditLog: vi.fn().mockResolvedValue({ id: 0, createdAt: new Date() }),
     ...overrides,
@@ -150,11 +184,8 @@ describe("(a) Spy — persistTerminalTruthAtomic: legacy withhold shape unreacha
   it("legacy withhold shape {finalAnswer:null, publicationState:'withheld', finalStatus:'knowledge_gap'} is NOT produced when a substantive candidate exists", async () => {
     const mockStorage = makeMockStorage();
     const decision = makeSubstantiveDecision(99101);
-    // Inject selectedBody so persistCanonicalPublicationDecision has a non-null body to write.
-    // In production this comes from the resolveBody callback that fetches from storage.
-    const decisionWithBody = { ...decision, selectedBody: "Substantive advisory answer for the test session." };
 
-    await persistCanonicalPublicationDecision(mockStorage, decisionWithBody, { sessionId: 99101 });
+    await persistCanonicalPublicationDecision(mockStorage, decision, { sessionId: 99101 });
 
     const spy = mockStorage.persistTerminalTruthAtomic as ReturnType<typeof vi.fn>;
     const payload = spy.mock.calls[0][0] as Record<string, unknown>;
@@ -505,15 +536,11 @@ function makeOcgRejectedDecision(sessionId: number, gateBodyLength: number) {
 describe("(d) OCG bypass behavioral spy — legacy force-withhold payload unreachable under CPA-V1", () => {
   it("OCG branch (bounded body available) writes canonical payload, NOT legacy withhold shape", async () => {
     const mockStorage = makeMockStorage();
-    // gateBody preserved (≥50 chars) → arbiter selects bounded recovery, same as production
+    // An OCG-rejected body is evidence only. With no viable replacement, CPA
+    // commits a canonical failed tuple with zero public bytes.
     const decision = makeOcgRejectedDecision(99120, 900);
-    const gateBody = "Recommendation: take the $180K offer. ".padEnd(900, "x");
-    const finalDecision =
-      decision.publicationClass === "bounded" && decision.selectedBody === null
-        ? { ...decision, boundedBody: gateBody }
-        : { ...decision, selectedBody: gateBody };
 
-    await persistCanonicalPublicationDecision(mockStorage, finalDecision, { sessionId: 99120 });
+    await persistCanonicalPublicationDecision(mockStorage, decision, { sessionId: 99120 });
 
     const spy = mockStorage.persistTerminalTruthAtomic as ReturnType<typeof vi.fn>;
     expect(spy).toHaveBeenCalledTimes(1);
@@ -542,15 +569,13 @@ describe("(d) OCG bypass behavioral spy — legacy force-withhold payload unreac
         ) {
           legacyShapeCalls.push(payload);
         }
-        return Promise.resolve();
+        return Promise.resolve(committedReceipt(payload));
       }) as unknown as IStorage["persistTerminalTruthAtomic"],
     });
 
     const decision = makeOcgRejectedDecision(99121, 900);
-    const gateBody = "Bounded advisory answer preserved from the rejected candidate. ".padEnd(900, "x");
-    const finalDecision = { ...decision, selectedBody: gateBody, boundedBody: gateBody };
 
-    await persistCanonicalPublicationDecision(mockStorage, finalDecision, { sessionId: 99121 });
+    await persistCanonicalPublicationDecision(mockStorage, decision, { sessionId: 99121 });
 
     expect(legacyShapeCalls).toHaveLength(0);
   });
@@ -558,10 +583,8 @@ describe("(d) OCG bypass behavioral spy — legacy force-withhold payload unreac
   it("OCG branch locks with canonical_arbiter authority, not canonical_finalization_gate", async () => {
     const mockStorage = makeMockStorage();
     const decision = makeOcgRejectedDecision(99122, 900);
-    const gateBody = "Advisory body preserved for the bounded recovery path. ".padEnd(900, "x");
-    const finalDecision = { ...decision, selectedBody: gateBody, boundedBody: gateBody };
 
-    await persistCanonicalPublicationDecision(mockStorage, finalDecision, { sessionId: 99122 });
+    await persistCanonicalPublicationDecision(mockStorage, decision, { sessionId: 99122 });
 
     expectCanonicalArbiterLockInMirror(getPersistPayload(mockStorage));
     expect(mockStorage.updateSessionAdaptiveIntelligence as ReturnType<typeof vi.fn>).not.toHaveBeenCalled();

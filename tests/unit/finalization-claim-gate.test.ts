@@ -39,6 +39,7 @@ vi.mock("../../server/storage", () => ({
 }));
 
 import { persistTerminalOutcome } from "../../server/lib/runtime/terminal-outcome/persist-terminal-outcome";
+import { buildFailureEnvelopeOutcome } from "../../server/lib/runtime/terminal-outcome/resolve-terminal-outcome";
 import { reclaimStaleSessionFinalization } from "../../server/lib/runtime/terminal-outcome/finalization-watchdog";
 import {
   normalizeSynthValidationStateTuple,
@@ -46,76 +47,18 @@ import {
 } from "../../server/lib/runtime/terminal-outcome/publication-tuple-integrity";
 import type { IStorage } from "../../server/storage";
 import type { TerminalOutcome } from "@shared/terminal-outcome";
-import type { TruthIntegrityMetadata } from "@shared/truth-integrity";
+import { committedTerminalTruthReceipt } from "./terminal-truth-write-receipt-fixture";
 
 // ─── Fixture helpers ──────────────────────────────────────────────────────
 
-function metadata(overrides: Partial<TruthIntegrityMetadata> = {}): TruthIntegrityMetadata {
-  return {
-    chosenSource: "synth",
-    candidateCount: 1,
-    consensusScore: 1,
-    agreementType: "strong",
-    coherenceScore: 1,
-    contradictionCount: 0,
-    confidenceAdjusted: false,
-    fallbackUsed: false,
-    withheld: false,
-    repairDriftRejected: false,
-    synthOutputClass: "real",
-    publicFallback: {
-      source: "synthesized_output",
-      chosenLen: 100,
-      synth: { ok: true, reason: null, trigger: null, len: 100 },
-      advisoryRecovery: null,
-    },
-    withholdReasonCode: null,
-    ...overrides,
-  };
-}
-
-// Minimum valid certified TerminalOutcome fixture — finalAnswer is ≥750 chars
-// to satisfy the CERTIFIED_OUTPUT_COLLAPSE floor enforced by persistTerminalOutcome.
-const LONG_ANSWER =
-  "Decision: launch in Q3. The primary risk is customer concentration above 35%, " +
-  "which creates revenue dependency on a single cohort. Recommended action: diversify " +
-  "the pipeline by month two with a Tier-2 prospect cadence targeting at least three " +
-  "new accounts. This analysis is grounded in the constraint that burn rate exceeds " +
-  "projected inflow for Q4 if concentration does not decrease. Start today by " +
-  "scheduling the first pipeline review with the sales lead. " +
-  "Secondary consideration: the regulatory environment in two of the three target " +
-  "regions is shifting in ways that favour early movers. A Q3 launch positions the " +
-  "company ahead of the compliance window and creates a 6-month advantage over " +
-  "competitors who wait. Resource allocation for this initiative should be ring-fenced " +
-  "at the board level to prevent mid-cycle reprioritisation from collapsing the timeline.";
-
 function baseOutcome(overrides: Partial<TerminalOutcome> = {}): TerminalOutcome {
   return {
-    schemaVersion: "v2",
-    sessionId: 42,
-    status: "completed",
-    publicationState: "certified",
-    publicationReasonCode: "CERTIFIED",
-    sourceAnswerType: "substantive_answer",
-    finalAnswer: LONG_ANSWER,
-    standardOutput: null,
-    protocolOutput: null,
-    userVisibleTitle: "Verified analysis",
-    userVisibleSummary: "This answer passed all release checks.",
-    confidencePosture: "high_confidence",
-    validationResult: "CERTIFIED",
-    advisoryCauses: [],
-    withheldCauses: [],
-    failureCause: null,
-    integrityScore: null,
-    routePhaseCount: null,
-    phasesCompleted: null,
-    proofHash: null,
-    debugTraceId: "trace-claim-gate-test",
-    completedAt: "2026-01-01T00:00:00.000Z",
-    truthIntegrityMetadata: metadata(),
-    suppressedCandidates: null,
-    hasBypassBug: false,
+    ...buildFailureEnvelopeOutcome({
+      sessionId: 42,
+      errorMessage: "claim-gate persistence fixture",
+      errorClass: "ClaimGateTestFailure",
+      debugTraceId: "trace-claim-gate-test",
+    }),
     ...overrides,
   };
 }
@@ -127,7 +70,7 @@ function makeStorage(opts: {
   tryClaimResult: boolean;
   reclaimResult?: boolean;
   clearResult?: boolean;
-  onAtomicWrite?: () => void;
+  onAtomicWrite?: (payload: Record<string, unknown>) => void;
 }): IStorage {
   return {
     tryClaimFinalization: vi.fn(async () => opts.tryClaimResult),
@@ -135,8 +78,9 @@ function makeStorage(opts: {
     clearFinalizationClaim: vi.fn(async () => opts.clearResult ?? true),
     refreshFinalizationLeaseOwned: vi.fn(async () => ({ refreshed: true, heartbeatAt: new Date().toISOString(), heartbeatSequence: 1 })),
     mergeRoutingDecisionTrace: vi.fn(async () => {}),
-    persistTerminalTruthAtomic: vi.fn(async () => {
-      opts.onAtomicWrite?.();
+    persistTerminalTruthAtomic: vi.fn(async (payload: Record<string, unknown>) => {
+      opts.onAtomicWrite?.(payload);
+      return committedTerminalTruthReceipt(payload);
     }),
     getSession: vi.fn(async () => null),
     createAuditLog: vi.fn(async () => {}),
@@ -492,7 +436,10 @@ describe("BUG-008 — provenance fields written atomically in persistTerminalTru
       onAtomicWrite: () => {},
     });
     (storage.persistTerminalTruthAtomic as ReturnType<typeof vi.fn>).mockImplementation(
-      async (payload: unknown) => { capturedPayloads.push(payload); },
+      async (payload: Record<string, unknown>) => {
+        capturedPayloads.push(payload);
+        return committedTerminalTruthReceipt(payload);
+      },
     );
 
     // Arrange getSession to return adaptiveIntelligence with known provenance values.
@@ -530,7 +477,10 @@ describe("BUG-008 — provenance fields written atomically in persistTerminalTru
       onAtomicWrite: () => {},
     });
     (storage.persistTerminalTruthAtomic as ReturnType<typeof vi.fn>).mockImplementation(
-      async (payload: unknown) => { capturedPayloads.push(payload); },
+      async (payload: Record<string, unknown>) => {
+        capturedPayloads.push(payload);
+        return committedTerminalTruthReceipt(payload);
+      },
     );
     // getSession returns null → _preWriteAi = {} → all 6 fields become null.
     (storage.getSession as ReturnType<typeof vi.fn>).mockResolvedValueOnce(null);

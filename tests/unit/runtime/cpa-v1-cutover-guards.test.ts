@@ -10,6 +10,7 @@ import {
   buildTerminalDecisionEvidence,
   decideCanonicalPublication,
 } from "../../../server/lib/runtime/terminal-outcome/canonical-publication-decision";
+import { TERMINALIZATION_ELIGIBILITY_VERSION } from "../../../server/lib/runtime/terminalization-eligibility";
 import { normalizeMoneyAmounts } from "../../../server/lib/runtime/terminal-outcome/money-normalization";
 
 const REPO_ROOT = path.resolve(__dirname, "../../..");
@@ -28,18 +29,23 @@ describe("CPA-V1 cutover guards", () => {
     expect(normalizeMoneyAmounts(input)).toContain(expected);
   });
 
-  it("production CPA bounded synthesis treats $180K as $180,000, not $180", () => {
+  it("current settled evidence treats $180K as $180,000 in bounded synthesis", () => {
     const evidence = buildTerminalDecisionEvidence({
       sessionId: 88001,
       userInput:
-        "I have $180K available and need a bounded go/no-go recommendation with assumptions, scenario, and threshold.",
+        "I have $180K available and need bounded scenario math, assumptions, and a threshold.",
       candidateInventory: [],
       synthesisAttempted: true,
       synthesisStatus: "completed",
+      synthesisState: "completed",
+      synthesisRequired: true,
       providerAvailable: true,
       hardSafetyBlock: false,
       boundedAnswerPossible: true,
       missingCriticalInputs: [],
+      executionSettled: true,
+      unsettledPhaseIds: [],
+      terminalizationEligibilityVersion: TERMINALIZATION_ELIGIBILITY_VERSION,
     });
 
     const decision = decideCanonicalPublication(evidence);
@@ -51,37 +57,42 @@ describe("CPA-V1 cutover guards", () => {
     expect(decision.boundedBody).toMatch(/Recommendation/i);
   });
 
-  it("atomicFinalizeSession is guarded before direct terminal writes", () => {
+  it("atomicFinalizeSession rejects positive selection and only delegates empty-body failure closure", () => {
     const source = readSource("server/storage.ts");
     const fnIndex = source.indexOf("async atomicFinalizeSession(");
-    const guardIndex = source.indexOf('await this.assertCpaDirectTerminalWriteAllowed(id, "atomicFinalizeSession")', fnIndex);
-    const firstWriteIndex = source.indexOf("db.update(sessions)", fnIndex);
+    const fnEnd = source.indexOf("// BUG-006: Atomic finalization claim gate", fnIndex);
+    const fn = source.slice(fnIndex, fnEnd);
 
     expect(fnIndex).toBeGreaterThanOrEqual(0);
-    expect(guardIndex).toBeGreaterThan(fnIndex);
-    expect(firstWriteIndex).toBeGreaterThan(guardIndex);
+    expect(fnEnd).toBeGreaterThan(fnIndex);
+    expect(fn).toMatch(/if \(synth\)[\s\S]*positive finalization is not a storage decision/);
+    expect(fn).toMatch(/persistNonDeliveryTerminalDecision\([\s\S]*publicationState: "failed"/);
+    expect(fn).not.toMatch(/db\.update\(sessions\)|persistTerminalTruthAtomic|publicationState: "(?:certified|advisory)"/);
   });
 
-  it("repairNullPublicationStates skips CPA-V1 new sessions before repair writes", () => {
+  it("repairNullPublicationStates is diagnostic-only and cannot manufacture terminal authority", () => {
     const source = readSource("server/storage.ts");
     const fnIndex = source.indexOf("async repairNullPublicationStates(");
-    const guardIndex = source.indexOf("skipped under CPA-V1", fnIndex);
-    const writeIndex = source.indexOf(".set({ publicationState: targetPublicationState", fnIndex);
+    const fnEnd = source.indexOf("async createPhaseExecution(", fnIndex);
+    const fn = source.slice(fnIndex, fnEnd);
 
     expect(fnIndex).toBeGreaterThanOrEqual(0);
-    expect(guardIndex).toBeGreaterThan(fnIndex);
-    expect(writeIndex).toBeGreaterThan(guardIndex);
+    expect(fnEnd).toBeGreaterThan(fnIndex);
+    expect(fn).toMatch(/diagnostic-only|mutationApplied: false/);
+    expect(fn).toMatch(/return 0/);
+    expect(fn).not.toMatch(/db\.update|this\.persistTerminalTruthAtomic\(|\.set\(\{\s*publicationState/);
   });
 
-  it("routes finalization delegates to CPA before atomicFinalizeSession", () => {
+  it("routes finalization is unconditionally CPA-only", () => {
     const source = readSource("server/routes.ts");
     const fnIndex = source.indexOf("async function gatedAtomicFinalize(");
-    const cpaIndex = source.indexOf("runCanonicalPublicationForSession", fnIndex);
-    const atomicIndex = source.indexOf("storage.atomicFinalizeSession", fnIndex);
+    const fnEnd = source.indexOf("async function readCanonicalSessionLiveness(", fnIndex);
+    const fn = source.slice(fnIndex, fnEnd);
 
     expect(fnIndex).toBeGreaterThanOrEqual(0);
-    expect(cpaIndex).toBeGreaterThan(fnIndex);
-    expect(atomicIndex).toBeGreaterThan(cpaIndex);
+    expect(fnEnd).toBeGreaterThan(fnIndex);
+    expect(fn).toMatch(/runCanonicalPublicationForSession/);
+    expect(fn).not.toMatch(/canonicalPublicationAuthorityV1|storage\.atomicFinalizeSession|_v2Persist|persistNonDeliveryTerminalDecision/);
   });
 
   it("finalization rescue is CPA-only: no flag guard, no V2 conditional, no atomicFinalizeSession", () => {
@@ -102,48 +113,41 @@ describe("CPA-V1 cutover guards", () => {
     expect(atomicIndex).toBe(-1);
   });
 
-  it("startup stuck-session recovery delegates finalizing sessions to CPA before V2 recovery", () => {
+  it("startup stuck-session recovery finalizes through CPA with no legacy fallback", () => {
     const source = readSource("server/index.ts");
     const loopIndex = source.indexOf("for (const s of stuckSessions)");
     const finalizingIndex = source.indexOf('if (s.status === "finalizing")', loopIndex);
-    const cpaFlagIndex = source.indexOf("featureFlags.canonicalPublicationAuthorityV1", finalizingIndex);
-    const cpaRunIndex = source.indexOf("runCanonicalPublicationForSession", cpaFlagIndex);
-    const v2Index = source.indexOf("if (v2Enabled)", finalizingIndex);
-    const atomicIndex = source.indexOf("storage.atomicFinalizeSession", finalizingIndex);
+    const branchEnd = source.indexOf("// Task #2257", finalizingIndex);
+    const branch = source.slice(finalizingIndex, branchEnd);
 
     expect(loopIndex).toBeGreaterThanOrEqual(0);
     expect(finalizingIndex).toBeGreaterThan(loopIndex);
-    expect(cpaFlagIndex).toBeGreaterThan(finalizingIndex);
-    expect(cpaRunIndex).toBeGreaterThan(cpaFlagIndex);
-    expect(v2Index).toBeGreaterThan(cpaRunIndex);
-    expect(atomicIndex).toBeGreaterThan(cpaRunIndex);
+    expect(branchEnd).toBeGreaterThan(finalizingIndex);
+    expect(branch).toMatch(/runCanonicalPublicationForSession/);
+    expect(branch).toMatch(/canonicalPublicationDecisionId: persisted\.canonicalPublicationDecisionId/);
+    expect(branch).not.toMatch(/canonicalPublicationAuthorityV1\)|if \(v2Enabled\)|_v2Persist|storage\.atomicFinalizeSession|updateSessionStatus/);
   });
 
-  it("periodic finalization watchdog delegates both rescue actions to CPA before V2 persistence", () => {
+  it("periodic finalization watchdog uses CPA for both rescue actions with no raw fallback", () => {
     const source = readSource("server/index.ts");
     const watchdogIndex = source.indexOf("const finalizationStallSweep = async () =>");
-    const atomicActionIndex = source.indexOf('if (decision.action === "atomic_finalize")', watchdogIndex);
-    const reclaimIndex = source.indexOf("await _reclaimStale", atomicActionIndex);
-    const atomicCpaIndex = source.indexOf("featureFlags.canonicalPublicationAuthorityV1", reclaimIndex);
-    const atomicCpaRunIndex = source.indexOf("runCanonicalPublicationForSession", atomicCpaIndex);
-    const atomicV2PersistIndex = source.indexOf("_v2Persist(storage, outcome)", atomicActionIndex);
-
-    const forceActionIndex = source.indexOf('} else if (decision.action === "force_failed")', watchdogIndex);
-    const forceCpaIndex = source.indexOf("featureFlags.canonicalPublicationAuthorityV1", forceActionIndex);
-    const forceCpaRunIndex = source.indexOf("runCanonicalPublicationForSession", forceCpaIndex);
-    const forceV2PersistIndex = source.indexOf("_v2Persist(storage, failureOutcome)", forceActionIndex);
+    const watchdogEnd = source.indexOf("const startupIntegrityScanSweep = async () =>", watchdogIndex);
+    const watchdog = source.slice(watchdogIndex, watchdogEnd);
+    const atomicActionIndex = watchdog.indexOf('if (decision.action === "atomic_finalize")');
+    const forceActionIndex = watchdog.indexOf('} else if (decision.action === "force_failed")');
+    const atomicBranch = watchdog.slice(atomicActionIndex, forceActionIndex);
+    const forceBranch = watchdog.slice(forceActionIndex);
 
     expect(watchdogIndex).toBeGreaterThanOrEqual(0);
-    expect(atomicActionIndex).toBeGreaterThan(watchdogIndex);
-    expect(reclaimIndex).toBeGreaterThan(atomicActionIndex);
-    expect(atomicCpaIndex).toBeGreaterThan(reclaimIndex);
-    expect(atomicCpaRunIndex).toBeGreaterThan(atomicCpaIndex);
-    expect(atomicV2PersistIndex).toBeGreaterThan(atomicCpaRunIndex);
-
-    expect(forceActionIndex).toBeGreaterThan(watchdogIndex);
-    expect(forceCpaIndex).toBeGreaterThan(forceActionIndex);
-    expect(forceCpaRunIndex).toBeGreaterThan(forceCpaIndex);
-    expect(forceV2PersistIndex).toBeGreaterThan(forceCpaRunIndex);
+    expect(watchdogEnd).toBeGreaterThan(watchdogIndex);
+    expect(atomicActionIndex).toBeGreaterThanOrEqual(0);
+    expect(forceActionIndex).toBeGreaterThan(atomicActionIndex);
+    expect(atomicBranch).toMatch(/reclaimStale[\s\S]*runCanonicalPublicationForSession/);
+    expect(atomicBranch).toMatch(/canonicalTerminalReceiptConfirmed: true/);
+    expect(forceBranch).toMatch(/runCanonicalPublicationForSession/);
+    expect(forceBranch).toMatch(/forceCanonicalRuntimeFailureForSession/);
+    expect(forceBranch).toMatch(/canonicalTerminalReceiptConfirmed: true/);
+    expect(watchdog).not.toMatch(/canonicalPublicationAuthorityV1|_v2Persist|storage\.atomicFinalizeSession|updateSessionStatus/);
   });
 
   it("OCG CPA branch preserves candidate evidence before legacy discard/nulling", () => {
@@ -161,17 +165,16 @@ describe("CPA-V1 cutover guards", () => {
     expect(mirrorIndex).toBeGreaterThan(candidateIndex);
   });
 
-  it("CPA public response path serves locked canonical body without honest_failure collapse", () => {
+  it("public response reads exact canonical publication without assembler collapse", () => {
     const forSession = readSource("server/lib/runtime/output/public-response-for-session.ts");
-    const assembler = readSource("server/lib/runtime/output/public-response-assembler.ts");
-    const readBranch = forSession.indexOf("canonicalDecisionLocked");
-    const assemblerBranch = assembler.indexOf("if (canonicalDecisionLocked)");
-    const assemblerReturn = assembler.indexOf("return draft;", assemblerBranch);
-    const assemblerLockedBlock = assembler.slice(assemblerBranch, assemblerReturn);
+    const start = forSession.indexOf("export async function buildPublicResponseForSession(");
+    const end = forSession.indexOf("export const EXPO_UNCERTS_MARKER", start);
+    const publicReadPath = forSession.slice(start, end);
 
-    expect(readBranch).toBeGreaterThanOrEqual(0);
-    expect(assemblerBranch).toBeGreaterThanOrEqual(0);
-    expect(assemblerLockedBlock).not.toMatch(/honest_failure|applyEvidenceBasis|downgraded/i);
-    expect(assemblerLockedBlock).toMatch(/canonicalDecisionLocked\.finalAnswer/);
+    expect(start).toBeGreaterThanOrEqual(0);
+    expect(end).toBeGreaterThan(start);
+    expect(publicReadPath).toMatch(/getActivePublicationRecord|resolveCanonicalPublicDelivery/);
+    expect(publicReadPath).toMatch(/answer: delivery\.body/);
+    expect(publicReadPath).not.toMatch(/assemblePublicResponse|honest_failure|canonicalDecisionLocked|featureFlags/);
   });
 });

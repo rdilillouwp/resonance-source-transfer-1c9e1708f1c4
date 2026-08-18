@@ -1,4 +1,5 @@
 import { storage } from "../storage";
+import { resolveCanonicalPublicDelivery } from "./runtime/canonical-public-delivery";
 
 /** Pull the prompt the user asked, if available. Used as OG title. */
 async function getQuestionForSession(sessionId: number): Promise<string | null> {
@@ -47,21 +48,34 @@ export async function buildShareOgMetaForVerificationId(
   }
   if (!session) return { metaHtml: "", robotsHtml: robotsDeny };
 
-  const isViewableStatus = session.status === "completed" || session.status === "completed_with_errors";
   const isPublic = session.isPublic !== false;
-  // Task #2233 step 4: withheld AND failed publication outcomes are both
-  // non-published — neither may render OG metadata (parity with the
-  // /api/og/v/:id.svg neutral-card gate).
-  const ogTagsPubState = (session as { publicationState?: string | null }).publicationState ?? null;
-  const isNonPublished = ogTagsPubState === "withheld" || ogTagsPubState === "failed";
-  if (!isViewableStatus || !isPublic || isNonPublished) {
+  if (!isPublic) {
     return { metaHtml: "", robotsHtml: robotsDeny };
   }
 
-  // Pull a short summary from the synthesized output (or the standard output)
-  // to use as the OG description. Strip markdown/HTML aggressively so we don't
-  // leak structure or allow injection.
-  const rawSummarySource = (session.synthesizedOutput || session.standardOutput || "").toString();
+  // Public preview text is answer delivery. It therefore uses the same exact
+  // immutable publication record as every other public surface. Never fall
+  // back to synthesizedOutput/standardOutput: those columns may intentionally
+  // retain rejected evidence after a withheld, failed, or hardlocked result.
+  let delivery;
+  try {
+    const activePublication = await storage.getActivePublicationRecord(session.id);
+    delivery = resolveCanonicalPublicDelivery(session, activePublication);
+  } catch (err: unknown) {
+    console.warn(
+      "[SHARE-OG-TAGS] canonical publication read failed (fail-closed):",
+      err instanceof Error ? err.message : String(err),
+    );
+    return { metaHtml: "", robotsHtml: robotsDeny };
+  }
+  if (delivery.kind !== "deliverable") {
+    return { metaHtml: "", robotsHtml: robotsDeny };
+  }
+
+  // Pull the preview summary only from the exact committed publication bytes.
+  // Strip markdown/HTML aggressively so we don't leak structure or allow
+  // injection; this is a display excerpt, never a replacement answer body.
+  const rawSummarySource = delivery.body;
   const cleanedSummary = rawSummarySource
     .replace(/<[^>]+>/g, " ")
     .replace(/[`*_#>~\[\]\(\)]/g, " ")

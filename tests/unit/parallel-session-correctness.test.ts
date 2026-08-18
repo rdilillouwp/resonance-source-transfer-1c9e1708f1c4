@@ -200,6 +200,12 @@ describe("(C) Illegal state-machine transition enforcement", () => {
     expect(legal).toBe(true);
   });
 
+  it("interrupted is parked non-terminal with exactly one resume edge", () => {
+    expect(NON_TERMINAL_SESSION_STATUSES.has("interrupted")).toBe(true);
+    expect(TERMINAL_SESSION_STATUSES.has("interrupted")).toBe(false);
+    expect(SESSION_STATUS_TRANSITIONS.interrupted).toEqual(["in_progress"]);
+  });
+
   it("non-terminal statuses have at least one legal outbound transition", () => {
     for (const status of NON_TERMINAL_SESSION_STATUSES) {
       const allowed = SESSION_STATUS_TRANSITIONS[status as keyof typeof SESSION_STATUS_TRANSITIONS];

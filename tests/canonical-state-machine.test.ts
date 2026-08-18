@@ -31,6 +31,20 @@ describe("Canonical session state machine — Task #760", () => {
       expect(isCanonicalCombination(SESSION_STATUS.INTERRUPTED, null, null).valid).toBe(true);
     });
 
+    it("rejects finalization or publication verdicts on a recoverably interrupted row", () => {
+      expect(isCanonicalCombination(
+        SESSION_STATUS.INTERRUPTED,
+        FINAL_STATUS.FAILED,
+        OUTPUT_STATUS.FAILED,
+      ).valid).toBe(false);
+      expect(isCanonicalCombination(
+        SESSION_STATUS.INTERRUPTED,
+        null,
+        null,
+        "failed",
+      ).valid).toBe(false);
+    });
+
     it("rejects status='completed' with finalStatus='failed' (the historic bug)", () => {
       const r = isCanonicalCombination(SESSION_STATUS.COMPLETED, FINAL_STATUS.FAILED, OUTPUT_STATUS.FAILED);
       expect(r.valid).toBe(false);
@@ -65,6 +79,19 @@ describe("Canonical session state machine — Task #760", () => {
         const r = isLegalSessionTransition(t, SESSION_STATUS.RUNNING);
         expect(r.legal, `${t} → running should be illegal`).toBe(false);
       }
+    });
+
+    it("allows only the explicit interrupted → in_progress resume edge", () => {
+      expect(isLegalSessionTransition(
+        SESSION_STATUS.INTERRUPTED,
+        SESSION_STATUS.IN_PROGRESS,
+      ).legal).toBe(true);
+      expect(isLegalSessionTransition(
+        SESSION_STATUS.INTERRUPTED,
+        SESSION_STATUS.RUNNING,
+      ).legal).toBe(false);
+      expect(TERMINAL_SESSION_STATUSES.has(SESSION_STATUS.INTERRUPTED)).toBe(false);
+      expect(NON_TERMINAL_SESSION_STATUSES.has(SESSION_STATUS.INTERRUPTED)).toBe(true);
     });
 
     it("permits self-transitions (idempotent writes)", () => {

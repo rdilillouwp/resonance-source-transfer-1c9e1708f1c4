@@ -69,6 +69,7 @@ import { createInitialDecisionState } from "../../server/lib/runtime/decision-st
 import { persistTerminalOutcome } from "../../server/lib/runtime/terminal-outcome/persist-terminal-outcome";
 import { validateOutputContract } from "@shared/output-contract-gate";
 import type { TerminalOutcome } from "@shared/terminal-outcome";
+import { committedTerminalTruthReceipt } from "./terminal-truth-write-receipt-fixture";
 
 // ─── Fixtures — Fix C ─────────────────────────────────────────────────────────
 
@@ -285,7 +286,7 @@ describe("Fix A — advisory+canned-envelope gate-body substitution (behavioral)
     "low-cost experiment before committing to a major path. WHEN THIS CHANGES: " +
     "if external constraints (financial urgency, time pressure, obligations) make " +
     "iterative testing impossible, prioritize the option that resolves the most " +
-    "critical constraint first. If not, treat the next 30 days as a structured " +
+    "critical constraint first. If not, treat the next bounded review period as a structured " +
     "experiment: commit to one direction, observe what you learn, then re-evaluate. " +
     "The one concrete action available today is to write a single sentence identifying " +
     "the assumption you are most afraid to test. That sentence will tell you which " +
@@ -335,7 +336,8 @@ describe("Fix A — advisory+canned-envelope gate-body substitution (behavioral)
   }
 
   function makeStorage() {
-    const persistTerminalTruthAtomic = vi.fn().mockResolvedValue(undefined);
+    const persistTerminalTruthAtomic = vi.fn(async (payload: Record<string, unknown>) =>
+      committedTerminalTruthReceipt(payload));
     const getSession = vi.fn(async (_id: number) => null);
     const tryClaimFinalization = vi.fn(async () => true);
     const reclaimStaleFinalization = vi.fn(async () => 0);
@@ -355,66 +357,60 @@ describe("Fix A — advisory+canned-envelope gate-body substitution (behavioral)
 
   beforeEach(() => vi.clearAllMocks());
 
-  it("persists protocolOutput as finalAnswer (not the canned lead body)", async () => {
+  it("rejects the legacy advisory substitution before storage", async () => {
     const storage = makeStorage();
-    await persistTerminalOutcome(storage, makeAdvisoryOutcome());
+    await expect(persistTerminalOutcome(storage, makeAdvisoryOutcome())).rejects.toThrow(
+      "positive publication is retired",
+    );
 
-    expect(storage.persistTerminalTruthAtomic).toHaveBeenCalledOnce();
-    const payload = (storage.persistTerminalTruthAtomic as ReturnType<typeof vi.fn>).mock.calls[0][0];
-    expect(payload.finalAnswer).toBe(SUBSTANTIVE_PROTOCOL_OUTPUT.trim());
+    expect(storage.persistTerminalTruthAtomic).not.toHaveBeenCalled();
   });
 
-  it("passes protocolOutput as the gate body to validateOutputContract after substitution", async () => {
+  it("does not run the obsolete output-contract substitution side path", async () => {
     const storage = makeStorage();
-    await persistTerminalOutcome(storage, makeAdvisoryOutcome());
+    await expect(persistTerminalOutcome(storage, makeAdvisoryOutcome())).rejects.toThrow(
+      "positive publication is retired",
+    );
 
     const validateMock = validateOutputContract as ReturnType<typeof vi.fn>;
-    expect(validateMock).toHaveBeenCalled();
-    const gateBody: string = validateMock.mock.calls[0][0];
-    expect(gateBody).toBe(SUBSTANTIVE_PROTOCOL_OUTPUT.trim());
+    expect(validateMock).not.toHaveBeenCalled();
   });
 
-  it("does NOT persist the canned lead body as finalAnswer", async () => {
+  it("persists neither the canned lead nor the replacement body", async () => {
     const storage = makeStorage();
-    await persistTerminalOutcome(storage, makeAdvisoryOutcome());
+    await expect(persistTerminalOutcome(storage, makeAdvisoryOutcome())).rejects.toThrow(
+      "positive publication is retired",
+    );
 
-    const payload = (storage.persistTerminalTruthAtomic as ReturnType<typeof vi.fn>).mock.calls[0][0];
-    expect(payload.finalAnswer).not.toContain("i can't release a reliable answer");
+    expect(storage.persistTerminalTruthAtomic).not.toHaveBeenCalled();
   });
 
-  it("returns advisory publicationState (session is not force-withheld)", async () => {
+  it("does not report advisory persistence success", async () => {
     const storage = makeStorage();
-    const result = await persistTerminalOutcome(storage, makeAdvisoryOutcome());
-    expect(result.publicationState).toBe("advisory");
+    await expect(persistTerminalOutcome(storage, makeAdvisoryOutcome())).rejects.toThrow(
+      "positive publication is retired",
+    );
+    expect(storage.persistTerminalTruthAtomic).not.toHaveBeenCalled();
   });
 
-  it("substitution is inactive when protocolOutput is absent — protocolOutput never appears as finalAnswer", async () => {
+  it("retires the advisory intent even when protocolOutput is absent", async () => {
     const storage = makeStorage();
     const outcome = makeAdvisoryOutcome();
-    outcome.protocolOutput = null; // no substantive synth → Fix A substitution must NOT fire
-    await persistTerminalOutcome(storage, outcome);
-
-    // The canned body (202 chars) fails the 750-char advisory collapse floor so
-    // checkPublicationStateInvariants re-routes the session to "failed" and
-    // persistTerminalTruthAtomic receives { finalAnswer: null, publicationState: "failed" }.
-    // The key assertion is that the SUBSTANTIVE_PROTOCOL_OUTPUT was NOT persisted.
-    const payload = (storage.persistTerminalTruthAtomic as ReturnType<typeof vi.fn>).mock.calls[0][0];
-    expect(payload.finalAnswer).not.toBe(SUBSTANTIVE_PROTOCOL_OUTPUT.trim());
-    expect(payload.publicationState).toBe("failed");
+    outcome.protocolOutput = null;
+    await expect(persistTerminalOutcome(storage, outcome)).rejects.toThrow(
+      "positive publication is retired",
+    );
+    expect(storage.persistTerminalTruthAtomic).not.toHaveBeenCalled();
   });
 
-  it("substitution is inactive when protocolOutput is shorter than 300 chars — protocolOutput never appears as finalAnswer", async () => {
+  it("retires the advisory intent when protocolOutput is too short", async () => {
     const storage = makeStorage();
     const outcome = makeAdvisoryOutcome();
     const SHORT_BODY = "Short body — fewer than 300 chars.";
-    outcome.protocolOutput = SHORT_BODY; // < 300 → Fix A condition not met
-    await persistTerminalOutcome(storage, outcome);
-
-    // Same reroute: canned finalAnswer (202 chars) fails the advisory collapse
-    // floor → "failed" with null finalAnswer persisted.
-    const payload = (storage.persistTerminalTruthAtomic as ReturnType<typeof vi.fn>).mock.calls[0][0];
-    expect(payload.finalAnswer).not.toBe(SHORT_BODY);
-    expect(payload.finalAnswer).not.toBe(SUBSTANTIVE_PROTOCOL_OUTPUT.trim());
-    expect(payload.publicationState).toBe("failed");
+    outcome.protocolOutput = SHORT_BODY;
+    await expect(persistTerminalOutcome(storage, outcome)).rejects.toThrow(
+      "positive publication is retired",
+    );
+    expect(storage.persistTerminalTruthAtomic).not.toHaveBeenCalled();
   });
 });

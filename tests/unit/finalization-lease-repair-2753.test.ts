@@ -227,17 +227,19 @@ describe("INV-WD-HANDOFF — persist-terminal-outcome.ts watchdog handoff path",
   });
 });
 
-// ── INV-TERMINAL-CLOSURE: terminal-closure.ts threads watchdogClaimId ────────
+// ── INV-TERMINAL-CLOSURE: retained claim + canonical non-delivery writer ────
 
-describe("INV-TERMINAL-CLOSURE — terminal-closure.ts threads watchdogClaimId", () => {
+describe("INV-TERMINAL-CLOSURE — terminal-closure retains claim ownership externally", () => {
   const tcSource = readSource("server/lib/runtime/terminal-closure.ts");
 
   it("EnsureCanonicalTerminalClosureInput has watchdogClaimId field", () => {
     expect(tcSource).toContain("watchdogClaimId?: string");
   });
 
-  it("persistTerminalOutcome call passes watchdogClaimId option", () => {
-    expect(tcSource).toContain("watchdogClaimId: input.watchdogClaimId");
+  it("routes both closure attempts through the canonical non-delivery receipt writer", () => {
+    const calls = tcSource.match(/persistNonDeliveryTerminalDecision\(\{/g) ?? [];
+    expect(calls).toHaveLength(2);
+    expect(tcSource).not.toContain("watchdogClaimId: input.watchdogClaimId");
   });
 });
 

@@ -31,6 +31,14 @@ import {
   updateReadinessRunLease,
   type AcquiredReadinessLease,
 } from "./readiness-run-lease";
+import {
+  DEFAULT_DEPLOYMENT_APPROVAL_MAX_AGE_MS,
+  DEFAULT_DEPLOYMENT_APPROVAL_RECEIPT_PATH,
+  DEFAULT_VALIDATED_CANARY_MAX_AGE_MS,
+  createDeploymentApprovalReceipt,
+  isSafeDeploymentApprovalReceiptPath,
+  releaseGateOutputIsAuthoritativePass,
+} from "./deployment-approval-contract";
 
 interface GateDefinition {
   id: string;
@@ -55,6 +63,47 @@ const forceLive = process.argv.includes("--force-live"); // proceed to live gate
 const allowDirty = process.argv.includes("--allow-dirty");
 const runPilotRequested = process.argv.includes("--run-pilot");
 const runPilotAuthorized = runPilotRequested && process.env.RESONANCE_OWNER_AUTHORIZED_PILOT === "1";
+
+function positivePolicyMs(name: string, fallback: number): number {
+  const raw = process.env[name]?.trim();
+  const parsed = raw ? Number(raw) : fallback;
+  if (!Number.isFinite(parsed) || parsed <= 0) {
+    throw new Error(`${name} must be a positive number of milliseconds`);
+  }
+  return parsed;
+}
+
+const approvalReceiptRelativePath = process.env.RESONANCE_DEPLOYMENT_APPROVAL_RECEIPT?.trim()
+  || DEFAULT_DEPLOYMENT_APPROVAL_RECEIPT_PATH;
+if (!isSafeDeploymentApprovalReceiptPath(approvalReceiptRelativePath)) {
+  throw new Error(
+    "RESONANCE_DEPLOYMENT_APPROVAL_RECEIPT must remain under artifacts/readiness/ or .local/readiness/",
+  );
+}
+const approvalReceiptPath = path.resolve(ROOT, approvalReceiptRelativePath);
+if (!approvalReceiptPath.startsWith(`${path.resolve(ROOT)}${path.sep}`)) {
+  throw new Error("Deployment approval receipt path escapes the repository");
+}
+const approvalMaxAgeMs = positivePolicyMs(
+  "RESONANCE_DEPLOYMENT_APPROVAL_MAX_AGE_MS",
+  DEFAULT_DEPLOYMENT_APPROVAL_MAX_AGE_MS,
+);
+const validatedCanaryMaxAgeMs = positivePolicyMs(
+  "RESONANCE_RELEASE_CANARY_MAX_AGE_MS",
+  DEFAULT_VALIDATED_CANARY_MAX_AGE_MS,
+);
+if (approvalMaxAgeMs > DEFAULT_DEPLOYMENT_APPROVAL_MAX_AGE_MS) {
+  throw new Error("RESONANCE_DEPLOYMENT_APPROVAL_MAX_AGE_MS cannot exceed six hours");
+}
+if (validatedCanaryMaxAgeMs > DEFAULT_VALIDATED_CANARY_MAX_AGE_MS) {
+  throw new Error("RESONANCE_RELEASE_CANARY_MAX_AGE_MS cannot exceed six hours for deploy approval");
+}
+// Starting any new readiness determination revokes the prior deploy approval.
+// A crash, skipped-live run, or failed gate must never leave an older current
+// receipt available to the deployment build.
+try { fs.unlinkSync(approvalReceiptPath); } catch (error) {
+  if ((error as NodeJS.ErrnoException)?.code !== "ENOENT") throw error;
+}
 if (runPilotRequested && !runPilotAuthorized) {
   throw new Error(
     "Pilot execution requires both --run-pilot and RESONANCE_OWNER_AUTHORIZED_PILOT=1. " +
@@ -293,6 +342,7 @@ let canaryStatus: "NOT_RUN" | "PASS" | "FAILED" | "BLOCKED" | "SKIPPED" = skipLi
 let pilotStatus: "NOT_RUN" | "PASS" | "FAILED" | "BLOCKED" | "SKIPPED" = skipLive ? "SKIPPED" : "NOT_RUN";
 let canaryManifestPath: string | null = null;
 let pilotManifestPath: string | null = null;
+let releaseGateStatus: "NOT_RUN" | "PASS" | "FAILED" | "BLOCKED" = "NOT_RUN";
 
 if ((staticPassed || forceLive) && !skipLive) {
   const missingCanary = ["RESONANCE_CANARY_INVITE_CODE", "RESONANCE_ADMIN_EMAIL", "RESONANCE_ADMIN_PASSWORD"]
@@ -316,8 +366,8 @@ if ((staticPassed || forceLive) && !skipLive) {
         cwd: ROOT,
         id: "fresh_authenticated_runtime_canary",
         logDir: commandLogDir,
-        // No absolute wall-clock timeout: the canary owns session liveness and
-        // exits only on terminal publication or stale durable heartbeat.
+        // No parent-process timeout: the canary itself enforces both its
+        // absolute wall-clock ceiling and durable-liveness freshness.
         env: {
           RESONANCE_READINESS_OUTPUT_ROOT: runtimeRoot,
           RESONANCE_BASE_URL: readinessBaseUrl,
@@ -368,6 +418,32 @@ if ((staticPassed || forceLive) && !skipLive) {
       } else if (!runPilotAuthorized) {
         pilotStatus = "SKIPPED";
       }
+
+      if (canaryStatus === "PASS" && canaryManifestPath) {
+        const cutoff = process.env.RESONANCE_RELEASE_CUTOFF_DATE?.trim();
+        if (!cutoff) {
+          releaseGateStatus = "BLOCKED";
+          fs.writeFileSync(path.join(runtimeRoot, "RELEASE_GATE_BLOCKED.txt"), "Missing RESONANCE_RELEASE_CUTOFF_DATE\n", "utf8");
+        } else {
+          const releaseRun = runCommand([
+            "npm", "exec", "--", "tsx", "scripts/release-gate.ts",
+            "--cutoff-date", cutoff,
+            "--validated-canary-manifest", canaryManifestPath,
+          ], {
+            cwd: ROOT,
+            id: "authoritative_release_gate",
+            logDir: commandLogDir,
+            timeoutMs: 30 * 60_000,
+            env: { GATE_BASE_URL: readinessBaseUrl },
+          });
+          commandLedger.push(commandManifestEntry(releaseRun));
+          releaseGateStatus = releaseGateOutputIsAuthoritativePass(
+            releaseRun.exitCode,
+            releaseRun.stdout,
+            releaseRun.stderr,
+          ) ? "PASS" : "FAILED";
+        }
+      }
     } finally {
       // Once the canary command returns, it has either observed a terminal result
       // or failed on stale durable liveness. It is then safe to stop a server this
@@ -390,10 +466,11 @@ if (
   !staticPassed ||
   sourceArchiveRun.exitCode !== 0 ||
   canaryStatus === "FAILED" ||
+  releaseGateStatus === "FAILED" ||
   (runPilotAuthorized && pilotStatus === "FAILED")
 ) {
   overallStatus = "NOT_READY";
-} else if (canaryStatus !== "PASS" || (runPilotAuthorized && pilotStatus !== "PASS")) {
+} else if (canaryStatus !== "PASS" || releaseGateStatus !== "PASS" || (runPilotAuthorized && pilotStatus !== "PASS")) {
   overallStatus = "BLOCKED_FROM_DETERMINATION";
 } else {
   overallStatus = "READY_FOR_OWNER_REVIEW";
@@ -404,6 +481,7 @@ const blockingGates = [
   ...gateResults.filter((gate) => gate.required && !gate.passed).map((gate) => gate.id),
   ...(sourceArchiveRun.exitCode !== 0 ? ["source_snapshot"] : []),
   ...(canaryStatus !== "PASS" ? [`runtime_canary:${canaryStatus}`] : []),
+  ...(releaseGateStatus !== "PASS" ? [`release_gate:${releaseGateStatus}`] : []),
   ...(runPilotAuthorized && pilotStatus !== "PASS" ? [`owner_authorized_pilot:${pilotStatus}`] : []),
 ];
 
@@ -426,6 +504,7 @@ const readiness = {
     ...Object.fromEntries(gateResults.map((gate) => [gate.id, gate.passed ? "PASS" : "FAIL"])),
   },
   canary_status: canaryStatus,
+  release_gate_status: releaseGateStatus,
   pilot_status: pilotStatus,
   pilot_requested: runPilotRequested,
   pilot_authorized: runPilotAuthorized,
@@ -529,11 +608,57 @@ if (archiveValidation.exitCode !== 0) {
 const archiveSha = sha256File(archivePath);
 fs.writeFileSync(`${archivePath}.sha256`, `${archiveSha}  ${path.basename(archivePath)}\n`, "utf8");
 
+let deploymentApprovalReceipt: string | null = null;
+if (overallStatus === "READY_FOR_OWNER_REVIEW") {
+  if (!canaryManifestPath || !fs.existsSync(canaryManifestPath)) {
+    throw new Error("Ready status cannot mint deployment approval without the validated canary manifest");
+  }
+  const finalProvenance = getGitProvenance(ROOT);
+  requireCleanGit(finalProvenance);
+  if (
+    finalProvenance.head !== provenance.head ||
+    finalProvenance.tree !== provenance.tree ||
+    finalProvenance.sourceFingerprint !== provenance.sourceFingerprint
+  ) {
+    throw new Error("Source identity changed during readiness; deployment approval was not minted");
+  }
+  const canaryManifest = readJson<Record<string, unknown>>(canaryManifestPath);
+  const canaryFinishedAtMs = typeof canaryManifest.finished_at === "string"
+    ? Date.parse(canaryManifest.finished_at)
+    : Number.NaN;
+  if (!Number.isFinite(canaryFinishedAtMs)) {
+    throw new Error("Validated canary manifest has no parseable finished_at timestamp");
+  }
+  const generatedAtMs = Date.now();
+  const expiresAtMs = Math.min(
+    generatedAtMs + approvalMaxAgeMs,
+    canaryFinishedAtMs + validatedCanaryMaxAgeMs,
+  );
+  if (expiresAtMs <= generatedAtMs) {
+    throw new Error("Validated canary expired before deployment approval could be minted");
+  }
+  const canaryRelativePath = path.relative(ROOT, canaryManifestPath).split(path.sep).join("/");
+  const receipt = createDeploymentApprovalReceipt({
+    source: finalProvenance,
+    generatedAtMs,
+    expiresAtMs,
+    canaryManifest,
+    canaryManifestPath: canaryRelativePath,
+    canaryManifestSha256: sha256File(canaryManifestPath),
+    canaryBaseUrl: readinessBaseUrl,
+    canaryMaxAgeMs: validatedCanaryMaxAgeMs,
+    maxApprovalLifetimeMs: approvalMaxAgeMs,
+  });
+  writeJsonAtomic(approvalReceiptPath, receipt);
+  deploymentApprovalReceipt = approvalReceiptRelativePath;
+}
+
 process.stdout.write(`${JSON.stringify({
   ...readiness,
   archive: archivePath,
   archive_sha256: archiveSha,
   archive_validation: validationSidecar,
+  deployment_approval_receipt: deploymentApprovalReceipt,
 }, null, 2)}\n`);
 if (skipLive) {
   if (!staticPassed || sourceArchiveRun.exitCode !== 0) process.exitCode = 1;

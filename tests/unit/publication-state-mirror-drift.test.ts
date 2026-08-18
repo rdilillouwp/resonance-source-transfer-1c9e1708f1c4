@@ -1,37 +1,18 @@
 // ═══════════════════════════════════════════════════════════════════════════
 // Task #1031 — Eliminate publication state drift.
 //
-// `sessions.publication_state` is the SINGLE decision authority. The
-// `adaptiveIntelligence.publicationState` JSON mirror must only ever
-// reflect a successful column write. These tests pin the contract:
+// The canonical atomic terminal writer is the SINGLE decision authority. The
+// legacy two-write column/mirror path is retired: a compatibility caller must
+// fail closed without manufacturing either half of a terminal decision.
 //
-//   1. `persistCanonicalTerminalState` must call
-//      `updateSessionPublicationState` BEFORE
-//      `updateSessionAdaptiveIntelligence` for every branch that resolves
-//      a canonical publication state (success + HARDLOCK fail-closed).
-//
-//   2. If the column write throws (e.g. strict-withhold guard rejects),
-//      no AI-envelope mirror is written for that attempt.
-//
-//   3. The AI-envelope mirror writes only the publicationState /
-//      publicationReasonCode / synthValidationState values returned by
-//      the column-write receipt — never derived/divergent values.
-//
-//   4. Gate-fail / certified / fail-closed branches in phase-controller
-//      all gate the mirror on a successful column write.
+// Direct storage mirror writes remain guarded against disagreement with the
+// committed publication-state column.
 // ═══════════════════════════════════════════════════════════════════════════
 
 import { describe, it, expect, vi, beforeEach, afterEach, afterAll } from "vitest";
 
-// Task #1058: under TERMINAL_OUTCOME_V2 the column-before-mirror ordering
-// these tests pin is moot — V2 uses a single atomic transaction
-// (`storage.persistTerminalTruthAtomic`) and the legacy two-write path is
-// unreachable. These tests intentionally pin the V1 ROLLBACK path's
-// invariant, so we force V2 OFF for the duration of this file. The mock
-// storage below intentionally omits `persistTerminalTruthAtomic` to
-// document that the V2 dispatch must NEVER fire here; if a future change
-// accidentally enables V2 inside this file, the missing-method TypeError
-// will fail the test loudly instead of silently passing.
+// The feature flag no longer restores legacy terminal-write authority. Keep it
+// OFF here to prove even a stale compatibility configuration fails closed.
 const _ORIGINAL_V2_FLAG = process.env.TERMINAL_OUTCOME_V2;
 process.env.TERMINAL_OUTCOME_V2 = "false";
 afterEach(() => {
@@ -172,27 +153,29 @@ beforeEach(() => {
   state.rejectionMessage = "strict guard rejected withhold code";
 });
 
-describe("Task #1031 — publication-state column is the single decision authority", () => {
-  it("certified success path writes column BEFORE mirror", async () => {
-    await persistCanonicalTerminalState(42, "completed", "certified", "delivered");
-    const writeOrder = calls
-      .map(c => c.fn)
-      .filter(
-        f =>
-          f === "updateSessionPublicationState" ||
-          f === "updateSessionAdaptiveIntelligence",
-      );
-    expect(writeOrder[0]).toBe("updateSessionPublicationState");
-    expect(writeOrder).toContain("updateSessionAdaptiveIntelligence");
-    expect(writeOrder.indexOf("updateSessionPublicationState"))
-      .toBeLessThan(writeOrder.indexOf("updateSessionAdaptiveIntelligence"));
-    expect(mockRow.publicationState).toBe("certified");
-    expect((mockRow.adaptiveIntelligence as any).publicationState).toBe("certified");
+describe("Task #1031 — legacy two-write publication path is retired", () => {
+  it("does not raw-write either column or mirror when canonical evidence is insufficient", async () => {
+    await expect(
+      persistCanonicalTerminalState(42, "completed", "certified", "delivered"),
+    ).rejects.toThrow(/terminalization_evidence_incomplete/);
+    expect(calls.some(c => c.fn === "updateSessionPublicationState")).toBe(false);
+    expect(calls.some(
+      c => c.fn === "updateSessionAdaptiveIntelligence" &&
+        typeof (c.args[1] as any)?.publicationState === "string",
+    )).toBe(false);
+    expect(mockRow.publicationState).toBeNull();
+    expect((mockRow.adaptiveIntelligence as any).publicationState).toBeUndefined();
+    expect(calls.some(
+      c => c.fn === "createAuditLog" &&
+        (c.args[0] as any)?.action === "publication_state_mirror_aborted_no_column_write",
+    )).toBe(false);
   });
 
-  it("aborts the mirror when the strict-withhold guard rejects the column write", async () => {
+  it("never reaches the retired raw column writer even when its mock is configured to reject", async () => {
     state.rejectColumnWrite = true;
-    await persistCanonicalTerminalState(42, "completed", "certified", "delivered");
+    await expect(
+      persistCanonicalTerminalState(42, "completed", "certified", "delivered"),
+    ).rejects.toThrow(/terminalization_evidence_incomplete/);
     const aiCall = calls.find(
       c =>
         c.fn === "updateSessionAdaptiveIntelligence" &&
@@ -201,34 +184,37 @@ describe("Task #1031 — publication-state column is the single decision authori
     expect(aiCall).toBeUndefined();
     expect(mockRow.publicationState).toBeNull();
     expect((mockRow.adaptiveIntelligence as any).publicationState).toBeUndefined();
-    // Should have audited the abort.
+    // The legacy writer was not attempted, so there is no legacy abort audit.
     expect(
       calls.some(
         c =>
           c.fn === "createAuditLog" &&
           (c.args[0] as any)?.action === "publication_state_mirror_aborted_no_column_write",
       ),
-    ).toBe(true);
+    ).toBe(false);
   });
 
-  it("HARDLOCK fail-closed branch routes through column write first", async () => {
+  it("invalid tuples fail loudly before the retired HARDLOCK column/mirror path", async () => {
     // finalStatus/outputStatus that does NOT map to any canonical state
     // forces the validator to reject and the function to fail-closed to HARDLOCK.
-    await persistCanonicalTerminalState(42, "completed", "bogus_final", "bogus_output");
-    expect(mockRow.publicationState).toBe("withheld");
+    await expect(
+      persistCanonicalTerminalState(42, "completed", "bogus_final", "bogus_output"),
+    ).rejects.toThrow(/cannot derive terminal state/);
+    expect(mockRow.publicationState).toBeNull();
     const aiMirror = calls.find(
       c =>
         c.fn === "updateSessionAdaptiveIntelligence" &&
         (c.args[1] as any)?.terminalState === "HARDLOCK",
     );
-    expect(aiMirror).toBeDefined();
-    expect((aiMirror!.args[1] as any).publicationState).toBe("withheld");
+    expect(aiMirror).toBeUndefined();
   });
 
-  it("HARDLOCK fail-closed branch aborts mirror when column write throws", async () => {
+  it("invalid tuples cannot reach the retired HARDLOCK writer even when it would throw", async () => {
     state.rejectColumnWrite = true;
     state.rejectionMessage = "strict-withhold-code rejected";
-    await persistCanonicalTerminalState(42, "completed", "bogus_final", "bogus_output");
+    await expect(
+      persistCanonicalTerminalState(42, "completed", "bogus_final", "bogus_output"),
+    ).rejects.toThrow(/cannot derive terminal state/);
     expect(mockRow.publicationState).toBeNull();
     const aiHardlock = calls.find(
       c =>
@@ -238,22 +224,19 @@ describe("Task #1031 — publication-state column is the single decision authori
     expect(aiHardlock).toBeUndefined();
   });
 
-  it("AI-envelope mirror writes ONLY the values returned by the column-write receipt", async () => {
-    await persistCanonicalTerminalState(42, "completed", "knowledge_gap", "withheld");
-    // Column write must have happened.
+  it("does not manufacture a raw mirror when a canonical knowledge-gap write cannot complete", async () => {
+    await expect(
+      persistCanonicalTerminalState(42, "completed", "knowledge_gap", "withheld"),
+    ).rejects.toThrow();
     const colCall = calls.find(c => c.fn === "updateSessionPublicationState");
-    expect(colCall).toBeDefined();
+    expect(colCall).toBeUndefined();
     const aiCall = calls.find(
       c =>
         c.fn === "updateSessionAdaptiveIntelligence" &&
         typeof (c.args[1] as any)?.publicationState === "string",
     );
-    expect(aiCall).toBeDefined();
-    const colArgs = colCall!.args[1] as any;
-    const aiArgs = aiCall!.args[1] as any;
-    expect(aiArgs.publicationState).toBe(colArgs.publicationState);
-    expect(aiArgs.publicationReasonCode).toBe(colArgs.publicationReasonCode);
-    expect(aiArgs.synthValidationState).toBe(colArgs.synthValidationState);
+    expect(aiCall).toBeUndefined();
+    expect(mockRow.publicationState).toBeNull();
   });
 
   it("AI-envelope mirror that disagrees with the column is rejected at the storage boundary", async () => {

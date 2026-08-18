@@ -97,6 +97,7 @@ export function isSessionLivenessFresh(
 
 export type SessionLivenessState =
   | "terminal"
+  | "parked_interrupted"
   | "alive_pre_phase"
   | "alive_phase_execution"
   | "alive_semantic_verification"
@@ -148,6 +149,20 @@ export function evaluateSessionLiveness(input: {
   const status = input.status ?? null;
   const sessionAgeMs = Math.max(0, input.sessionAgeMs);
   const staleAfterMs = Math.max(1, input.staleAfterMs);
+
+  // Interrupted sessions are deliberately parked until an explicit resume
+  // CAS moves them back to in_progress. Stale or absent heartbeats must not
+  // give a generic watchdog authority to terminalize a recoverable row.
+  if (status === "interrupted") {
+    return {
+      state: "parked_interrupted",
+      shouldTerminate: false,
+      reason: "session is interrupted and awaiting an explicit resume claim",
+      latest: input.latest,
+      staleAfterMs,
+      sessionAgeMs,
+    };
+  }
 
   if (status !== null && isTerminalSessionStatus(status)) {
     return {

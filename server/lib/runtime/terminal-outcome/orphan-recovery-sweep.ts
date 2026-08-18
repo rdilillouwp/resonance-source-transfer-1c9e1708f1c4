@@ -33,14 +33,13 @@
 import { db } from "../../../db";
 import { sessions, phaseExecutions } from "@shared/schema";
 import { sql, eq, and, inArray } from "drizzle-orm";
-import {
-  isTerminalOutcomeV2Enabled,
-  buildFailureEnvelopeOutcome,
-  persistTerminalOutcome,
-} from "./index";
-import { legacyOrphanRecoveryFailedColumns } from "./legacy-fallback";
 import { storage } from "../../../storage";
 import type { AdaptiveIntelligenceShape } from "@shared/adaptive-intelligence-shape";
+import {
+  isSuccessfulTerminalTruthWriteReceipt,
+  parseTerminalTruthWriteReceipt,
+} from "@shared/terminal-write-receipt";
+import { createHash } from "node:crypto";
 
 // ─── Public types ────────────────────────────────────────────────────────────
 
@@ -71,7 +70,7 @@ export interface OrphanSweepDeps {
 
   /**
    * CAS claim write for V2 sessions.
-   * Writes a non-terminal marker (failureReason) with CAS guards:
+   * Writes a non-terminal diagnostic marker (standardError) with CAS guards:
    *   AND updated_at = observedUpdatedAt
    *   AND publication_state IS NULL
    *   AND terminal_truth_snapshot IS NULL
@@ -80,20 +79,8 @@ export interface OrphanSweepDeps {
    */
   casClaimV2Session: (id: number, observedUpdatedAt: Date, reason: string) => Promise<boolean>;
 
-  /**
-   * Full V2 canonical terminal persistence after a successful CAS claim.
-   * Returns { skipped: true } if the finalization claim gate rejects.
-   */
-  persistV2Outcome: (sessionId: number, reason: string) => Promise<{ skipped: boolean }>;
-
-  /**
-   * V1 atomic orphan-failure write with CAS on updatedAt.
-   * Returns the rows that were updated — empty array means CAS rejected.
-   */
-  persistV1Outcome: (sessionId: number, reason: string, observedUpdatedAt: Date) => Promise<Array<{ id: number }>>;
-
-  /** Feature flag check. */
-  isV2Enabled: () => boolean;
+  /** Canonical receipt-bearing persistence after the diagnostic CAS claim. */
+  persistCanonicalOutcome: (sessionId: number, reason: string) => Promise<{ persisted: boolean }>;
 }
 
 // ─── V2 terminal-authority resolver ─────────────────────────────────────────
@@ -154,7 +141,7 @@ export function buildDefaultSweepDeps(): OrphanSweepDeps {
     casClaimV2Session: async (id: number, observedUpdatedAt: Date, reason: string) => {
       const rows = await db
         .update(sessions)
-        .set({ failureReason: reason, updatedAt: new Date() })
+        .set({ standardError: reason, updatedAt: new Date() })
         .where(and(
           eq(sessions.id, id),
           eq(sessions.updatedAt, observedUpdatedAt),
@@ -165,21 +152,35 @@ export function buildDefaultSweepDeps(): OrphanSweepDeps {
       return rows.length > 0;
     },
 
-    persistV2Outcome: async (sessionId: number, reason: string) => {
-      const envelope = buildFailureEnvelopeOutcome({
+    persistCanonicalOutcome: async (sessionId: number, reason: string) => {
+      const rawReceipt = await storage.persistNonDeliveryTerminalDecision({
         sessionId,
-        errorMessage: reason,
-        errorClass: "OrphanedSessionRecovery",
+        publicationState: "failed",
+        terminalClass: "failed",
+        publicationReasonCode: "RUNTIME_FAILURE",
+        failureReason: reason,
+        source: "orphan-recovery-sweep",
+        standardError: reason,
       });
-      const result = await persistTerminalOutcome(storage, envelope);
-      return { skipped: result.skipped ?? false };
+      const receipt = parseTerminalTruthWriteReceipt(rawReceipt);
+      const emptyBodySha256 = createHash("sha256").update("", "utf8").digest("hex");
+      if (
+        !receipt ||
+        !isSuccessfulTerminalTruthWriteReceipt(receipt) ||
+        receipt.sessionId !== sessionId ||
+        receipt.selectedBodySha256 !== emptyBodySha256
+      ) {
+        return { persisted: false };
+      }
+      const durable = await storage.getSession(sessionId);
+      return {
+        persisted:
+          durable?.status === "failed" &&
+          durable.publicationState === "failed" &&
+          durable.terminalDecisionId === receipt.canonicalPublicationDecisionId &&
+          durable.terminalDecisionBodySha256 === receipt.selectedBodySha256,
+      };
     },
-
-    persistV1Outcome: async (sessionId: number, reason: string, observedUpdatedAt: Date) => {
-      return legacyOrphanRecoveryFailedColumns(sessionId, reason, observedUpdatedAt);
-    },
-
-    isV2Enabled: isTerminalOutcomeV2Enabled,
   };
 }
 
@@ -245,48 +246,27 @@ export async function runOrphanRecoverySweep(
       }
 
       try {
-        if (deps.isV2Enabled()) {
-          // V2 path:
-          //   (1) CAS marker write: AND updated_at = $observedUpdatedAt
-          //       AND publication_state IS NULL AND terminal_truth_snapshot IS NULL.
-          //       Returns false if a concurrent writer updated the session.
-          //   (2) Canonical V2 terminal persistence via persistTerminalOutcome.
-          //       The finalization claim gate provides a second layer of mutual
-          //       exclusion if two sweepers race past the CAS simultaneously.
-          //       A skipped claim is treated identically to a CAS rejection.
-          const claimed = await deps.casClaimV2Session(
-            candidate.id,
-            candidate.updatedAt,
-            ORPHAN_RECOVERY_REASON,
-          );
-          if (!claimed) {
-            result.casRejected++;
-            continue;
-          }
+        // Terminal closure is canonical regardless of the legacy V2 rollout
+        // flag. The marker is diagnostic-only; `recovered` advances only after
+        // the exact failure decision receipt is durably observed.
+        const claimed = await deps.casClaimV2Session(
+          candidate.id,
+          candidate.updatedAt,
+          ORPHAN_RECOVERY_REASON,
+        );
+        if (!claimed) {
+          result.casRejected++;
+          continue;
+        }
 
-          const persistResult = await deps.persistV2Outcome(
-            candidate.id,
-            ORPHAN_RECOVERY_REASON,
-          );
-          if (persistResult.skipped) {
-            result.casRejected++;
-          } else {
-            result.recovered++;
-          }
+        const persistResult = await deps.persistCanonicalOutcome(
+          candidate.id,
+          ORPHAN_RECOVERY_REASON,
+        );
+        if (!persistResult.persisted) {
+          result.casRejected++;
         } else {
-          // V1 path: legacyOrphanRecoveryFailedColumns with CAS on updatedAt.
-          // The modified function adds AND updated_at = $observedUpdatedAt to
-          // the WHERE clause so 0 returned rows = CAS rejected.
-          const rows = await deps.persistV1Outcome(
-            candidate.id,
-            ORPHAN_RECOVERY_REASON,
-            candidate.updatedAt,
-          );
-          if (rows.length === 0) {
-            result.casRejected++;
-          } else {
-            result.recovered++;
-          }
+          result.recovered++;
         }
       } catch (err) {
         console.error(

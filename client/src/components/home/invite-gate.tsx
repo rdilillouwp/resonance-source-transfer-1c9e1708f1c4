@@ -5,9 +5,10 @@ import { Button } from "@/components/ui/button";
 import { suggestions as welcomeSuggestions } from "@/lib/suggestion-config";
 import { RequestAccessDialog } from "./modals";
 import { Loader2, CheckCircle2, AlertCircle, FileText, LogIn, Info, UserPlus, ChevronDown, ChevronUp, Brain } from "lucide-react";
-import wolfMaskPath from "@assets/D2F6D6BE-55E5-48CE-AA36-8B6166934DEE_1773213051756.png";
 import { CalibrationIntake, PersonalizedLanding, type CalibrationResult } from "./calibration-intake";
 import { NdaGate } from "./nda-gate";
+
+const wolfMaskPath = "/favicon.png";
 
 function getRandomSuggestion(): { main: string; category: string } | null {
   try {

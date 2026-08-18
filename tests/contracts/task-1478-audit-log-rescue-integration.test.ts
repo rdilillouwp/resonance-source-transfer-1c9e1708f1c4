@@ -33,6 +33,7 @@ import {
   __setTerminalOutcomeV2FlagForTests,
   __resetTerminalOutcomeV2FlagForTests,
 } from "../../server/lib/runtime/terminal-outcome/feature-flag";
+import { committedTerminalTruthReceipt } from "../unit/terminal-truth-write-receipt-fixture";
 
 // ─── Typed fixture interfaces ─────────────────────────────────────────────────
 
@@ -81,12 +82,52 @@ type AuditLogPayload = Record<string, unknown>;
 const persistCaptures: StoragePayload[] = [];
 const auditLogCaptures: AuditLogPayload[] = [];
 
+// These contracts own rescue promotion and observational ordering, not
+// execution-plan construction. Route positive promotions through the same
+// deterministic canonical-authority seam used by the focused rescue unit
+// suite, while retaining the real finalization-gate logic under test.
+const ensureCanonicalPublicationDecisionMock = vi.hoisted(() =>
+  vi.fn(async (
+    storageArg: {
+      persistTerminalTruthAtomic: (payload: Record<string, unknown>) => Promise<unknown>;
+    },
+    input: Record<string, unknown>,
+  ) => {
+    const canonicalPublicationDecisionId = `cpd-v2-test-${String(input.sessionId)}`;
+    const selectedBodySha256 = "a".repeat(64);
+    await storageArg.persistTerminalTruthAtomic({
+      sessionId: input.sessionId,
+      publicationState: input.proposedPublicationState,
+      finalStatus: input.proposedFinalStatus,
+      outputStatus: input.proposedOutputStatus,
+      canonicalPublicationDecisionId,
+      selectedBody: input.selectedBody,
+      finalAnswer: input.selectedBody,
+      selectedBodySha256,
+      selectedArtifactId: input.selectedArtifactId,
+      publicationReasonCode: input.reasonCode,
+      reasonCode: input.reasonCode,
+      routeExecutionGeneration: input.generationId,
+    });
+    return {
+      canonicalPublicationDecisionId,
+      publicationState: input.proposedPublicationState,
+      finalStatus: input.proposedFinalStatus,
+      outputStatus: input.proposedOutputStatus,
+      selectedBody: input.selectedBody,
+      selectedArtifactId: input.selectedArtifactId,
+      reasonCode: input.reasonCode,
+    };
+  }),
+);
+
 vi.mock("../../server/storage", () => ({
   storage: {
     getSession: vi.fn(async (_id: number): Promise<MockSession | null> => null),
     getAuditLogs: vi.fn(async (_id: number): Promise<MockAuditLog[]> => []),
     persistTerminalTruthAtomic: vi.fn(async (payload: StoragePayload) => {
       persistCaptures.push({ ...payload });
+      return committedTerminalTruthReceipt(payload);
     }),
     updateSessionAdaptiveIntelligence: vi.fn(async () => {}),
     updateSessionSynthesizedOutput: vi.fn(async () => {}),
@@ -102,6 +143,14 @@ vi.mock("../../server/storage", () => ({
     mergeRoutingDecisionTrace: vi.fn(async () => {}),
   },
 }));
+
+vi.mock("../../server/lib/runtime/terminal-outcome/canonical-publication-decision", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../../server/lib/runtime/terminal-outcome/canonical-publication-decision")>();
+  return {
+    ...actual,
+    ensureCanonicalPublicationDecision: ensureCanonicalPublicationDecisionMock,
+  };
+});
 
 // Mock the WHY-logic enforcer and quality gate so Task #1972 tests control their behaviour
 // without depending on content patterns or network calls.

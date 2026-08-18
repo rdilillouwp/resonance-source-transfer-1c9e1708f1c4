@@ -1,20 +1,26 @@
 import { createHash } from "crypto";
 import { storage } from "../storage";
 import { PATENT_NOTICE_FULL } from "@shared/constants";
-import { selectLatestEligiblePhaseCandidate } from "./runtime/phase-artifact-validity";
+import {
+  canonicalCertificateDeliveriesMatch,
+  hashCanonicalPublicationBinding,
+  loadCanonicalCertificateDelivery,
+} from "./runtime/canonical-certificate-delivery";
 
 export interface CertificateData {
   sessionId: number;
+  publicationId: string;
+  publicationBodySha256: string;
+  publicationBindingHash: string;
   document: string;
   generatedAt: string;
 }
 
-type TerminalStatus = "completed" | "hardlocked" | "hardlocked_reviewable" | "failed" | "knowledge_gap";
+type TerminalStatus = "completed" | "completed_with_errors" | "hardlocked" | "hardlocked_reviewable" | "failed" | "knowledge_gap";
 
-function getStatusConfig(status: string, wasAutoCorrected: boolean, integrityScore?: number): { label: string; subtitle: string; accentColor: string; badgeBg: string } {
+function getStatusConfig(status: string, wasAutoCorrected: boolean): { label: string; subtitle: string; accentColor: string; badgeBg: string } {
   const s = status as TerminalStatus;
-  const score = integrityScore ?? 100;
-  if (s === "completed" && score >= 75) {
+  if (s === "completed") {
     return {
       label: wasAutoCorrected ? "Validated — AUTO-CORRECTED" : "Validated IP Record",
       subtitle: "Execution completed successfully",
@@ -22,20 +28,12 @@ function getStatusConfig(status: string, wasAutoCorrected: boolean, integritySco
       badgeBg: "rgba(0,229,255,0.12)",
     };
   }
-  if (s === "completed" && score >= 50) {
+  if (s === "completed_with_errors") {
     return {
-      label: "PROVISIONAL IP RECORD",
-      subtitle: "Execution completed with reduced confidence",
+      label: "ADVISORY IP RECORD",
+      subtitle: "Execution completed with advisory publication",
       accentColor: "#facc15",
       badgeBg: "rgba(250,204,21,0.12)",
-    };
-  }
-  if (s === "completed") {
-    return {
-      label: "EXECUTION RECORD - NEEDS REVIEW",
-      subtitle: "Execution completed but integrity below acceptable threshold",
-      accentColor: "#ef5350",
-      badgeBg: "rgba(239,83,80,0.12)",
     };
   }
   if (s === "hardlocked" || s === "hardlocked_reviewable") {
@@ -62,31 +60,25 @@ function getStatusConfig(status: string, wasAutoCorrected: boolean, integritySco
   };
 }
 
-const TERMINAL_STATUSES = new Set(["completed", "hardlocked", "hardlocked_reviewable", "failed", "knowledge_gap"]);
-
-export async function generateCertificate(sessionId: number, statusOverride?: string): Promise<CertificateData> {
-  const session = await storage.getSession(sessionId);
-  if (!session) throw new Error("Session not found");
-
-  const status = statusOverride || session.status;
-  if (!TERMINAL_STATUSES.has(status)) {
-    throw new Error(`Cannot generate certificate for non-terminal status: ${status}`);
+export async function generateCertificate(
+  sessionId: number,
+  _statusOverride?: string,
+): Promise<CertificateData> {
+  const deliveryLoad = await loadCanonicalCertificateDelivery(sessionId);
+  if (deliveryLoad.kind !== "deliverable") {
+    if (deliveryLoad.category === "session_not_found") {
+      throw new Error("Session not found");
+    }
+    throw new Error(
+      `Certificate is unavailable without a validated canonical publication `
+        + `(${deliveryLoad.category}:${deliveryLoad.reason})`,
+    );
   }
+  const { session, delivery } = deliveryLoad;
+  const status = session.status;
   const logs = await storage.getAuditLogs(sessionId);
-
-  interface PhaseAuditDetails { phaseId?: string; [key: string]: unknown; }
-  const phase24Log = logs.find(l => l.action === "phase_passed" && (l.details as PhaseAuditDetails | undefined)?.phaseId === "phase_24");
-  const phase21LegacyLog = !phase24Log ? logs.find(l => l.action === "phase_passed" && (l.details as PhaseAuditDetails | undefined)?.phaseId === "phase_21") : null;
-  const finalPhaseLog = phase24Log || phase21LegacyLog;
-
-  const isSuccess = status === "completed";
-  const certifiedOutput = finalPhaseLog?.output?.slice(0, 3000)
-    ?? (isSuccess ? "[Validated output not yet available - session may still be processing]" : "[Partial output - session did not complete successfully]");
-
-  const latestEligiblePhase = selectLatestEligiblePhaseCandidate(logs);
-  const partialOutput = !isSuccess && !finalPhaseLog && latestEligiblePhase
-    ? latestEligiblePhase.output.slice(0, 2000)
-    : null;
+  const isSuccess = true;
+  const certifiedOutput = delivery.body;
 
   const extractions = await storage.getSymbolExtractionsBySession(sessionId);
 
@@ -108,19 +100,22 @@ export async function generateCertificate(sessionId: number, statusOverride?: st
   const scDetails = selfCorrectionLog?.details as SelfCorrectionAuditDetails | undefined;
   const wasAutoCorrected = scDetails?.auto_corrected === true;
 
-  const phaseRoute = session.phaseRoute || [];
-  const totalPhases = phaseRoute.length || 1;
-  const completedPhases = logs.filter(l => l.action === "phase_passed").length;
-  const totalRetries = logs.filter(l => l.action === "phase_retried").length;
-  const completionRatio = Math.min(completedPhases / totalPhases, 1);
-  const baseScore = Math.round(completionRatio * 100);
-  const retryPenalty = totalRetries <= 0 ? 0 : totalRetries === 1 ? 6 : totalRetries === 2 ? 12 : totalRetries <= 4 ? 20 : Math.min(30, totalRetries * 4);
-  const integrityScore = status === "hardlocked" ? 0 : Math.max(0, baseScore - retryPenalty);
+  const deliveryRecheck = await loadCanonicalCertificateDelivery(sessionId);
+  if (
+    deliveryRecheck.kind !== "deliverable"
+    || !canonicalCertificateDeliveriesMatch(delivery, deliveryRecheck.delivery)
+  ) {
+    const reason = deliveryRecheck.kind === "deliverable"
+      ? "canonical_publication_changed"
+      : deliveryRecheck.reason;
+    throw new Error(`Certificate canonical publication changed during generation (${reason})`);
+  }
 
   const generatedAt = new Date().toISOString();
   const sessionDate = session.createdAt.toISOString().split("T")[0];
+  const publicationBindingHash = hashCanonicalPublicationBinding(delivery);
 
-  const config = getStatusConfig(status, wasAutoCorrected, integrityScore);
+  const config = getStatusConfig(status, wasAutoCorrected);
 
   const symbolRows = extractions.length > 0
     ? extractions.map(e => `
@@ -139,14 +134,6 @@ export async function generateCertificate(sessionId: number, statusOverride?: st
         <tr><td style="padding:4px 0;color:#888;font-size:12px;">Recoverability score</td><td style="padding:4px 0;color:#b0b8c8;font-size:13px;">${scDetails?.recoverability_score ?? "N/A"}</td></tr>
       </table>
       <p style="font-size:12px;color:#666;margin-top:8px;">Original input was preserved and is available in the audit trail for verification.</p>
-    </div>` : "";
-
-  const partialOutputSection = partialOutput ? `
-    <div style="margin-top:28px;">
-      <h2 style="font-size:14px;color:${config.accentColor};letter-spacing:2px;text-transform:uppercase;margin:0 0 14px 0;padding-bottom:8px;border-bottom:1px solid rgba(255,255,255,0.08);">PARTIAL OUTPUT</h2>
-      <div style="background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.06);border-radius:6px;padding:16px;margin-top:8px;">
-        <pre style="margin:0;white-space:pre-wrap;word-break:break-word;font-size:12px;line-height:1.6;color:#8a93a8;font-family:'SF Mono','Fira Code','Cascadia Code',monospace;">${escHtml(partialOutput)}</pre>
-      </div>
     </div>` : "";
 
   const copyrightSection = isSuccess ? `
@@ -211,6 +198,9 @@ export async function generateCertificate(sessionId: number, statusOverride?: st
       <tr><td style="padding:6px 0;color:#888;font-size:12px;" class="mono">Analysis Model</td><td style="padding:6px 0;color:#b0b8c8;font-size:13px;">${escHtml(session.provider.toUpperCase())}</td></tr>
       <tr><td style="padding:6px 0;color:#888;font-size:12px;" class="mono">Input Reference</td><td style="padding:6px 0;color:#b0b8c8;font-size:13px;" class="mono">${inputRef}</td></tr>
       <tr><td style="padding:6px 0;color:#888;font-size:12px;" class="mono">Protocol Status</td><td style="padding:6px 0;font-size:13px;font-weight:600;color:${config.accentColor};">${escHtml(status.toUpperCase())}</td></tr>
+      <tr><td style="padding:6px 0;color:#888;font-size:12px;" class="mono">Publication ID</td><td style="padding:6px 0;color:#b0b8c8;font-size:12px;word-break:break-all;" class="mono">${escHtml(delivery.publicationId)}</td></tr>
+      <tr><td style="padding:6px 0;color:#888;font-size:12px;" class="mono">Publication Body Hash</td><td style="padding:6px 0;color:#b0b8c8;font-size:12px;word-break:break-all;" class="mono">${escHtml(delivery.bodySha256)}</td></tr>
+      <tr><td style="padding:6px 0;color:#888;font-size:12px;" class="mono">Publication Binding Hash</td><td style="padding:6px 0;color:#b0b8c8;font-size:12px;word-break:break-all;" class="mono">${escHtml(publicationBindingHash)}</td></tr>
       <tr><td style="padding:6px 0;color:#888;font-size:12px;" class="mono">Generated At</td><td style="padding:6px 0;color:#b0b8c8;font-size:13px;">${generatedAt}</td></tr>
     </table>
     ${isSuccess ? `<p style="font-size:13px;color:#8a93a8;line-height:1.7;margin-top:14px;">This record confirms that the content identified above was processed through the RESONANCE enforcement protocol and that the validated output was produced under the conditions documented in this record.</p>` : `<p style="font-size:13px;color:#8a93a8;line-height:1.7;margin-top:14px;">This record documents that the content identified above was submitted to the RESONANCE protocol. The session did not complete successfully. See status above for details.</p>`}
@@ -223,8 +213,6 @@ export async function generateCertificate(sessionId: number, statusOverride?: st
       <pre style="margin:0;white-space:pre-wrap;word-break:break-word;font-size:12px;line-height:1.6;color:#8a93a8;font-family:'JetBrains Mono','SF Mono','Fira Code',monospace;">${escHtml(certifiedOutput)}</pre>
     </div>
   </div>
-
-  ${partialOutputSection}
 
   <!-- Section 3: Symbolic Transformation Record -->
   <div style="margin-top:28px;">
@@ -249,7 +237,14 @@ export async function generateCertificate(sessionId: number, statusOverride?: st
 </body>
 </html>`;
 
-  return { document, sessionId, generatedAt };
+  return {
+    document,
+    sessionId,
+    publicationId: delivery.publicationId,
+    publicationBodySha256: delivery.bodySha256,
+    publicationBindingHash,
+    generatedAt,
+  };
 }
 
 function escHtml(str: string): string {

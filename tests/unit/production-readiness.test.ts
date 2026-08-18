@@ -228,18 +228,19 @@ describe("validateProductionReadiness — required-ON flag disabled", () => {
     expect(entry!.actualState).toBe(false);
   });
 
-  it("returns pass:false when TERMINAL_OUTCOME_V2 is explicitly disabled", async () => {
+  it("treats a retired TERMINAL_OUTCOME_V2 disable request as canonical-on", async () => {
     setEnv({ TERMINAL_OUTCOME_V2: "0", ...allRequiredOffDisabled() });
 
     const manifest = await freshValidate();
 
-    expect(manifest.pass).toBe(false);
+    expect(manifest.pass).toBe(true);
     const failure = manifest.failures.find(f => f.flag === "TERMINAL_OUTCOME_V2");
-    expect(failure).toBeDefined();
-    expect(failure!.category).toBe("required_on");
+    expect(failure).toBeUndefined();
+    const entry = manifest.entries.find(e => e.flag === "TERMINAL_OUTCOME_V2");
+    expect(entry?.actualState).toBe(true);
   });
 
-  it("returns pass:false when CANONICAL_PUBLICATION_AUTHORITY_V1 is explicitly disabled", async () => {
+  it("treats a retired CANONICAL_PUBLICATION_AUTHORITY_V1 disable request as canonical-on", async () => {
     setEnv({
       CANONICAL_PUBLICATION_AUTHORITY_V1: "false",
       ...allRequiredOffDisabled(),
@@ -247,9 +248,11 @@ describe("validateProductionReadiness — required-ON flag disabled", () => {
 
     const manifest = await freshValidate();
 
-    expect(manifest.pass).toBe(false);
+    expect(manifest.pass).toBe(true);
     const failure = manifest.failures.find(f => f.flag === "CANONICAL_PUBLICATION_AUTHORITY_V1");
-    expect(failure).toBeDefined();
+    expect(failure).toBeUndefined();
+    const entry = manifest.entries.find(e => e.flag === "CANONICAL_PUBLICATION_AUTHORITY_V1");
+    expect(entry?.actualState).toBe(true);
   });
 
   it("accumulates multiple failures when several required-ON flags are disabled", async () => {

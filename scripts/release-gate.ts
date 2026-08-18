@@ -23,9 +23,6 @@
 //                                   CONFIG_ERROR if absent — no silent assumption.
 // --skip-canaries                  Skip Phase 2. Verdict may be limited.
 // --force-canaries                 Bypass Phase 2 cache and re-run all canaries.
-// --migration-deferral-approved    Required when migration 0057 is not yet applied
-//                                   but only historical violations exist. Explicitly
-//                                   acknowledges NOT VALID deferral strategy.
 
 import {
   runPublicationInvariantCheck,
@@ -40,9 +37,17 @@ import {
   mkdirSync,
 } from "fs";
 import { join, resolve } from "path";
-import { execFile, execSync } from "child_process";
+import { execFile, execFileSync, execSync } from "child_process";
 import { promisify } from "util";
 import { createHash } from "crypto";
+import {
+  assessCanonicalTerminalTupleReceiptDefinition,
+  assessConstraint0057Definition,
+  assessReleaseMigrationCoverage,
+  EMPTY_BODY_SHA256,
+  type ReleaseMigrationJournalEntry,
+} from "./release-gate-migration-contract";
+import { assessValidatedCanaryManifest } from "./release-gate-canary-contract";
 
 const execFileAsync = promisify(execFile);
 
@@ -59,6 +64,20 @@ const ROOT         = resolve(import.meta.dirname, "..");
 const REPORTS_DIR  = join(ROOT, "reports");
 const CACHE_FILE   = join(REPORTS_DIR, ".canary-cache.json");
 
+function localGitValue(args: string[]): string {
+  try {
+    return execFileSync("git", args, { cwd: ROOT, encoding: "utf8" }).trim();
+  } catch {
+    return "unknown";
+  }
+}
+
+const LOCAL_GIT_HEAD = localGitValue(["rev-parse", "HEAD"]);
+const LOCAL_GIT_TREE = localGitValue(["rev-parse", "HEAD^{tree}"]);
+const LOCAL_CLEAN_SOURCE_FINGERPRINT = createHash("sha256")
+  .update(`head\0${LOCAL_GIT_HEAD}\0tree\0${LOCAL_GIT_TREE}\0`)
+  .digest("hex");
+
 // ─── Parse CLI args ───────────────────────────────────────────────────────────
 const args = process.argv.slice(2);
 
@@ -66,7 +85,10 @@ const cutoffIdx = args.indexOf("--cutoff-date");
 const cutoffRaw = cutoffIdx !== -1 && args[cutoffIdx + 1] ? args[cutoffIdx + 1] : null;
 const skipCanaries = args.includes("--skip-canaries");
 const forceCanaries = args.includes("--force-canaries");
-const migrationDeferralApproved = args.includes("--migration-deferral-approved");
+const validatedCanaryManifestIdx = args.indexOf("--validated-canary-manifest");
+const validatedCanaryManifest = validatedCanaryManifestIdx !== -1
+  ? args[validatedCanaryManifestIdx + 1] ?? null
+  : null;
 
 // CONFIG_ERROR guard — cutoff-date is required, no silent default
 if (!cutoffRaw) {
@@ -321,6 +343,15 @@ async function checkDeployIdentity(): Promise<boolean> {
     return false;
   }
 
+  if (LOCAL_GIT_HEAD === "unknown" || gitSha !== LOCAL_GIT_HEAD) {
+    addBlocker(
+      "DEPLOY_IDENTITY_LOCAL_HEAD_MISMATCH",
+      `runtime gitSha=${gitSha} release-gate HEAD=${LOCAL_GIT_HEAD}`,
+    );
+    logSection(`BLOCKED: runtime/local HEAD mismatch (${gitSha} != ${LOCAL_GIT_HEAD})`);
+    return false;
+  }
+
   if (providerBlocker) return false;
 
   console.log(`  ${GREEN}PASS${RESET} — gitSha=${gitSha} providerChain=${providerChainClass}`);
@@ -431,72 +462,646 @@ async function checkActiveNullLeak(): Promise<boolean> {
   }
 }
 
-// Check 4: Migration 0057 gate
-async function checkMigration0057(): Promise<boolean> {
-  console.log(`\n${CYAN}[P1-4]${RESET} Migration 0057 gate...`);
-  logSection("\n### Phase 1 Check 4: Migration 0057 Gate");
+// Check 4: Exact migration journal/database coverage. Runtime diagnostics only
+// reports the source journal; it does not prove that the SQL hashes were
+// applied. Release requires every exact local migration hash in the DB ledger.
+async function checkMigrationCoverage(): Promise<boolean> {
+  console.log(`\n${CYAN}[P1-4]${RESET} Exact migration coverage...`);
+  logSection("\n### Phase 1 Check 4: Exact Migration Coverage");
 
   try {
-    const result = await db.execute<{ exists: boolean }>(
-      sql`SELECT EXISTS (
-        SELECT 1 FROM pg_constraint
+    const journalPath = join(ROOT, "migrations", "meta", "_journal.json");
+    const journal = JSON.parse(readFileSync(journalPath, "utf8")) as {
+      entries?: Array<{ idx?: unknown; tag?: unknown }>;
+    };
+    if (!Array.isArray(journal.entries)) {
+      addBlocker("MIGRATION_JOURNAL_INVALID", "migrations/meta/_journal.json has no entries array");
+      return false;
+    }
+
+    const entries: ReleaseMigrationJournalEntry[] = journal.entries.map((raw) => {
+      const tag = typeof raw.tag === "string" ? raw.tag : "";
+      const migrationPath = join(ROOT, "migrations", `${tag}.sql`);
+      const migrationSql = readFileSync(migrationPath, "utf8");
+      return {
+        idx: typeof raw.idx === "number" ? raw.idx : Number.NaN,
+        tag,
+        hash: createHash("sha256").update(migrationSql).digest("hex"),
+      };
+    });
+
+    const applied = await db.execute<{ hash: string }>(
+      sql`SELECT hash FROM drizzle.__drizzle_migrations`,
+    );
+    const appliedHashes = (applied.rows ?? [])
+      .map((row) => row.hash)
+      .filter((hash): hash is string => typeof hash === "string" && hash.length > 0);
+    const assessment = assessReleaseMigrationCoverage({
+      entries,
+      appliedHashes,
+      runtimeLatest: deployIdentity.migrationLatest,
+      runtimeCount: deployIdentity.migrationCount,
+    });
+    logSection(`Local journal entries: ${entries.length}`);
+    logSection(`Applied hash receipts: ${appliedHashes.length}`);
+    logSection(`Local latest migration: ${entries[entries.length - 1]?.tag ?? "none"}`);
+    if (!assessment.valid) {
+      addBlocker("MIGRATION_COVERAGE_INCOMPLETE", assessment.errors.join("; "));
+      return false;
+    }
+    console.log(`  ${GREEN}PASS${RESET} — all ${entries.length} exact migration hashes are applied`);
+    logSection("PASS — runtime journal identity matches and every exact SQL hash is applied");
+    return true;
+  } catch (err: any) {
+    addBlocker("MIGRATION_COVERAGE_QUERY_FAILED", err?.message ?? String(err));
+    logSection(`BLOCKED: migration coverage could not be proven — ${err?.message ?? String(err)}`);
+    return false;
+  }
+}
+
+// Check 5: Required 0102/0103 schema structures. Hash registration is not
+// enough on a historically baselined database; prove the actual tables,
+// columns, checks, and indexes exist.
+async function checkAuthorityMigrationStructures(): Promise<boolean> {
+  console.log(`\n${CYAN}[P1-5]${RESET} Authority migration structures...`);
+  logSection("\n### Phase 1 Check 5: Authority Migration Structures");
+  try {
+    const result = await db.execute<{
+      phase_table: boolean;
+      phase_columns: boolean;
+      phase_constraints: boolean;
+      phase_indexes: boolean;
+      input_table: boolean;
+      input_columns: boolean;
+      input_constraints: boolean;
+      terminal_columns: boolean;
+      terminal_decision_index: boolean;
+      v1_billing_columns: boolean;
+      v1_billing_constraints: boolean;
+      v1_billing_indexes: boolean;
+      public_run_debit_structures: boolean;
+      public_run_debit_rows_consistent: boolean;
+      public_run_legacy_debits_reconciled: boolean;
+      v1_exact_receipt_rows: boolean;
+      v1_exact_lifecycle_rows: boolean;
+      v1_legacy_success_not_mislabeled_exact: boolean;
+      v1_legacy_financial_dispositions_clear: boolean;
+      paid_billing_cutover_clear: boolean;
+    }>(sql`
+      SELECT
+        to_regclass('public.phase_dispositions') IS NOT NULL AS phase_table,
+        (SELECT count(*) = 9 FROM information_schema.columns
+          WHERE table_schema = 'public' AND table_name = 'phase_dispositions'
+            AND column_name IN (
+              'session_id', 'plan_id', 'plan_revision', 'route_execution_generation',
+              'phase_id', 'attempt_id', 'attempt_ordinal', 'disposition', 'is_canonical'
+            )) AS phase_columns,
+        (SELECT count(*) = 2 AND bool_and(convalidated)
+          FROM pg_constraint
+          WHERE conrelid = to_regclass('public.phase_dispositions')
+            AND conname IN (
+              'phase_dispositions_disposition_allowed',
+              'phase_dispositions_attempt_ordinal_positive'
+            )) AS phase_constraints,
+        (SELECT count(*) = 3
+          FROM pg_indexes
+          WHERE schemaname = 'public' AND tablename = 'phase_dispositions'
+            AND indexname IN (
+              'phase_dispositions_attempt_unique',
+              'phase_dispositions_canonical_phase_unique',
+              'idx_phase_dispositions_settlement_scope'
+            )) AS phase_indexes,
+        to_regclass('public.session_inputs') IS NOT NULL AS input_table,
+        (SELECT count(*) = 5 FROM information_schema.columns
+          WHERE table_schema = 'public' AND table_name = 'session_inputs'
+            AND column_name IN ('session_id', 'input_text', 'input_sha256', 'receipt_version', 'recorded_at')) AS input_columns,
+        (SELECT count(*) = 2 AND bool_and(convalidated)
+          FROM pg_constraint
+          WHERE conrelid = to_regclass('public.session_inputs')
+            AND conname IN ('session_inputs_hash_shape', 'session_inputs_hash_matches')) AS input_constraints,
+        (SELECT count(*) = 4 FROM information_schema.columns
+          WHERE table_schema = 'public' AND table_name = 'sessions'
+            AND column_name IN (
+              'terminal_decision_id', 'terminal_decision_body_sha256',
+              'terminal_committed_at', 'terminal_commit_source'
+            )) AS terminal_columns,
+        EXISTS (
+          SELECT 1 FROM pg_indexes
+          WHERE schemaname = 'public' AND tablename = 'sessions'
+            AND indexname = 'sessions_terminal_decision_id_unique'
+        ) AS terminal_decision_index,
+        (SELECT count(*) = 10 FROM information_schema.columns
+          WHERE table_schema = 'public'
+            AND (table_name, column_name) IN (
+              ('parse_runs', 'request_fingerprint_sha256'),
+              ('parse_runs', 'updated_at'),
+              ('parse_runs', 'dispatch_claimed_at'),
+              ('parse_runs', 'billing_reconcile_checked_at'),
+              ('credits_ledger', 'reverses_ledger_id'),
+              ('billing_events', 'settlement_version'),
+              ('billing_events', 'publication_id'),
+              ('billing_events', 'publication_body_sha256'),
+              ('billing_events', 'request_fingerprint_sha256'),
+              ('billing_events', 'reservation_ledger_id')
+            )) AS v1_billing_columns,
+        (SELECT count(*) = 10 AND bool_and(convalidated)
+          FROM pg_constraint
+          WHERE conname IN (
+            'credits_ledger_parse_run_id_parse_runs_id_fk',
+            'credits_ledger_reverses_ledger_id_fk',
+            'billing_events_reservation_ledger_id_fk',
+            'parse_runs_request_fingerprint_shape',
+            'credits_ledger_v1_reversal_binding',
+            'billing_events_v1_exact_settlement',
+            'protocol_tiers_credit_cost_positive',
+            'parse_runs_credits_cost_positive',
+            'organizations_monthly_credits_used_nonnegative',
+            'organizations_auto_overage_disabled_0104'
+          )) AS v1_billing_constraints,
+        (SELECT count(*) = 3 FROM pg_indexes
+          WHERE schemaname = 'public' AND indexname IN (
+            'credits_ledger_parse_run_lifecycle_unique',
+            'credits_ledger_reversal_target_unique',
+            'audit_logs_session_credit_refund_unique'
+          )) AS v1_billing_indexes,
+        (
+          to_regclass('public.public_run_debits') IS NOT NULL
+          AND EXISTS (
+            SELECT 1 FROM information_schema.columns
+            WHERE table_schema = 'public' AND table_name = 'user_sessions'
+              AND column_name = 'active_run_claim_id'
+          )
+          AND EXISTS (
+            SELECT 1 FROM information_schema.columns
+            WHERE table_schema = 'public' AND table_name = 'sessions'
+              AND column_name = 'public_run_claim_id'
+          )
+          AND (SELECT count(*) = 16 FROM information_schema.columns
+            WHERE table_schema = 'public' AND table_name = 'public_run_debits'
+              AND column_name IN (
+                'claim_id', 'user_session_id', 'source', 'account_id', 'invite_code_id',
+                'amount', 'status', 'session_id', 'comparison_group_id', 'refunded_at',
+                'expected_session_count', 'binding_complete', 'created_at', 'updated_at',
+                'claimed_at', 'refund_reason'
+              ))
+          AND (SELECT count(*) = 6 AND bool_and(convalidated)
+            FROM pg_constraint
+            WHERE conrelid = to_regclass('public.public_run_debits')
+              AND conname IN (
+                'public_run_debits_amount_positive',
+                'public_run_debits_status_allowed',
+                'public_run_debits_expected_count_positive',
+                'public_run_debits_claimed_expected_count',
+                'public_run_debits_source_binding',
+                'public_run_debits_binding_shape'
+              ))
+          AND (SELECT count(*) = 3 AND bool_and(convalidated)
+            FROM pg_constraint
+            WHERE conrelid = to_regclass('public.public_run_debits')
+              AND conname IN (
+                'public_run_debits_user_session_id_fkey',
+                'public_run_debits_account_id_fkey',
+                'public_run_debits_invite_code_id_fkey'
+              ))
+          AND (SELECT count(*) = 3 FROM pg_indexes
+            WHERE schemaname = 'public' AND tablename = 'public_run_debits'
+              AND indexname IN (
+                'public_run_debits_session_unique',
+                'public_run_debits_comparison_group_unique',
+                'idx_public_run_debits_user_session'
+              ))
+          AND EXISTS (
+            SELECT 1 FROM pg_indexes
+            WHERE schemaname = 'public' AND tablename = 'sessions'
+              AND indexname = 'idx_sessions_public_run_claim_id'
+          )
+          AND EXISTS (
+            SELECT 1 FROM pg_constraint
+            WHERE conrelid = to_regclass('public.sessions')
+              AND conname = 'sessions_public_run_claim_id_fkey'
+              AND convalidated = TRUE
+          )
+        ) AS public_run_debit_structures,
+        (
+          NOT EXISTS (
+            SELECT 1
+            FROM user_sessions us
+            LEFT JOIN public_run_debits active
+              ON active.claim_id = us.active_run_claim_id
+            WHERE us.active_run_claim_id IS NOT NULL
+              AND (
+                active.claim_id IS NULL
+                OR active.user_session_id IS DISTINCT FROM us.id
+                OR active.status NOT IN ('reserved', 'claimed')
+              )
+          )
+          AND NOT EXISTS (
+            SELECT 1
+            FROM public_run_debits d
+            LEFT JOIN user_sessions us ON us.id = d.user_session_id
+            WHERE us.id IS NULL
+              OR (d.source = 'account' AND us.account_id IS DISTINCT FROM d.account_id)
+              OR (d.source = 'invite' AND us.invite_code_id IS DISTINCT FROM d.invite_code_id)
+              OR (
+                d.status = 'reserved'
+                AND (
+                  d.source IS DISTINCT FROM 'account'
+                  OR us.active_run_claim_id IS DISTINCT FROM d.claim_id
+                  OR us.has_run IS DISTINCT FROM FALSE
+                  OR us.reserved_run_balance IS DISTINCT FROM d.amount
+                  OR d.claimed_at IS NOT NULL
+                  OR d.refunded_at IS NOT NULL
+                  OR d.binding_complete IS DISTINCT FROM FALSE
+                  OR EXISTS (
+                    SELECT 1 FROM sessions member
+                    WHERE member.public_run_claim_id = d.claim_id
+                  )
+                )
+              )
+              OR (
+                d.status = 'claimed'
+                AND (
+                  d.claimed_at IS NULL
+                  OR d.refunded_at IS NOT NULL
+                  OR d.binding_complete IS DISTINCT FROM TRUE
+                  OR d.expected_session_count IS NULL
+                  OR d.expected_session_count <= 0
+                  OR (SELECT count(*) FROM sessions member
+                      WHERE member.public_run_claim_id = d.claim_id)
+                       IS DISTINCT FROM d.expected_session_count::bigint
+                  OR (
+                    d.expected_session_count = 1
+                    AND (
+                      d.session_id IS NULL
+                      OR d.comparison_group_id IS NOT NULL
+                      OR NOT EXISTS (
+                        SELECT 1 FROM sessions member
+                        WHERE member.id = d.session_id
+                          AND member.public_run_claim_id = d.claim_id
+                          AND member.user_session_id = d.user_session_id
+                          AND member.comparison_group_id IS NULL
+                      )
+                    )
+                  )
+                  OR (
+                    d.expected_session_count > 1
+                    AND (
+                      d.session_id IS NOT NULL
+                      OR d.comparison_group_id IS NULL
+                      OR (SELECT count(*) FROM sessions member
+                          WHERE member.public_run_claim_id = d.claim_id
+                            AND member.user_session_id = d.user_session_id
+                            AND member.comparison_group_id = d.comparison_group_id)
+                           IS DISTINCT FROM d.expected_session_count::bigint
+                    )
+                  )
+                )
+              )
+              OR (
+                d.status = 'refunded'
+                AND (
+                  d.refunded_at IS NULL
+                  OR d.refund_reason IS NULL
+                  OR length(btrim(d.refund_reason)) = 0
+                  OR us.active_run_claim_id = d.claim_id
+                  OR EXISTS (
+                    SELECT 1 FROM sessions member
+                    WHERE member.public_run_claim_id = d.claim_id
+                      AND member.publication_state IN ('certified', 'advisory')
+                  )
+                  OR EXISTS (
+                    SELECT 1
+                    FROM sessions member
+                    JOIN publication_records pub
+                      ON pub.session_id = member.id AND pub.is_active = TRUE
+                    WHERE member.public_run_claim_id = d.claim_id
+                      AND pub.publication_state IN ('certified', 'advisory')
+                  )
+                )
+              )
+          )
+        ) AS public_run_debit_rows_consistent,
+        NOT EXISTS (
+          SELECT 1
+          FROM user_sessions us
+          WHERE us.active_run_claim_id IS NULL
+            AND (us.has_run = TRUE OR us.reserved_run_balance IS NOT NULL)
+            AND (
+              us.reserved_run_balance IS NOT NULL
+              OR NOT EXISTS (
+                SELECT 1 FROM sessions delivered
+                WHERE delivered.user_session_id = us.id
+              )
+              OR EXISTS (
+                SELECT 1 FROM sessions unresolved
+                WHERE unresolved.user_session_id = us.id
+                  AND NOT (
+                    unresolved.status IN ('completed', 'completed_with_errors')
+                    AND unresolved.publication_state IN ('certified', 'advisory')
+                    AND unresolved.terminal_decision_id IS NOT NULL
+                    AND unresolved.terminal_decision_body_sha256 IS NOT NULL
+                  )
+              )
+            )
+        ) AS public_run_legacy_debits_reconciled,
+        NOT EXISTS (
+          SELECT 1
+          FROM parse_runs pr
+          LEFT JOIN billing_events be ON be.parse_run_id = pr.id
+          LEFT JOIN credits_ledger cl ON cl.id = be.reservation_ledger_id
+          LEFT JOIN sessions s ON s.id = pr.session_id
+          LEFT JOIN publication_records pub
+            ON pub.session_id = pr.session_id AND pub.is_active = TRUE
+          WHERE pr.status = 'succeeded'
+            AND pr.request_fingerprint_sha256 IS NOT NULL
+            AND (
+              pr.request_fingerprint_sha256 !~ '^v1:[0-9a-f]{64}$'
+              OR be.id IS NULL
+              OR be.settlement_version IS DISTINCT FROM 'v1-exact-0104'
+              OR be.request_fingerprint_sha256 IS DISTINCT FROM pr.request_fingerprint_sha256
+              OR be.org_id IS DISTINCT FROM pr.org_id
+              OR be.tier_id IS DISTINCT FROM pr.tier_id
+              OR be.credits_charged IS DISTINCT FROM pr.credits_cost
+              OR cl.id IS NULL
+              OR cl.parse_run_id IS DISTINCT FROM pr.id
+              OR cl.org_id IS DISTINCT FROM pr.org_id
+              OR cl.type IS DISTINCT FROM 'reservation'
+              OR cl.amount::numeric IS DISTINCT FROM -pr.credits_cost::numeric
+              OR s.id IS NULL
+              OR s.terminal_decision_id IS DISTINCT FROM be.publication_id
+              OR length(btrim(s.terminal_decision_id)) = 0
+              OR s.terminal_decision_body_sha256 IS DISTINCT FROM be.publication_body_sha256
+              OR s.terminal_committed_at IS NULL
+              OR s.terminal_commit_source IS NULL
+              OR length(btrim(s.terminal_commit_source)) = 0
+              OR pub.id IS NULL
+              OR pub.publication_id IS DISTINCT FROM be.publication_id
+              OR pub.rendered_body IS NULL
+              OR length(btrim(pub.rendered_body)) = 0
+              OR pub.rendered_body_hash IS DISTINCT FROM be.publication_body_sha256
+              OR pub.internal_body_hash IS DISTINCT FROM be.publication_body_sha256
+              OR encode(digest(convert_to(pub.rendered_body, 'UTF8'), 'sha256'), 'hex')
+                   IS DISTINCT FROM be.publication_body_sha256
+              OR NOT COALESCE((
+                (
+                  pub.publication_state = 'certified'
+                  AND s.status = 'completed'
+                  AND s.final_status = 'certified'
+                  AND s.output_status IN ('delivered', 'certified')
+                  AND s.publication_state = 'certified'
+                  AND s.publication_reason_code = 'CERTIFIED'
+                )
+                OR (
+                  pub.publication_state = 'advisory'
+                  AND s.status = 'completed_with_errors'
+                  AND s.final_status = 'degraded'
+                  AND s.output_status IN ('degraded', 'delivered')
+                  AND s.publication_state = 'advisory'
+                  AND s.publication_reason_code ~ '^ADVISORY_[A-Z0-9_]+$'
+                )
+              ), FALSE)
+            )
+        ) AS v1_exact_receipt_rows,
+        NOT EXISTS (
+          SELECT 1
+          FROM parse_runs pr
+          WHERE pr.request_fingerprint_sha256 ~ '^v1:[0-9a-f]{64}$'
+            AND (
+              pr.status NOT IN ('pending', 'running', 'succeeded', 'failed', 'cancelled')
+              OR NOT EXISTS (
+                SELECT 1
+                FROM credits_ledger reservation
+                WHERE reservation.parse_run_id = pr.id
+                  AND reservation.org_id = pr.org_id
+                  AND reservation.type = 'reservation'
+                  AND reservation.amount::numeric = -pr.credits_cost::numeric
+              )
+              OR
+              EXISTS (
+                SELECT 1 FROM billing_events be
+                WHERE be.parse_run_id = pr.id
+              ) IS DISTINCT FROM (pr.status = 'succeeded')
+              OR (
+                pr.status = 'succeeded'
+                AND EXISTS (
+                  SELECT 1
+                  FROM credits_ledger reversal
+                  LEFT JOIN credits_ledger target
+                    ON target.id = reversal.reverses_ledger_id
+                  WHERE reversal.type = 'reservation_reversal'
+                    AND (
+                      reversal.parse_run_id = pr.id
+                      OR target.parse_run_id = pr.id
+                    )
+                )
+              )
+              OR (
+                pr.status IN ('failed', 'cancelled')
+                AND NOT EXISTS (
+                  SELECT 1
+                  FROM credits_ledger reversal
+                  JOIN credits_ledger reservation
+                    ON reservation.id = reversal.reverses_ledger_id
+                  WHERE reversal.parse_run_id = pr.id
+                    AND reversal.org_id = pr.org_id
+                    AND reversal.type = 'reservation_reversal'
+                    AND reversal.amount::numeric = pr.credits_cost::numeric
+                    AND reservation.parse_run_id = pr.id
+                    AND reservation.org_id = pr.org_id
+                    AND reservation.type = 'reservation'
+                    AND reservation.amount::numeric = -pr.credits_cost::numeric
+                )
+              )
+              OR (
+                pr.status IN ('pending', 'running')
+                AND EXISTS (
+                  SELECT 1
+                  FROM credits_ledger reversal
+                  LEFT JOIN credits_ledger target
+                    ON target.id = reversal.reverses_ledger_id
+                  WHERE reversal.type = 'reservation_reversal'
+                    AND (
+                      reversal.parse_run_id = pr.id
+                      OR target.parse_run_id = pr.id
+                    )
+                )
+              )
+            )
+        )
+        AND NOT EXISTS (
+          SELECT 1
+          FROM billing_events be
+          LEFT JOIN parse_runs pr ON pr.id = be.parse_run_id
+          WHERE be.settlement_version = 'v1-exact-0104'
+            AND (
+              pr.id IS NULL
+              OR pr.status IS DISTINCT FROM 'succeeded'
+              OR pr.request_fingerprint_sha256 IS NULL
+              OR pr.request_fingerprint_sha256 !~ '^v1:[0-9a-f]{64}$'
+              OR be.request_fingerprint_sha256 IS DISTINCT FROM pr.request_fingerprint_sha256
+            )
+        ) AS v1_exact_lifecycle_rows,
+        NOT EXISTS (
+          SELECT 1
+          FROM billing_events be
+          LEFT JOIN parse_runs pr ON pr.id = be.parse_run_id
+          WHERE be.settlement_version = 'v1-exact-0104'
+            AND (
+              pr.id IS NULL
+              OR pr.status IS DISTINCT FROM 'succeeded'
+              OR pr.request_fingerprint_sha256 IS NULL
+              OR pr.request_fingerprint_sha256 !~ '^v1:[0-9a-f]{64}$'
+            )
+        ) AS v1_legacy_success_not_mislabeled_exact,
+        NOT EXISTS (
+          SELECT 1
+          FROM parse_runs pr
+          WHERE pr.request_fingerprint_sha256 IS NULL
+            AND (
+              pr.status IN ('pending', 'running')
+              OR pr.status NOT IN ('succeeded', 'failed', 'cancelled')
+              OR NOT EXISTS (
+                SELECT 1 FROM credits_ledger reservation
+                WHERE reservation.parse_run_id = pr.id
+                  AND reservation.org_id = pr.org_id
+                  AND reservation.type = 'reservation'
+                  AND reservation.amount::numeric = -pr.credits_cost::numeric
+              )
+              OR (
+                pr.status = 'succeeded'
+                AND (
+                  NOT EXISTS (
+                    SELECT 1 FROM billing_events be
+                    WHERE be.parse_run_id = pr.id
+                      AND be.org_id = pr.org_id
+                      AND be.tier_id = pr.tier_id
+                      AND be.credits_charged = pr.credits_cost
+                  )
+                  OR EXISTS (
+                    SELECT 1 FROM credits_ledger reversal
+                    JOIN credits_ledger target ON target.id = reversal.reverses_ledger_id
+                    WHERE target.parse_run_id = pr.id
+                      AND reversal.type = 'reservation_reversal'
+                  )
+                )
+              )
+              OR (
+                pr.status IN ('failed', 'cancelled')
+                AND (
+                  EXISTS (SELECT 1 FROM billing_events be WHERE be.parse_run_id = pr.id)
+                  OR NOT EXISTS (
+                    SELECT 1 FROM credits_ledger reversal
+                    JOIN credits_ledger target ON target.id = reversal.reverses_ledger_id
+                    WHERE target.parse_run_id = pr.id
+                      AND target.org_id = pr.org_id
+                      AND target.type = 'reservation'
+                      AND target.amount::numeric = -pr.credits_cost::numeric
+                      AND reversal.parse_run_id = pr.id
+                      AND reversal.org_id = pr.org_id
+                      AND reversal.type = 'reservation_reversal'
+                      AND reversal.amount::numeric = pr.credits_cost::numeric
+                  )
+                )
+              )
+            )
+        ) AS v1_legacy_financial_dispositions_clear,
+        (
+          NOT EXISTS (SELECT 1 FROM pending_payment_orders)
+          AND NOT EXISTS (
+            SELECT 1
+            FROM organizations o
+            WHERE o.credits_granted_at IS NULL
+              AND (o.paypal_order_id IS NOT NULL OR o.paypal_subscription_id IS NOT NULL)
+          )
+          AND NOT EXISTS (
+            SELECT 1
+            FROM paypal_webhook_events pwe
+            WHERE pwe.processed = FALSE
+              AND pwe.event_type IN (
+                'BILLING.SUBSCRIPTION.ACTIVATED',
+                'BILLING.SUBSCRIPTION.RENEWED',
+                'PAYMENT.CAPTURE.COMPLETED',
+                'PAYMENT.SALE.COMPLETED'
+              )
+          )
+        ) AS paid_billing_cutover_clear
+    `);
+    const row = result.rows[0];
+    const missing = row
+      ? Object.entries(row).filter(([, value]) => value !== true).map(([key]) => key)
+      : ["schema_probe_row"];
+    if (missing.length > 0) {
+      addBlocker(
+        "AUTHORITY_MIGRATION_STRUCTURES_MISSING",
+        `Required 0102/0103/0104 structures are absent or invalid: ${missing.join(", ")}`,
+      );
+      return false;
+    }
+    const legacyV1Result = await db.execute<{ count: number }>(sql`
+      SELECT count(*)::int AS count
+      FROM parse_runs
+      WHERE status = 'succeeded' AND request_fingerprint_sha256 IS NULL
+    `);
+    const legacyV1SucceededCount = Number(legacyV1Result.rows[0]?.count ?? 0);
+    if (legacyV1SucceededCount > 0) {
+      console.warn(
+        `  ${YELLOW}NOTICE${RESET} — ${legacyV1SucceededCount} historical V1 succeeded run(s) lack exact 0104 authority and will remain fail-closed (no public answer) until explicitly reconciled; they are not backfilled as exact.`,
+      );
+      logSection(
+        `NOTICE — ${legacyV1SucceededCount} historical V1 succeeded run(s) remain fail-closed; 0104 does not fabricate exact fingerprints or billing receipts.`,
+      );
+    }
+    console.log(`  ${GREEN}PASS${RESET} — durable phase, input, terminal, and V1 billing receipt structures exist`);
+    logSection("PASS — 0102/0103/0104 authority structures are physically present");
+    return true;
+  } catch (err: any) {
+    addBlocker("AUTHORITY_MIGRATION_STRUCTURE_QUERY_FAILED", err?.message ?? String(err));
+    return false;
+  }
+}
+
+// Check 6: Migration 0057 gate
+async function checkMigration0057(): Promise<boolean> {
+  console.log(`\n${CYAN}[P1-6]${RESET} Migration 0057 gate...`);
+  logSection("\n### Phase 1 Check 6: Migration 0057 Gate");
+
+  try {
+    const result = await db.execute<{ convalidated: boolean; definition: string }>(
+      sql`SELECT convalidated, pg_get_constraintdef(oid) AS definition
+        FROM pg_constraint
         WHERE conname = 'sessions_terminal_publication_state_not_null'
           AND conrelid = 'sessions'::regclass
-      ) AS exists`
+        LIMIT 1`
     );
-    const constraintExists = result.rows[0]?.exists ?? false;
+    const constraint = result.rows[0] ?? null;
+    const constraintExists = constraint !== null;
     logSection(`Constraint sessions_terminal_publication_state_not_null applied: ${constraintExists}`);
 
     if (constraintExists) {
-      logSection("PASS — migration 0057 applied");
-      console.log(`  ${GREEN}PASS${RESET} — constraint applied`);
-      return true;
-    }
-
-    // Constraint not applied — check if it's safe to defer
-    const { violationCount } = await runPublicationInvariantCheck(null);
-    logSection(`All-time violations for 0057 feasibility: ${violationCount}`);
-
-    if (violationCount > 0) {
-      // Check if there are only historical violations (already checked above, but reconfirm)
-      const activeViolations = await getViolatingSessionIds(CUTOFF_DATE);
-      if (activeViolations.length > 0) {
-        addBlocker("MIGRATION_0057_BLOCKED", `${violationCount} total NULL violations exist; ${activeViolations.length} are active (at/after cutoff) — migration 0057 cannot be applied and no NOT VALID strategy documented`);
-        logSection(`BLOCKED: migration 0057 not applied, ${activeViolations.length} active violations`);
-        console.error(`  ${RED}BLOCKED${RESET} — migration 0057 not applied with active violations`);
-        return false;
-      }
-      // Historical-only violations: acceptable as LIMITATION only if operator
-      // explicitly acknowledges the NOT VALID deferral strategy via CLI flag.
-      // Without acknowledgment, block — silent deferral is not permitted.
-      if (!migrationDeferralApproved) {
+      const definition = constraint.definition ?? "";
+      const definitionAssessment = assessConstraint0057Definition(definition);
+      if (!definitionAssessment.valid) {
         addBlocker(
-          "MIGRATION_0057_DEFERRAL_NOT_ACKNOWLEDGED",
-          `Migration 0057 not applied — ${violationCount} historical violations exist (before cutoff). ` +
-          `Explicit NOT VALID deferral acknowledgment required. ` +
-          `Re-run with --migration-deferral-approved after confirming repair plan is documented.`
+          "MIGRATION_0057_WRONG_DEFINITION",
+          `${definitionAssessment.errors.join("; ")}. Definition: ${definition}`,
         );
-        logSection(`BLOCKED: migration 0057 deferral not acknowledged (${violationCount} historical rows)`);
-        console.error(`  ${RED}BLOCKED${RESET} — migration 0057 deferral requires --migration-deferral-approved`);
         return false;
       }
-      addLimitation(
-        "MIGRATION_0057_DEFERRED",
-        `Migration 0057 not applied — ${violationCount} historical violations exist (before cutoff). ` +
-        `Explicitly acknowledged via --migration-deferral-approved. NOT VALID deferral strategy documented: ` +
-        `constraint will be applied in NOT VALID mode after repair completion.`
-      );
-      addFollowUp("#migration-0057", "CLEANUP", "Apply migration 0057 after all NULL violations are repaired");
-      logSection(`LIMITED — migration 0057 explicitly deferred (NOT VALID acknowledged); ${violationCount} historical rows need repair`);
-      console.log(`  ${YELLOW}LIMITED${RESET} — migration 0057 deferred (historical violations only; NOT VALID acknowledged)`);
+      if (constraint.convalidated !== true) {
+        addBlocker("MIGRATION_0057_NOT_VALIDATED", "Constraint exists as NOT VALID. Release requires convalidated=true after legacy repair.");
+        return false;
+      }
+      logSection("PASS — migration 0057 applied with the expected definition and validated");
+      console.log(`  ${GREEN}PASS${RESET} — constraint applied and validated`);
       return true;
     }
 
-    // Zero violations — constraint just hasn't been applied yet
-    addLimitation("MIGRATION_0057_PENDING", "Migration 0057 not yet applied but zero violations exist — safe to apply");
-    logSection("LIMITED — migration 0057 not applied but zero violations; safe to apply");
-    console.log(`  ${YELLOW}LIMITED${RESET} — migration 0057 not applied (zero violations; apply when ready)`);
-    return true;
+    // The release gate is structural: missing enforcement is always blocking,
+    // regardless of whether today's rows happen to satisfy the invariant.
+    addBlocker("MIGRATION_0057_MISSING", "Constraint is missing. Data cleanliness cannot substitute for an enforced, validated database guarantee.");
+    logSection("BLOCKED — migration 0057 constraint missing");
+    return false;
+
   } catch (err: any) {
     addBlocker("DB_QUERY_FAILED", `Migration 0057 gate query failed: ${err?.message ?? String(err)}`);
     logSection(`BLOCKED: DB query failed — ${err?.message ?? String(err)}`);
@@ -504,7 +1109,129 @@ async function checkMigration0057(): Promise<boolean> {
   }
 }
 
-// Check 5: Provider health classification (already set in checkDeployIdentity)
+// Check 7: Full canonical terminal tuple + immutable decision receipt.
+async function checkCanonicalTerminalTupleReceipt(): Promise<boolean> {
+  console.log(`\n${CYAN}[P1-7]${RESET} Canonical terminal tuple receipt...`);
+  logSection("\n### Phase 1 Check 7: Canonical Terminal Tuple Receipt");
+  try {
+    const result = await db.execute<{ convalidated: boolean; definition: string }>(
+      sql`SELECT convalidated, pg_get_constraintdef(oid) AS definition
+        FROM pg_constraint
+        WHERE conname = 'sessions_canonical_terminal_tuple_receipt'
+          AND conrelid = 'sessions'::regclass
+        LIMIT 1`,
+    );
+    const constraint = result.rows[0] ?? null;
+    if (!constraint) {
+      addBlocker(
+        "CANONICAL_TERMINAL_TUPLE_CONSTRAINT_MISSING",
+        "sessions_canonical_terminal_tuple_receipt is not installed",
+      );
+      return false;
+    }
+    if (constraint.convalidated !== true) {
+      addBlocker(
+        "CANONICAL_TERMINAL_TUPLE_CONSTRAINT_NOT_VALIDATED",
+        "sessions_canonical_terminal_tuple_receipt exists as NOT VALID",
+      );
+      return false;
+    }
+    const assessment = assessCanonicalTerminalTupleReceiptDefinition(constraint.definition ?? "");
+    if (!assessment.valid) {
+      addBlocker(
+        "CANONICAL_TERMINAL_TUPLE_CONSTRAINT_WRONG_DEFINITION",
+        `${assessment.errors.join("; ")}. Definition: ${constraint.definition ?? ""}`,
+      );
+      return false;
+    }
+    console.log(`  ${GREEN}PASS${RESET} — canonical terminal tuple receipt constraint is validated`);
+    logSection("PASS — immutable receipt and exact six terminal tuples are enforced and validated");
+    return true;
+  } catch (err: any) {
+    addBlocker("DB_QUERY_FAILED", `Canonical terminal tuple constraint query failed: ${err?.message ?? String(err)}`);
+    return false;
+  }
+}
+
+// Check 8: The session decision receipt and immutable publication record are
+// one authority. Positive decisions require exactly one byte-identical active
+// record; failed/withheld decisions require none.
+async function checkCanonicalPublicationRecordAlignment(): Promise<boolean> {
+  console.log(`\n${CYAN}[P1-8]${RESET} Canonical publication record alignment...`);
+  logSection("\n### Phase 1 Check 8: Canonical Publication Record Alignment");
+  try {
+    const result = await db.execute<{
+      id: number;
+      status: string;
+      publication_state: string | null;
+      active_record_count: number;
+    }>(sql`
+      SELECT
+        s.id,
+        s.status,
+        s.publication_state,
+        (SELECT count(*)::int FROM publication_records pr
+          WHERE pr.session_id = s.id AND pr.is_active = TRUE) AS active_record_count
+      FROM sessions s
+      WHERE s.status IN (
+        'failed', 'completed', 'completed_with_errors',
+        'knowledge_gap', 'hardlocked', 'hardlocked_reviewable'
+      )
+      AND (
+        (
+          s.publication_state IN ('certified', 'advisory')
+          AND (
+            s.terminal_decision_body_sha256 = ${EMPTY_BODY_SHA256}
+            OR (SELECT count(*) FROM publication_records pr
+                WHERE pr.session_id = s.id AND pr.is_active = TRUE) <> 1
+            OR NOT EXISTS (
+              SELECT 1
+              FROM publication_records pr
+              WHERE pr.session_id = s.id
+                AND pr.is_active = TRUE
+                AND pr.publication_id = s.terminal_decision_id
+                AND pr.publication_state = s.publication_state
+                AND pr.internal_body_hash = s.terminal_decision_body_sha256
+                AND pr.rendered_body_hash = s.terminal_decision_body_sha256
+                AND encode(digest(convert_to(pr.rendered_body, 'UTF8'), 'sha256'), 'hex') = s.terminal_decision_body_sha256
+            )
+          )
+        )
+        OR (
+          s.publication_state IN ('failed', 'withheld')
+          AND (
+            s.terminal_decision_body_sha256 <> ${EMPTY_BODY_SHA256}
+            OR EXISTS (
+              SELECT 1 FROM publication_records pr
+              WHERE pr.session_id = s.id AND pr.is_active = TRUE
+            )
+          )
+        )
+      )
+      ORDER BY s.id
+      LIMIT 50
+    `);
+    const violations = result.rows ?? [];
+    if (violations.length > 0) {
+      addBlocker(
+        "CANONICAL_PUBLICATION_RECORD_MISMATCH",
+        `${violations.length} terminal session(s) violate decision/publication byte authority; ` +
+        `sample=${violations.slice(0, 10).map((row) =>
+          `${row.id}:${row.status}/${row.publication_state ?? "NULL"}/active=${row.active_record_count}`
+        ).join(", ")}`,
+      );
+      return false;
+    }
+    console.log(`  ${GREEN}PASS${RESET} — terminal decision and publication records are byte-identical`);
+    logSection("PASS — positive decisions have one exact active record; non-delivery decisions have none");
+    return true;
+  } catch (err: any) {
+    addBlocker("CANONICAL_PUBLICATION_RECORD_QUERY_FAILED", err?.message ?? String(err));
+    return false;
+  }
+}
+
+// Check 9: Provider health classification (already set in checkDeployIdentity)
 async function checkProviderHealth(): Promise<boolean> {
   console.log(`\n${CYAN}[P1-5]${RESET} Provider health classification...`);
   logSection("\n### Phase 1 Check 5: Provider Health");
@@ -704,6 +1431,8 @@ async function checkFlagSanity(): Promise<boolean> {
     MASTER_COHERENCE_V1: process.env.MASTER_COHERENCE_V1 ?? "(unset)",
     RUNTIME_ATTRIBUTION_ENABLED: process.env.RUNTIME_ATTRIBUTION_ENABLED ?? "(unset)",
     TERMINAL_OUTCOME_V2: process.env.TERMINAL_OUTCOME_V2 ?? "(unset — defaults ON)",
+    CANONICAL_PUBLICATION_AUTHORITY_V1:
+      process.env.CANONICAL_PUBLICATION_AUTHORITY_V1 ?? "(unset — defaults ON)",
     AUTHORITATIVE_SYNTHESIS_STATE_V1: process.env.AUTHORITATIVE_SYNTHESIS_STATE_V1 ?? "(unset)",
   };
   const TRUTHY = new Set(["1", "true", "on", "yes"]);
@@ -731,6 +1460,10 @@ async function checkFlagSanity(): Promise<boolean> {
     { key: "DELIVERY_TIERS_V1",           desc: "Required for delivery tier classification" },
     { key: "MASTER_COHERENCE_V1",         desc: "Required for publication contract coherence" },
     { key: "RUNTIME_ATTRIBUTION_ENABLED", desc: "Required for runtime attribution tracking" },
+    {
+      key: "CANONICAL_PUBLICATION_AUTHORITY_V1",
+      desc: "Required so no legacy publication selector can bypass the canonical precommit authority",
+    },
   ];
 
   let anyFail = false;
@@ -1493,7 +2226,11 @@ async function main() {
     checkDeployIdentity,
     checkDbInvariantAudit,
     checkActiveNullLeak,
+    checkMigrationCoverage,
+    checkAuthorityMigrationStructures,
     checkMigration0057,
+    checkCanonicalTerminalTupleReceipt,
+    checkCanonicalPublicationRecordAlignment,
     checkProviderHealth,
     () => checkQaHarness(),
     checkTestSuite,
@@ -1531,7 +2268,37 @@ async function main() {
   let cacheHit = false;
   let phase2Skipped = skipCanaries;
 
-  if (phase1Pass && !skipCanaries) {
+  if (phase1Pass && validatedCanaryManifest) {
+    phase2Skipped = false;
+    try {
+      const manifest = JSON.parse(readFileSync(resolve(validatedCanaryManifest), "utf8")) as unknown;
+      const expectedHead = String(deployIdentity.gitSha ?? "");
+      const configuredMaxAge = Number(process.env.RESONANCE_RELEASE_CANARY_MAX_AGE_MS ?? 6 * 60 * 60_000);
+      if (!Number.isFinite(configuredMaxAge) || configuredMaxAge <= 0) {
+        addBlocker(
+          "EXTERNAL_CANARY_MAX_AGE_INVALID",
+          `RESONANCE_RELEASE_CANARY_MAX_AGE_MS=${String(process.env.RESONANCE_RELEASE_CANARY_MAX_AGE_MS)}`,
+        );
+      } else {
+        const assessment = assessValidatedCanaryManifest({
+          manifest,
+          expectedHead,
+          expectedTree: LOCAL_GIT_TREE,
+          expectedSourceFingerprint: LOCAL_CLEAN_SOURCE_FINGERPRINT,
+          expectedBaseUrl: BASE_URL,
+          nowMs: Date.now(),
+          maxAgeMs: configuredMaxAge,
+        });
+        if (!assessment.valid) {
+          addBlocker("EXTERNAL_CANARY_INVALID", assessment.errors.join("; "));
+        } else {
+          logSection(`Phase 2 satisfied by exact-current validated canary manifest: ${resolve(validatedCanaryManifest)}`);
+        }
+      }
+    } catch (error) {
+      addBlocker("EXTERNAL_CANARY_UNREADABLE", error instanceof Error ? error.message : String(error));
+    }
+  } else if (phase1Pass && !skipCanaries) {
     if (!csrfToken) {
       // Attempt to extract CSRF for canaries
       csrfToken = await extractCsrfToken();
@@ -1548,7 +2315,7 @@ async function main() {
   } else if (skipCanaries) {
     console.log(`\n${YELLOW}[Phase 2 SKIPPED]${RESET} --skip-canaries passed. Canaries not run.`);
     logSection("\n## Phase 2: SKIPPED (--skip-canaries)");
-    addLimitation("CANARIES_SKIPPED", "Phase 2 canaries skipped (--skip-canaries). Output containment and end-to-end correctness not verified.");
+    addBlocker("CANARIES_SKIPPED", "Phase 2 canaries skipped (--skip-canaries). A release verdict cannot pass without validated current-HEAD canaries.");
   } else {
     console.log(`\n${RED}[Phase 2 BLOCKED]${RESET} Phase 1 failed — Phase 2 not started (no LLM spend on broken gate).`);
     logSection("\n## Phase 2: BLOCKED (Phase 1 failed)");

@@ -1,3 +1,5 @@
+import { ALLOWED_TIER_SLUGS, DEFAULT_V1_TIER_SLUG } from "@shared/protocol-tiers";
+
 export const API_SPEC = {
   openapi: "3.0.3",
   info: {
@@ -351,9 +353,9 @@ export const API_SPEC = {
           },
           tier: {
             type: "string",
-            enum: ["lite", "standard", "full", "verification"],
-            default: "standard",
-            description: "Protocol tier determining phase depth and credit cost.",
+            enum: [...ALLOWED_TIER_SLUGS],
+            default: DEFAULT_V1_TIER_SLUG,
+            description: "Protocol tier: focused costs 2 credits; full_protocol costs 6 credits.",
           },
           domain: {
             type: "string",

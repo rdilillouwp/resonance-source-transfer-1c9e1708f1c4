@@ -1,4 +1,4 @@
-import { Router } from "express";
+import { Router, type RequestHandler } from "express";
 import { storage } from "../storage";
 import { recomputeAndVerifySessionProof } from "../lib/runtime/proof/verify-proof";
 import { computeReportStateSnapshotFirst, deriveAnswerQuality } from "../lib/runtime/report-state";
@@ -7,6 +7,10 @@ import { buildNarrationEntries } from "../lib/runtime/narration-builder";
 import { sanitizeNarrationEntries } from "@shared/public-mappings";
 import { z } from "zod";
 import type { AdaptiveIntelligenceShape } from "@shared/adaptive-intelligence-shape";
+import {
+  resolveCanonicalPublicDelivery,
+  type CanonicalPublicDeliveryResult,
+} from "../lib/runtime/canonical-public-delivery";
 
 export const verifyRouter: Router = Router();
 
@@ -17,7 +21,7 @@ function getClientIp(req: { headers: Record<string, unknown>; ip?: string }): st
   return forwarded?.split(",")[0]?.trim() || req.ip || "unknown";
 }
 
-verifyRouter.get("/verify/:verificationId", async (req, res) => {
+export const handlePublicVerification: RequestHandler = async (req, res) => {
   try {
     const vIp = getClientIp(req);
     const vRl = await storage.checkAndIncrementRateLimit(`pub-verify:${vIp}`, 15, 60_000);
@@ -33,24 +37,57 @@ verifyRouter.get("/verify/:verificationId", async (req, res) => {
 
     const matchedSession = await storage.getSessionByVerificationId(verificationId);
 
-    if (
-      !matchedSession ||
-      (matchedSession.status !== "completed" && matchedSession.status !== "completed_with_errors")
-    ) {
+    if (!matchedSession || matchedSession.isPublic === false) {
       return res.status(404).json({ message: "Certificate not found" });
+    }
+
+    // A public verification is itself a delivery attestation. Authorize that
+    // attestation through the same immutable publication row and terminal
+    // receipt used by answer-bearing public surfaces. Session columns,
+    // snapshots and adaptive-intelligence mirrors cannot independently create
+    // a certified/advisory claim.
+    const activePublication = await storage.getActivePublicationRecord(matchedSession.id);
+    const publicDelivery: CanonicalPublicDeliveryResult = resolveCanonicalPublicDelivery(
+      matchedSession,
+      activePublication,
+    );
+
+    if (publicDelivery.kind === "integrity_error") {
+      console.error(
+        `[PUBLIC-VERIFY] Session ${matchedSession.id}: publication integrity failure (${publicDelivery.reason})`,
+      );
+      try {
+        await storage.createAuditLog({
+          sessionId: matchedSession.id,
+          action: "public_verify_publication_integrity_error",
+          details: {
+            reason: publicDelivery.reason,
+            publicationState: matchedSession.publicationState ?? null,
+          },
+        });
+      } catch (err: unknown) {
+        console.warn(
+          "[PUBLIC-VERIFY] failed to persist integrity audit row:",
+          err instanceof Error ? err.message : String(err),
+        );
+      }
+      return res.status(409).json({
+        verified: false,
+        certificationStatus: "unavailable",
+        publicationState: null,
+        publicationId: null,
+        publicationBodySha256: null,
+        message: "Verification is unavailable because the publication record could not be validated.",
+      });
     }
 
     // Task #933: master coherence enforcement — withheld sessions must NOT
     // be served via the public verify endpoint. Plain-language body sourced
     // from PUBLICATION_TRUST_COPY (locked, sanitized).
-    const matchedAiForGate =
-      (matchedSession.adaptiveIntelligence as AdaptiveIntelligenceShape | null) || {};
-    const verifyPublicationState =
-      (matchedSession as { publicationState?: string | null }).publicationState
-      ?? (typeof matchedAiForGate.publicationState === "string"
-        ? (matchedAiForGate.publicationState as string)
-        : null);
-    if (verifyPublicationState === "withheld") {
+    if (
+      publicDelivery.kind === "non_delivery"
+      && publicDelivery.reason === "publication_withheld"
+    ) {
       // Task #933: public body carries ONLY plain-language user copy from
       // PUBLICATION_TRUST_COPY. Internal reason codes are emitted to the
       // audit log (operator-only) and never leak to the verify response.
@@ -82,6 +119,17 @@ verifyRouter.get("/verify/:verificationId", async (req, res) => {
         withholdReason,
         reasonLine: withholdReasonLine(withholdReason),
         nextStep: "You can rephrase or add context and try again.",
+      });
+    }
+
+    if (publicDelivery.kind !== "deliverable") {
+      return res.status(404).json({
+        verified: false,
+        certificationStatus: "unavailable",
+        publicationState: null,
+        publicationId: null,
+        publicationBodySha256: null,
+        message: "Certificate not found",
       });
     }
 
@@ -205,9 +253,14 @@ verifyRouter.get("/verify/:verificationId", async (req, res) => {
       verified: true,
       status: matchedSession.status,
       certificationStatus:
-        certReportState.certificationStatus === "certified" && proofRecheckValid
+        publicDelivery.publicationState === "certified"
+          && certReportState.certificationStatus === "certified"
+          && proofRecheckValid
           ? "certified"
           : "needs_review",
+      publicationState: publicDelivery.publicationState,
+      publicationId: publicDelivery.publicationId,
+      publicationBodySha256: publicDelivery.bodySha256,
       proofRecheck: {
         valid: proofRecheckValid,
         stepCount: proofRecheck?.stepCount ?? 0,
@@ -225,4 +278,6 @@ verifyRouter.get("/verify/:verificationId", async (req, res) => {
     logRouteError(req, err, "PUBLIC-VERIFY");
     return res.status(500).json({ message: "Internal server error." });
   }
-});
+};
+
+verifyRouter.get("/verify/:verificationId", handlePublicVerification);

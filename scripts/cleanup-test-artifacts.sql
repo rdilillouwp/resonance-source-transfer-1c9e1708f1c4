@@ -49,6 +49,17 @@ DELETE FROM runtime_attribution_records  WHERE session_id IN (SELECT id FROM _te
 DELETE FROM enterprise_audit_entries     WHERE session_id IN (SELECT id FROM _test_session_ids);
 DELETE FROM falsifiability_records       WHERE run_id      IN (SELECT id FROM _test_session_ids);
 DELETE FROM goal_validation_results      WHERE session_id IN (SELECT id FROM _test_session_ids);
+DELETE FROM billing_events               WHERE parse_run_id IN (
+  SELECT id FROM parse_runs WHERE session_id IN (SELECT id FROM _test_session_ids)
+);
+DELETE FROM parse_phase_events           WHERE parse_run_id IN (
+  SELECT id FROM parse_runs WHERE session_id IN (SELECT id FROM _test_session_ids)
+);
+DELETE FROM credits_ledger               WHERE parse_run_id IN (
+  SELECT id FROM parse_runs WHERE session_id IN (SELECT id FROM _test_session_ids)
+);
+DELETE FROM cross_run_patterns           WHERE first_seen_run_id   IN (SELECT id FROM _test_session_ids);
+DELETE FROM cross_run_patterns           WHERE latest_seen_run_id  IN (SELECT id FROM _test_session_ids);
 DELETE FROM parse_runs                   WHERE session_id IN (SELECT id FROM _test_session_ids);
 DELETE FROM session_replay               WHERE session_id IN (SELECT id FROM _test_session_ids);
 DELETE FROM session_snapshot_corrections WHERE session_id IN (SELECT id FROM _test_session_ids);
@@ -79,10 +90,21 @@ DELETE FROM evaluation_sets              WHERE source_session_id   IN (SELECT id
 DELETE FROM memory_entries               WHERE source_session_id   IN (SELECT id FROM _test_session_ids);
 DELETE FROM adaptive_memory_entries      WHERE source_session_id   IN (SELECT id FROM _test_session_ids);
 DELETE FROM hardening_memory_entries     WHERE last_seen_session_id IN (SELECT id FROM _test_session_ids);
-DELETE FROM cross_run_patterns           WHERE first_seen_run_id   IN (SELECT id FROM _test_session_ids);
-DELETE FROM cross_run_patterns           WHERE latest_seen_run_id  IN (SELECT id FROM _test_session_ids);
 
 -- ── Step 3: Delete the sessions themselves ─────────────────────────────────
+-- 0104 public-run debit receipts are immutable in production, but isolated
+-- test artifacts must release the claim FK before deleting their sessions.
+CREATE TEMP TABLE _test_public_run_claim_ids AS
+SELECT DISTINCT public_run_claim_id AS claim_id
+FROM sessions
+WHERE id IN (SELECT id FROM _test_session_ids)
+  AND public_run_claim_id IS NOT NULL;
+UPDATE sessions
+SET public_run_claim_id = NULL
+WHERE id IN (SELECT id FROM _test_session_ids);
+DELETE FROM public_run_debits d
+WHERE d.claim_id IN (SELECT claim_id FROM _test_public_run_claim_ids)
+  AND NOT EXISTS (SELECT 1 FROM sessions s WHERE s.public_run_claim_id = d.claim_id);
 DELETE FROM sessions WHERE id IN (SELECT id FROM _test_session_ids);
 
 DO $$ BEGIN

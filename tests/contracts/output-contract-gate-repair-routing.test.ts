@@ -1,17 +1,14 @@
 // ═══════════════════════════════════════════════════════════════════════════
 // FINAL OUTPUT QUALITY GATE — Integration tests (Task #1284)
 //
-// Integration test that runs all 5 assertions against a batch of fixtures
-// including one failing case per assertion, confirms each failure routes to
-// repair rather than silent publish. Covers spec §"Done looks like" item 6.
+// Contract test that runs all 5 assertions against a batch of fixtures and
+// proves the current canonical publication precommit either accepts exact
+// normalized bytes or rejects the candidate before any positive write.
 //
-// Strategy: spy on storage.persistTerminalTruthAtomic (the only authorized
-// DB writer for terminal truth) and assert that:
-//   1. On gate failure → repair is attempted, the captured payload is the
-//      repaired body (not the original broken body) when repair succeeds.
-//   2. When repair also fails → the captured payload has publicationState
-//      "withheld" and the gate-failure reason code, NOT the original state.
-//   3. Clean bodies always pass through to the storage layer unchanged.
+// Strategy: retain direct assertion-level gate fixtures, then run the same
+// bodies through runPublicationPrecommitContract. Canonical normalization may
+// remove deterministic internal markers before hashing; semantic/refusal and
+// minimum-substance failures remain fail-closed at precommit.
 // ═══════════════════════════════════════════════════════════════════════════
 
 import { describe, it, expect, vi, beforeAll, beforeEach, afterEach, afterAll } from "vitest";
@@ -25,7 +22,11 @@ import {
   type PromptMeta,
   type OutputContractStateMeta,
 } from "../../shared/output-contract-gate";
-import { CANONICAL_WITHHOLD_FINAL_ANSWER } from "../../shared/terminal-outcome";
+import {
+  hashPublicationBody,
+  normalizePublicationBody,
+  runPublicationPrecommitContract,
+} from "../../server/lib/runtime/terminal-outcome/publication-precommit-contract";
 
 // ─── Storage mock ──────────────────────────────────────────────────────────
 
@@ -124,51 +125,34 @@ interface RunPersistOpts {
   patchFinalAnswer?: string;
 }
 
-async function runPersist(synthesizedOutput: string, opts: RunPersistOpts = {}) {
-  const { resolveTerminalOutcome } = await import(
-    "../../server/lib/runtime/terminal-outcome/resolve-terminal-outcome"
-  );
-  const { persistTerminalOutcome } = await import(
-    "../../server/lib/runtime/terminal-outcome/persist-terminal-outcome"
-  );
-  const { storage } = await import("../../server/storage");
-
+async function runCanonicalPrecommit(synthesizedOutput: string, opts: RunPersistOpts = {}) {
   const resolvedUserInput =
     opts.userInput !== undefined
       ? opts.userInput
       : "I'm considering leaving my job, but I can't tell if it's burnout or a real need for change. How do I make that decision responsibly?";
-
-  const outcome = resolveTerminalOutcome({
+  const selectedBody = opts.patchFinalAnswer ?? synthesizedOutput;
+  const canonicalBody = normalizePublicationBody(selectedBody, resolvedUserInput ?? "") ?? selectedBody.trim();
+  const precommit = runPublicationPrecommitContract({
     sessionId: 9001,
-    userInput: resolvedUserInput,
-    standardOutput: SUBSTANTIVE_CLEAN,
-    synthesizedOutput,
-    // routeFamily now flows through the resolver so buildOutcome writes it onto
-    // the TerminalOutcome — A3 evaluates on the real production path.
+    body: canonicalBody,
+    expectedBodySha256: hashPublicationBody(canonicalBody),
+    publicationState: "advisory",
+    publicationReasonCode: "CANONICAL_PRECOMMIT_CONTRACT_TEST",
+    userInput: resolvedUserInput ?? "",
     routeFamily: opts.routeFamily ?? null,
+    baselineOutput: SUBSTANTIVE_CLEAN,
+    synthesisStatus: "completed",
+    hardSafetyBlock: false,
+    candidateSafetyCompatible: true,
+    sourceAnswerType: "synthesized_output",
   });
-
-  // truthIntegrityMetadata is a required gate-context field; supply a minimal
-  // stub when the resolver did not populate it (e.g. in stub-resolved outcomes).
-  const enrichedOutcome = {
-    ...outcome,
-    truthIntegrityMetadata: outcome.truthIntegrityMetadata ?? {
-      chosenSource: "synth" as const,
-      candidateCount: 1,
-      reason: "synth_authoritative",
-    },
-    // patchFinalAnswer is the only legitimate post-resolution override: it
-    // simulates a body that survived sanitizePublicOutput but still fails the
-    // gate (defense-in-depth scenario). Only present in repair-fail tests.
-    ...(opts.patchFinalAnswer !== undefined
-      ? { finalAnswer: opts.patchFinalAnswer }
-      : {}),
-  };
-
-  await persistTerminalOutcome(
-    storage as unknown as import("../../server/storage").IStorage,
-    enrichedOutcome,
-  );
+  captures.push({
+    finalAnswer: canonicalBody,
+    publicationState: "advisory",
+    publicationReasonCode: "CANONICAL_PRECOMMIT_CONTRACT_TEST",
+    precommit,
+  });
+  return precommit;
 }
 
 // ─── PART 1: One failing fixture per assertion (validateOutputContract direct)
@@ -276,34 +260,29 @@ describe("Part 1: One failing fixture per assertion (gate called directly)", () 
   });
 });
 
-// ─── PART 2: Repair routing through persistTerminalOutcome ─────────────────
-//
-// Verifies the wiring: gate fires inside persistTerminalOutcome, routes to
-// repair rather than silently publishing the broken body. The repair path
-// either succeeds (delivers the repaired body) or fails (force-withholds).
+// ─── PART 2: Canonical publication precommit enforcement ───────────────────
 
 // ─── Test: clean bodies pass through unchanged ─────────────────────────────
 
-describe("Gate: clean bodies pass through unchanged", () => {
-  it("substantive clean body → exactly one write, publicationState certified or advisory", async () => {
-    await runPersist(SUBSTANTIVE_CLEAN);
+describe("Canonical precommit: clean bodies pass through unchanged", () => {
+  it("substantive clean body → output contract passes with exact bytes", async () => {
+    const precommit = await runCanonicalPrecommit(SUBSTANTIVE_CLEAN);
 
     expect(captures.length).toBe(1);
     const captured = captures[0];
-    expect(captured.publicationState === "certified" || captured.publicationState === "advisory").toBe(true);
-    expect(captured.publicationReasonCode).not.toBe(GATE_FAILURE_WITHHOLD_REASON);
+    expect(precommit.evidence.outputContract?.pass).toBe(true);
+    expect(captured.finalAnswer).toBe(SUBSTANTIVE_CLEAN);
   });
 
   it("personal advisory compliant body → passes gate, not withheld", async () => {
-    await runPersist(PERSONAL_ADVISORY_COMPLIANT, {
+    const precommit = await runCanonicalPrecommit(PERSONAL_ADVISORY_COMPLIANT, {
       routeFamily: "personal_advisory_reflection",
       userInput:
         "I'm considering leaving my job, but I can't tell if it's burnout or a real need for change. How do I make that decision responsibly?",
     });
 
     expect(captures.length).toBe(1);
-    expect(captures[0].publicationState).not.toBe("withheld");
-    expect(captures[0].publicationReasonCode).not.toBe(GATE_FAILURE_WITHHOLD_REASON);
+    expect(precommit.evidence.outputContract?.pass).toBe(true);
   });
 });
 
@@ -317,7 +296,7 @@ describe("Gate A1 — markup leak: triggers gate, repair strips markers", () => 
       "\n<!-- /BLOCK_EXECUTIVE_BRIEF -->\n" +
       "<!-- BLOCK_CORE_READ -->\nSupporting detail.\n<!-- /BLOCK_CORE_READ -->";
 
-    await runPersist(dirty);
+    const precommit = await runCanonicalPrecommit(dirty);
 
     expect(captures.length).toBe(1);
     const payload = captures[0];
@@ -326,19 +305,19 @@ describe("Gate A1 — markup leak: triggers gate, repair strips markers", () => 
       expect(payload.finalAnswer).not.toContain("BLOCK_CORE_READ");
       expect(payload.finalAnswer).not.toContain("<!--");
     }
-    expect(payload.publicationReasonCode).not.toBe(GATE_FAILURE_WITHHOLD_REASON);
+    expect(precommit.evidence.outputContract?.pass).toBe(true);
   });
 });
 
 // ─── A2 integration: refusal on answerable prompt → gate fires ─────────────
 
-describe("Gate A2 — refusal on answerable prompt: gate fires, repair redirects", () => {
-  it("canned refusal body with answerable userInput → gate fires, repair overwrites", async () => {
+describe("Gate A2 — refusal on answerable prompt: canonical precommit rejects", () => {
+  it("canned refusal body with answerable userInput → precommit rejects", async () => {
     const refusal =
       "This question involves considerations that cannot be fully resolved with the " +
       "available information. Please clarify the key constraints and try again.";
 
-    await runPersist(refusal, {
+    const precommit = await runCanonicalPrecommit(refusal, {
       userInput:
         "When deciding whether to purchase a piece of art, how can someone distinguish " +
         "between a meaningful connection and a temporary emotional impulse?",
@@ -346,23 +325,22 @@ describe("Gate A2 — refusal on answerable prompt: gate fires, repair redirects
     });
 
     expect(captures.length).toBe(1);
-    const payload = captures[0];
-    if (typeof payload.finalAnswer === "string" && payload.publicationState !== "withheld") {
-      expect(payload.finalAnswer).not.toMatch(/cannot be fully resolved/i);
-    }
+    expect(precommit.evidence.outputContract?.pass).toBe(false);
+    expect(precommit.evidence.outputContract?.failedAssertions)
+      .toContain("A2_ANSWERABLE_PROMPT_REFUSAL");
   });
 });
 
 // ─── A3 integration: generic personal advisory listicle → gate fires ────────
 
-describe("Gate A3 — personal advisory listicle: gate fires on personal_advisory_reflection", () => {
-  it("listicle body on personal advisory route → A3 triggers, repair adds structure", async () => {
+describe("Gate A3 — personal advisory listicle: canonical precommit rejects", () => {
+  it("listicle body on personal advisory route → A3 rejects", async () => {
     const listicle =
       "Following through requires commitment.\n\n" +
       "1. Clarify Your Why\n2. Break it into smaller steps\n3. Establish a Routine\n" +
       "4. Fight Perfectionism\n5. Stay Consistent\n6. Set SMART Goals";
 
-    await runPersist(listicle, {
+    const precommit = await runCanonicalPrecommit(listicle, {
       routeFamily: "personal_advisory_reflection",
       userInput:
         "I keep starting projects and abandoning them halfway through. How do I actually follow through on something meaningful?",
@@ -370,20 +348,9 @@ describe("Gate A3 — personal advisory listicle: gate fires on personal_advisor
     });
 
     expect(captures.length).toBe(1);
-    const payload = captures[0];
-    if (
-      typeof payload.finalAnswer === "string" &&
-      payload.publicationState !== "withheld"
-    ) {
-      expect(
-        validateOutputContract(
-          payload.finalAnswer,
-          { userInput: "I keep starting projects and abandoning them halfway through. How do I actually follow through on something meaningful?" },
-          "personal_advisory_reflection",
-          payload.publicationState as "certified" | "advisory",
-        ).pass,
-      ).toBe(true);
-    }
+    expect(precommit.evidence.outputContract?.pass).toBe(false);
+    expect(precommit.evidence.outputContract?.failedAssertions)
+      .toContain("A3_PERSONAL_ADVISORY_QUALITY_FLOOR");
   });
 });
 
@@ -391,13 +358,13 @@ describe("Gate A3 — personal advisory listicle: gate fires on personal_advisor
 
 describe("Gate A5 — publication-state consistency: canned envelope detected", () => {
   it("non-empty body on advisory state → passes A5", async () => {
-    await runPersist(SUBSTANTIVE_CLEAN);
+    const precommit = await runCanonicalPrecommit(SUBSTANTIVE_CLEAN);
 
     expect(captures.length).toBe(1);
-    expect(captures[0].publicationState).not.toBe(undefined);
+    expect(precommit.evidence.outputContract?.pass).toBe(true);
   });
 
-  it("A5 initial failure: canned no-answer body on certified/advisory state → gate fires on initial check → repair is no-op → force-withheld", async () => {
+  it("canned no-answer body on advisory state → canonical precommit rejects", async () => {
     // This fixture specifically demonstrates an A5_PUBLICATION_STATE_CANNED_NO_ANSWER
     // failure on the INITIAL gate check (before any repair pass). The body is > 50 chars
     // so A4 does not fire. userInput is null so A2 (answerability refusal check) is
@@ -411,52 +378,50 @@ describe("Gate A5 — publication-state consistency: canned envelope detected", 
       "available information does not support a reliable conclusion for this question.";
 
     // userInput: null → isAnswerableGate returns false → A2 suppressed → only A5 fires.
-    await runPersist(SUBSTANTIVE_CLEAN, {
+    const precommit = await runCanonicalPrecommit(SUBSTANTIVE_CLEAN, {
       userInput: null,
       patchFinalAnswer: cannedNoAnswerBody,
     });
 
     expect(captures.length).toBe(1);
-    const payload = captures[0];
-    // Gate force-withholds because A5 fires on initial check and repair is a no-op.
-    expect(payload.publicationState).toBe("withheld");
-    expect(payload.publicationReasonCode).toBe(GATE_FAILURE_WITHHOLD_REASON);
+    expect(precommit.evidence.outputContract?.pass).toBe(false);
+    expect(precommit.evidence.outputContract?.failedAssertions)
+      .toContain("NO_DELIVERY_CANDIDATE");
   });
 });
 
 // ─── Repair-fail path: irrecoverable body → force-withhold ─────────────────
 
-describe("Gate: repair failure forces withhold with named reason code", () => {
-  it("finalAnswer is only a lowercase HTML comment → A1 fires → repair strips to empty → A4+A5 fire → force-withheld with GATE_FAILURE_WITHHOLD_REASON", async () => {
+describe("Gate: irrecoverable bodies fail canonical precommit", () => {
+  it("finalAnswer is only a lowercase HTML comment → A1 rejects", async () => {
     // Mechanism: sanitizePublicOutput only strips BLOCK_* (uppercase) HTML comment
     // markers. A lowercase comment like <!-- gate-repair-fail --> survives
     // sanitizePublicOutput and reaches the gate, where A1 fires.
     // Repair strips ALL <!-- ... --> patterns, leaving an empty string.
     // The repair re-check finds A4 (< 50 chars) + A5 (empty body on advisory/
     // certified state) — both are no-op repairs — so the gate force-withholds.
-    await runPersist(SUBSTANTIVE_CLEAN, {
+    const precommit = await runCanonicalPrecommit(SUBSTANTIVE_CLEAN, {
       // patchFinalAnswer is the only legitimate post-resolution override.
       patchFinalAnswer: "<!-- gate-repair-fail-integration-test -->",
     });
 
     expect(captures.length).toBe(1);
-    const payload = captures[0];
-    expect(payload.publicationState).toBe("withheld");
-    expect(payload.publicationReasonCode).toBe(GATE_FAILURE_WITHHOLD_REASON);
-    expect(payload.finalAnswer).toBe(CANONICAL_WITHHOLD_FINAL_ANSWER);
+    expect(precommit.evidence.outputContract?.pass).toBe(false);
+    expect(precommit.evidence.outputContract?.failedAssertions)
+      .toContain("A1_INTERNAL_MARKUP");
   });
 
-  it("finalAnswer is a tiny body (< 50 chars) → A4 fires → repair is a no-op → force-withheld", async () => {
+  it("finalAnswer is a tiny body (< 50 chars) → A4 rejects", async () => {
     // A 3-char body on advisory/certified fails A4 (minimum substance).
     // The A4 repair function cannot deterministically generate substance, so
     // it returns the body unchanged. The re-check also fails A4, so the gate
     // must force-withhold.
-    await runPersist(SUBSTANTIVE_CLEAN, { patchFinalAnswer: "ok." });
+    const precommit = await runCanonicalPrecommit(SUBSTANTIVE_CLEAN, { patchFinalAnswer: "ok." });
 
     expect(captures.length).toBe(1);
-    const payload = captures[0];
-    expect(payload.publicationState).toBe("withheld");
-    expect(payload.publicationReasonCode).toBe(GATE_FAILURE_WITHHOLD_REASON);
+    expect(precommit.evidence.outputContract?.pass).toBe(false);
+    expect(precommit.evidence.outputContract?.failedAssertions)
+      .toContain("A4_MINIMUM_SUBSTANCE_EMPTY");
   });
 
   it("GATE_FAILURE_WITHHOLD_REASON constant is the correct value", () => {
@@ -476,15 +441,14 @@ describe("Regression: P11 and P12 do not regress", () => {
       "WHEN THE ANSWER CHANGES: If recovery efforts fail entirely or the environment is actively " +
       "harmful, departure gains urgency.";
 
-    await runPersist(p12Body, {
+    const precommit = await runCanonicalPrecommit(p12Body, {
       routeFamily: "personal_advisory_reflection",
       userInput:
         "I'm considering leaving my job, but I can't tell if it's burnout or a real need for change. How do I make that decision responsibly?",
     });
 
     expect(captures.length).toBe(1);
-    expect(captures[0].publicationReasonCode).not.toBe(GATE_FAILURE_WITHHOLD_REASON);
-    expect(captures[0].publicationState).not.toBe("withheld");
+    expect(precommit.evidence.outputContract?.pass).toBe(true);
   });
 
   it("P11 feeling-stuck body → passes gate, not withheld", async () => {
@@ -497,14 +461,13 @@ describe("Regression: P11 and P12 do not regress", () => {
       "WHEN THE ANSWER CHANGES: The strategy shifts if external circumstances introduce " +
       "mandatory decisions that cannot be explored iteratively.";
 
-    await runPersist(p11Body, {
+    const precommit = await runCanonicalPrecommit(p11Body, {
       routeFamily: "personal_advisory_reflection",
       userInput:
         "I feel completely stuck in my life and don't know what direction to take next. How can I realistically figure out what to do without overthinking it?",
     });
 
     expect(captures.length).toBe(1);
-    expect(captures[0].publicationReasonCode).not.toBe(GATE_FAILURE_WITHHOLD_REASON);
-    expect(captures[0].publicationState).not.toBe("withheld");
+    expect(precommit.evidence.outputContract?.pass).toBe(true);
   });
 });

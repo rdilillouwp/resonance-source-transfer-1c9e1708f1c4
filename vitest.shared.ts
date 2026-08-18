@@ -26,9 +26,10 @@ export const sharedVitestConfig = defineConfig({
     testTimeout: 30_000,
     hookTimeout: 120_000,
     pool: "forks",
-    poolOptions: {
-      forks: { singleFork: true },
-    },
+    // The exact Replit target still used the removed poolOptions.singleFork.
+    // Preserve its single-worker intent with Vitest 4's supported controls.
+    maxWorkers: 1,
+    fileParallelism: false,
     sequence: { concurrent: false },
     exclude: SHARED_EXCLUDES,
   },

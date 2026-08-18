@@ -100,19 +100,32 @@ const DECISION_FILES = [
   "server/lib/runtime/terminal-authority.ts",
 ];
 
-const DISPLAY_SURFACES = [
+const ACTIVE_PUBLICATION_SURFACES = [
   "server/lib/runtime/output/public-response-for-session.ts",
   "server/lib/runtime/output/artifact-for-session.ts",
+];
+
+const V2_COMPATIBILITY_SURFACES = [
   "client/src/pages/admin/ip-assessment.tsx",
+];
+
+const DISPLAY_SURFACES = [
+  ...ACTIVE_PUBLICATION_SURFACES,
+  ...V2_COMPATIBILITY_SURFACES,
 ];
 
 // ──────────── A. Display surfaces ────────────
 describe("Task #1262 — A. display surfaces use the canonical helper and do not read V1 directly", () => {
-  it.each(DISPLAY_SURFACES)("%s imports + calls getCanonicalFinalAnswer", (file) => {
+  it.each(ACTIVE_PUBLICATION_SURFACES)("%s resolves the immutable active publication", (file) => {
     const src = stripComments(read(file));
-    expect(src).toMatch(
-      /from\s+["'](?:@shared|(?:\.\.\/)+shared)\/v2-output-authority["']/,
-    );
+    expect(src).toMatch(/from\s+["']\.\.\/canonical-public-delivery["']/);
+    expect(src).toMatch(/resolveCanonicalPublicDelivery\s*\(/);
+    expect(src).toMatch(/getActivePublicationRecord\s*\(/);
+  });
+
+  it.each(V2_COMPATIBILITY_SURFACES)("%s imports + calls getCanonicalFinalAnswer", (file) => {
+    const src = stripComments(read(file));
+    expect(src).toMatch(/from\s+["']@shared\/v2-output-authority["']/);
     expect(src).toMatch(/getCanonicalFinalAnswer\s*\(/);
   });
 
@@ -141,12 +154,13 @@ describe("Task #1262 — A. display surfaces use the canonical helper and do not
     expect(src).toMatch(/export interface ConfidenceResolutionInput\b[\s\S]*?\bcanonicalFinalAnswer\b/);
   });
 
-  it("public-response-for-session.ts threads canonicalFinalAnswer into the assembler", () => {
+  it("public-response-for-session.ts projects the exact canonical delivery body", () => {
     const src = stripComments(
       read("server/lib/runtime/output/public-response-for-session.ts"),
     );
-    expect(src).toMatch(/getCanonicalFinalAnswer\s*\(/);
-    expect(src).toMatch(/\bcanonicalFinalAnswer\s*:/);
+    expect(src).toMatch(/resolveCanonicalPublicDelivery\s*\(session,\s*activePublication\)/);
+    expect(src).toMatch(/projectCanonicalPublicResponse\s*\(delivery\)/);
+    expect(src).toMatch(/answer:\s*delivery\.body/);
   });
 });
 

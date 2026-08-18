@@ -32,7 +32,7 @@ import {
 import { selectLatestEligiblePhaseCandidate } from "./phase-artifact-validity";
 import { recoverDecisionUnderUncertainty, DecisionRecoveryValidationError, buildDecisionRecoveryLog, trySalvageFailedSynthesis, buildNonDecisionAdvisoryArtifactStub } from "./decision-recovery";
 import { evaluateGenericRescueEligibility } from "./recovery/evaluate-generic-rescue-eligibility";
-import { evaluateTerminalizationEligibility } from "./terminalization-eligibility";
+import { derivePhaseSettlementDecision, evaluateTerminalizationEligibility } from "./terminalization-eligibility";
 import { detectDecisionShape, coerceToStrictWithholdCode } from "../../../shared/decision-recovery-contract";
 import { authorizeAnswerDiscard } from "../../../shared/truth-integrity";
 import { deriveMissingCoreOutputAttribution } from "../../../shared/synthesis-failure";
@@ -436,7 +436,7 @@ export function computeReachableGateCounts(params: {
   inapplicableCount: number;
   /** Count of cascade-blocked phases excluded from the denominator */
   cascadeBlockedCount: number;
-  /** Count of planned-but-never-dispatched phases excluded from the denominator */
+  /** Diagnostic count of planned phases with no observed dispatch/disposition */
   orphanedPlannedCount: number;
 } {
   const { phaseEligibility, executedLogs, oldNumerator, oldDenominator, flagOn } = params;
@@ -493,10 +493,9 @@ export function computeReachableGateCounts(params: {
       .map(l => l.details?.phaseId as string | undefined)
       .filter((id): id is string => typeof id === "string" && id !== "_synthesis"),
   );
-  // Task #2433: collect all phases with any disposition record so orphaned planned
-  // phases (in the ExecutionPlan but never dispatched) can be excluded from the
-  // denominator. Undispatched phases inflate the denominator for PAR routes that
-  // plan optional phases which execution never reaches, causing false gate failures.
+  // Collect phases with an observed legacy disposition for diagnostic parity.
+  // Absence MUST NOT remove a phase from a sealed-plan denominator: doing so
+  // converted session 45602's real 24/33 state into the false 24/24 result.
   const _failedIds = new Set<string>(
     executedLogs
       .filter(l => l.action === "phase_failed")
@@ -536,21 +535,16 @@ export function computeReachableGateCounts(params: {
     }
   }
 
-  // Pre-orphan list: all plan phases that aren't statically inapplicable or
-  // cascade-blocked. This is what Task #2383 used as the denominator.
+  // All phases that remain reachable in the sealed plan stay in the denominator.
+  // A runtime decision not to dispatch one must create an explicit skipped /
+  // inapplicable disposition or reseal the plan; silence is unsettled work.
   const _preOrphanReachablePhases = phaseEligibility.filter(
     p => !inapplicableIds.has(p.phaseId) && !cascadeBlockedIds.has(p.phaseId),
   );
-  // Task #2433: further exclude phases that have NO dispatch record (orphaned
-  // planned phases). These were planned by the ExecutionPlan but execution never
-  // reached them (e.g. optional PAR phases not on the actual dispatched route).
-  // Guard: if _dispatchedIds is empty the function was called with no logs at all
-  // (test or edge case) — fall back to the pre-orphan list to preserve behaviour.
-  const reachablePhaseList =
-    _dispatchedIds.size > 0
-      ? _preOrphanReachablePhases.filter(p => _dispatchedIds.has(p.phaseId))
-      : _preOrphanReachablePhases;
-  const orphanedPlannedCount = _preOrphanReachablePhases.length - reachablePhaseList.length;
+  const reachablePhaseList = _preOrphanReachablePhases;
+  const orphanedPlannedCount = _preOrphanReachablePhases
+    .filter((phase) => !_dispatchedIds.has(phase.phaseId))
+    .length;
   const reachableDenominator = reachablePhaseList.length;
 
   let reachableCompleted = 0;
@@ -1289,7 +1283,14 @@ export async function finalizeSession(
   // constitution rule #14 and prevents re-entry loops (sids 11863/11866
   // precedent).
   finalizeCtx?: { protocol?: ProtocolDefinition; provider?: string; userApiKey?: string; foregroundCaller?: boolean; capturedGeneration?: number; externalSignal?: AbortSignal },
-): Promise<{ ecpeSummary: Record<string, unknown> | null; integrityBreached?: boolean }> {
+): Promise<{
+  ecpeSummary: Record<string, unknown> | null;
+  integrityBreached?: boolean;
+  finalizationDeferred?: Extract<
+    import("./terminalization-eligibility").PhaseSettlementDecision,
+    { status: "DEFERRED" }
+  >;
+}> {
   clearSessionAnthropicFailoverBudget(sessionId);
   const _finalizeCapturedGeneration = finalizeCtx?.capturedGeneration;
   const _finalizeExternalSignal = finalizeCtx?.externalSignal;
@@ -1629,8 +1630,8 @@ export async function finalizeSession(
       oldDenominator: finalizeTotalRoutePhases,
       flagOn: featureFlags.phaseGateReachableDenominatorV1,
     });
-    const gatePassedPhaseCount = _reachableGateCounts.gateNumerator;
-    const gateTotalRoutePhases = _reachableGateCounts.gateDenominator;
+    let gatePassedPhaseCount = _reachableGateCounts.gateNumerator;
+    let gateTotalRoutePhases = _reachableGateCounts.gateDenominator;
 
     // FIX-003 (Task #2445): Finalization eligibility barrier.
     // The hard phase gate must not claim a terminal publication decision while the
@@ -1651,28 +1652,70 @@ export async function finalizeSession(
     // but runs BEFORE the hard phase gate so the gate never fires with stale counts.
     // Invariant: finalization may only evaluate the gate against settled execution state.
     if (_planForGate?.phaseEligibility?.length) {
-      const _eligibilityUnsettled = findOrphanedPlannedPhaseIds(
-        _planForGate.phaseEligibility,
-        executedLogs,
+      const _settlementGeneration = _finalizeCapturedGeneration
+        ?? preFinalizeSession?.routeExecutionGeneration
+        ?? 0;
+      const _reconciledSettlement = await storage.reconcilePhaseDispositionsForPlan({
+        sessionId,
+        planId: _planForGate.planId,
+        planRevision: _planForGate.planRevision ?? 1,
+        routeExecutionGeneration: _settlementGeneration,
+        plannedPhases: _planForGate.phaseEligibility,
+      });
+      if (_reconciledSettlement.status === "stale_generation") {
+        throw new SessionExecutionFenceLostError(
+          sessionId,
+          _settlementGeneration,
+          "finalizeSession.phase-settlement-reconciliation",
+        );
+      }
+      if (_reconciledSettlement.status === "stale_plan") {
+        throw new Error(
+          `[PHASE-SETTLEMENT] Session ${sessionId}: sealed plan changed during finalization ` +
+          `(expected ${_reconciledSettlement.expectedPlanId}@${_reconciledSettlement.expectedPlanRevision}, ` +
+          `actual ${_reconciledSettlement.actualPlanId ?? "null"}@${_reconciledSettlement.actualPlanRevision ?? "null"})`,
+        );
+      }
+      const _settlementDecision = derivePhaseSettlementDecision(
+        {
+          planId: _planForGate.planId,
+          planRevision: _planForGate.planRevision ?? 1,
+          routeExecutionGeneration: _settlementGeneration,
+          plannedPhaseIds: _planForGate.phaseEligibility.map((phase) => phase.phaseId),
+        },
+        _reconciledSettlement.dispositions,
       );
-      if (_eligibilityUnsettled.length > 0) {
+      // A sealed plan keeps its full denominator. Missing receipts remain
+      // visible as 24/33 rather than shrinking the route to a false 24/24.
+      gatePassedPhaseCount = _settlementDecision.completedPhaseCount;
+      gateTotalRoutePhases = _settlementDecision.plannedPhaseCount;
+      if (_settlementDecision.status === "DEFERRED") {
         console.warn(
           `[PHASE-GATE] Session ${sessionId}: finalization eligibility barrier — ` +
-          `${_eligibilityUnsettled.length} planned phase(s) have no terminal disposition yet; ` +
+          `${_settlementDecision.unsettledPhaseIds.length} planned phase(s) have no terminal disposition yet; ` +
           `hard phase gate deferred. passedPhaseCount=${gatePassedPhaseCount}/${gateTotalRoutePhases} ` +
           `Unsettled: ` +
-          `${_eligibilityUnsettled.slice(0, 5).join(", ")}` +
-          `${_eligibilityUnsettled.length > 5 ? ` … (${_eligibilityUnsettled.length - 5} more)` : ""}`,
+          `${_settlementDecision.unsettledPhaseIds.slice(0, 5).join(", ")}` +
+          `${_settlementDecision.unsettledPhaseIds.length > 5 ? ` … (${_settlementDecision.unsettledPhaseIds.length - 5} more)` : ""}`,
         );
         await logSessionEvent(sessionId, "finalization_eligibility_deferred", {
-          unsettledPhaseIds: _eligibilityUnsettled,
-          unsettledCount: _eligibilityUnsettled.length,
+          status: _settlementDecision.status,
+          settlementReason: _settlementDecision.reason,
+          unsettledPhaseIds: _settlementDecision.unsettledPhaseIds,
+          unsettledCount: _settlementDecision.unsettledPhaseIds.length,
+          conflictingPhaseIds: _settlementDecision.conflictingPhaseIds,
           gatePassedPhaseCount,
           gateTotalRoutePhases,
+          retryOwner: _settlementDecision.retryOwner,
+          reconciliationOwner: _settlementDecision.reconciliationOwner,
+          retryAfterMs: _settlementDecision.retryAfterMs,
+          planId: _planForGate.planId,
+          planRevision: _planForGate.planRevision ?? 1,
+          routeExecutionGeneration: _settlementGeneration,
           reason: "planned_phases_unsettled_at_finalization_entry",
         }).catch(logNonFatal(sessionId, "finalization_eligibility_deferred"));
         if (_finalizationHeartbeatInterval !== null) clearInterval(_finalizationHeartbeatInterval);
-        return { ecpeSummary: null };
+        return { ecpeSummary: null, finalizationDeferred: _settlementDecision };
       }
     }
 
@@ -3703,78 +3746,64 @@ Return ONLY the question text, nothing else.`,
       }
     }
 
-    // Track 1 parity assertion: synthesis must not begin with sealed-plan
-    // phases that silently disappeared from the audit trail. This is
-    // diagnostic only; cascade-unreachable phases are intentionally excluded.
-    const _parityLogs = await storage.getAuditLogs(sessionId);
+    // Synthesis parity consumes the same durable, plan-scoped disposition
+    // authority as the entry gate. It must never reintroduce a latest-N audit
+    // window after finalization already proved exact settlement.
     const _sealedPlanForParity = (
       ((await getCachedSession(sessionId))?.adaptiveIntelligence as AdaptiveIntelligenceShape | null)
         ?.executionPlan as SessionExecutionPlan | null | undefined
     ) ?? null;
     if (_sealedPlanForParity?.phaseEligibility?.length) {
-      const _typedDispositionActions = new Set([
-        "phase_passed",
-        "phase_failed",
-        "phase_skipped_psych_irrelevant",
-        "phase_skipped_irrelevant",
-        "phase_skipped_sufficiency",
-        "route_contamination_blocked",
-      ]);
-      const _disposedPhaseIds = new Set(
-        _parityLogs
-          .filter(l =>
-            _typedDispositionActions.has(l.action) ||
-            (l.action === "phase_completion_signal" &&
-              l.details?.status === "BLOCKED" &&
-              l.details?.dependencyViolation === true),
-          )
-          .map(l => l.details?.phaseId)
-          .filter((id): id is string => typeof id === "string"),
-      );
-      const _parityInapplicable = new Set(
-        _sealedPlanForParity.phaseEligibility
-          .filter(p => p.eligibility === "inapplicable")
-          .map(p => p.phaseId),
-      );
-      const _parityDead = new Set([
-        ..._parityInapplicable,
-        ..._parityLogs
-          .filter(l => l.action === "phase_skipped_psych_irrelevant")
-          .map(l => l.details?.phaseId)
-          .filter((id): id is string => typeof id === "string"),
-      ]);
-      let _parityExpanded = true;
-      while (_parityExpanded) {
-        _parityExpanded = false;
-        for (const p of _sealedPlanForParity.phaseEligibility) {
-          if (
-            !_parityDead.has(p.phaseId) &&
-            p.prerequisitePhaseIds.length > 0 &&
-            p.prerequisitePhaseIds.every(reqId => _parityDead.has(reqId))
-          ) {
-            _parityDead.add(p.phaseId);
-            _parityExpanded = true;
-          }
-        }
+      const _paritySession = await storage.getSession(sessionId);
+      const _parityGeneration = _finalizeCapturedGeneration
+        ?? _paritySession?.routeExecutionGeneration
+        ?? 0;
+      const _parityReconciliation = await storage.reconcilePhaseDispositionsForPlan({
+        sessionId,
+        planId: _sealedPlanForParity.planId,
+        planRevision: _sealedPlanForParity.planRevision ?? 1,
+        routeExecutionGeneration: _parityGeneration,
+        plannedPhases: _sealedPlanForParity.phaseEligibility,
+      });
+      if (_parityReconciliation.status === "stale_generation") {
+        throw new SessionExecutionFenceLostError(
+          sessionId,
+          _parityGeneration,
+          "finalizeSession.pre-synthesis-settlement",
+        );
       }
-      const _orphanedPhaseIds = findOrphanedPlannedPhaseIds(
-        _sealedPlanForParity.phaseEligibility,
-        _parityLogs,
-      );
-      if (_orphanedPhaseIds.length > 0) {
-        await logSessionEvent(sessionId, "orphaned_planned_phases", {
-          phaseIds: _orphanedPhaseIds,
-          missingCount: _orphanedPhaseIds.length,
+      if (_parityReconciliation.status === "stale_plan") {
+        throw new Error(`[PHASE-SETTLEMENT] Session ${sessionId}: plan changed before synthesis parity check`);
+      }
+      const _parityDecision = derivePhaseSettlementDecision(
+        {
           planId: _sealedPlanForParity.planId,
+          planRevision: _sealedPlanForParity.planRevision ?? 1,
+          routeExecutionGeneration: _parityGeneration,
+          plannedPhaseIds: _sealedPlanForParity.phaseEligibility.map((phase) => phase.phaseId),
+        },
+        _parityReconciliation.dispositions,
+      );
+      if (_parityDecision.status === "DEFERRED") {
+        await logSessionEvent(sessionId, "orphaned_planned_phases", {
+          phaseIds: _parityDecision.unsettledPhaseIds,
+          missingCount: _parityDecision.unsettledPhaseIds.length,
+          planId: _sealedPlanForParity.planId,
+          planRevision: _sealedPlanForParity.planRevision ?? 1,
+          routeExecutionGeneration: _parityGeneration,
           evaluationPoint: "before_synthesis",
         });
         await logSessionEvent(sessionId, "planned_phase_settlement_deferred", {
-          phaseIds: _orphanedPhaseIds,
-          missingCount: _orphanedPhaseIds.length,
+          status: _parityDecision.status,
+          phaseIds: _parityDecision.unsettledPhaseIds,
+          missingCount: _parityDecision.unsettledPhaseIds.length,
+          conflictingPhaseIds: _parityDecision.conflictingPhaseIds,
           reason: "sealed_plan_disposition_incomplete",
+          retryOwner: _parityDecision.retryOwner,
+          reconciliationOwner: _parityDecision.reconciliationOwner,
         });
         if (_finalizationHeartbeatInterval !== null) clearInterval(_finalizationHeartbeatInterval);
-        return { ecpeSummary: null };
+        return { ecpeSummary: null, finalizationDeferred: _parityDecision };
       }
     }
 
@@ -6883,14 +6912,19 @@ Return ONLY the question text, nothing else.`,
   const _preFinalizingTransitionSession = await storage.getSession(sessionId).catch(() => null);
   if (
     _preFinalizingTransitionSession &&
-    isTerminalSessionStatus(_preFinalizingTransitionSession.status)
+    (
+      _preFinalizingTransitionSession.status === "interrupted" ||
+      isTerminalSessionStatus(_preFinalizingTransitionSession.status)
+    )
   ) {
     storage.createAuditLog({
       sessionId,
       action: "finalization_terminal_reentry_skipped",
       details: {
         observedStatus: _preFinalizingTransitionSession.status,
-        reason: "concurrent_terminal_writer_won_before_finalizing_transition",
+        reason: _preFinalizingTransitionSession.status === "interrupted"
+          ? "session_parked_for_explicit_resume_before_finalizing_transition"
+          : "concurrent_terminal_writer_won_before_finalizing_transition",
       },
     }).catch(() => {});
     return { ecpeSummary };
@@ -14091,8 +14125,20 @@ async function advanceSessionInner(
     };
   }
 
-  // After the lock check, cover all remaining terminal statuses with a single
-  // exhaustive guard (isTerminalSessionStatus includes completed, failed, etc.)
+  // Interrupted is recoverable but parked. An old worker must stop here until
+  // the explicit resume CAS has moved the row back to in_progress.
+  if (session.status === "interrupted") {
+    return {
+      success: false,
+      hardlocked: false,
+      sessionComplete: true,
+      nextPhaseIndex: session.currentPhaseIndex,
+      message: "Session is interrupted and requires an explicit resume claim before execution can continue.",
+    };
+  }
+
+  // After the parked-state check, cover every true terminal status with a
+  // single exhaustive guard (completed, failed, hardlocked, etc.).
   if (isTerminalSessionStatus(session.status)) {
     return {
       success: false,
@@ -14619,9 +14665,18 @@ async function advanceSessionInner(
   // semantic verification, which previously made a completed early phase
   // disappear and falsely blocked a later phase. Read the largest supported
   // audit window and merge it with durable canonical phase-attempt receipts.
-  const [priorLogs, priorExecutions] = await Promise.all([
+  const _executionPlanForPrerequisites = (pcSessionAI.executionPlan ?? null) as SessionExecutionPlan | null;
+  const [priorLogs, priorExecutions, priorDispositions] = await Promise.all([
     storage.getAuditLogs(sessionId, 5000),
     storage.getPhaseExecutions(sessionId),
+    _executionPlanForPrerequisites?.planId
+      ? storage.getPhaseDispositionsForPlan({
+          sessionId,
+          planId: _executionPlanForPrerequisites.planId,
+          planRevision: _executionPlanForPrerequisites.planRevision ?? 1,
+          routeExecutionGeneration: _capturedRouteGeneration,
+        })
+      : Promise.resolve([]),
   ]);
   // Treat all skip variants as "prerequisite satisfied" — including
   // route_contamination_blocked (domain hard-exclusion) and governor
@@ -14643,6 +14698,11 @@ async function advanceSessionInner(
       passedPhaseIds.add(execution.phaseId);
     }
   }
+  for (const disposition of priorDispositions) {
+    if (["passed", "degraded", "timed_out", "skipped", "inapplicable"].includes(disposition.disposition)) {
+      passedPhaseIds.add(disposition.phaseId);
+    }
+  }
 
   // Task #1573 — when running inside a parallel group, _internalGroupStartIndex
   // holds the route index of the first phase in the group. Co-group members are
@@ -14652,7 +14712,6 @@ async function advanceSessionInner(
   // first in the group. Limit the scan to phases strictly BEFORE the group start.
   // When running serially (_internalGroupStartIndex is undefined), fall back to
   // the full currentPhaseIndex bound — the existing correct behaviour.
-  const _executionPlanForPrerequisites = (pcSessionAI.executionPlan ?? null) as SessionExecutionPlan | null;
   const _explicitPrerequisites = new Map<string, readonly string[]>(
     (_executionPlanForPrerequisites?.phaseEligibility ?? []).map((phase) => [
       phase.phaseId,
@@ -15822,7 +15881,6 @@ async function advanceSessionInner(
 
   if (governorSkipDecision.skip) {
     const skipNextIndex = currentPhaseIndex + 1;
-    await setSessionStatusTracked(sessionId, "in_progress", skipNextIndex);
 
     const isContentTypeSkip = governorSkipDecision.reason.includes("Content type mismatch");
     const isPsychSkip = governorSkipDecision.reason.includes("Psych phase gated");
@@ -15895,9 +15953,41 @@ async function advanceSessionInner(
             reason: "inapplicable_optional_branch_pruned",
             removedPhaseIds: [...removed],
           });
+          for (const removedPhaseId of removed) {
+            await persistCurrentPlanPhaseDisposition(
+              sessionId,
+              removedPhaseId,
+              "inapplicable",
+              _capturedRouteGeneration,
+              "governor_prerequisite_branch_pruned",
+              {
+                reason: `prerequisite branch pruned after ${currentPhase.id} became inapplicable`,
+                attemptId: `governor-pruned:${currentPhase.id}:${removedPhaseId}`,
+              },
+            );
+          }
         }
       }
     }
+
+    await persistCurrentPlanPhaseDisposition(
+      sessionId,
+      currentPhase.id,
+      isPsychSkip || isContentTypeSkip ? "inapplicable" : "skipped",
+      _capturedRouteGeneration,
+      "governor_skip",
+      {
+        reason: governorSkipDecision.reason,
+        attemptId: `governor-skip:${auditAction}:${currentPhase.id}`,
+        details: { authority: governorSkipDecision.authority, skipReason },
+      },
+    );
+    await persistWorkerPhaseProgress(
+      sessionId,
+      _capturedRouteGeneration,
+      skipNextIndex,
+      `governor-skip-progress:${currentPhase.id}`,
+    );
 
     // Task #753: when a required-enforcement phase is skipped, surface that as
     // a phase degradation so the certificate generator/UI can downgrade.
@@ -16589,6 +16679,10 @@ async function advanceSessionInner(
     // Task #2359 — thread generation snapshot so phase-executor.ts can fence
     // the authoritative phase_passed write against stale hard-restart results.
     capturedGeneration: _capturedRouteGeneration,
+    // Phase-output recovery artifacts are authoritative only inside the exact
+    // sealed plan revision that produced the phase attempt.
+    executionPlanId: (sessionAIForDomain.executionPlan as SessionExecutionPlan | null | undefined)?.planId,
+    executionPlanRevision: (sessionAIForDomain.executionPlan as SessionExecutionPlan | null | undefined)?.planRevision ?? 1,
   };
 
   // Legacy runtime hard block — three-tier compatibility enforcement:
@@ -16680,7 +16774,24 @@ async function advanceSessionInner(
       });
     } catch (_auditErr) { /* non-fatal */ }
 
-    await setSessionStatusTracked(sessionId, "in_progress", currentPhaseIndex + 1);
+    await persistCurrentPlanPhaseDisposition(
+      sessionId,
+      currentPhase.id,
+      "inapplicable",
+      _capturedRouteGeneration,
+      "domain_contamination_block",
+      {
+        reason: suppressionReason,
+        attemptId: `domain-contamination-blocked:${currentPhase.id}`,
+        details: { domainFamily: ctxDomainFamily },
+      },
+    );
+    await persistWorkerPhaseProgress(
+      sessionId,
+      _capturedRouteGeneration,
+      currentPhaseIndex + 1,
+      `domain-contamination-progress:${currentPhase.id}`,
+    );
     return {
       success: true,
       hardlocked: false,
@@ -16949,6 +17060,18 @@ async function advanceSessionInner(
         providerUsed: provider,
         terminalAttemptStatus: "canonical",
       });
+      await persistCurrentPlanPhaseDisposition(
+        sessionId,
+        "phase_9b",
+        ecreDegraded ? "degraded" : "passed",
+        _capturedRouteGeneration,
+        "dedicated_phase_9b_before_progress",
+        {
+          phaseExecutionId: phaseExec.id,
+          attemptId: _phase9bAttemptId,
+          reason: ecreDegraded ? "ECRE degraded or unavailable" : null,
+        },
+      );
       await persistWorkerPhaseProgress(
         sessionId,
         _capturedRouteGeneration,
@@ -17143,6 +17266,17 @@ async function advanceSessionInner(
         providerUsed: provider,
         terminalAttemptStatus: "canonical",
       });
+      await persistCurrentPlanPhaseDisposition(
+        sessionId,
+        "phase_15b",
+        "passed",
+        _capturedRouteGeneration,
+        "dedicated_phase_15b_before_progress",
+        {
+          phaseExecutionId: phaseExec.id,
+          attemptId: _phase15bAttemptId,
+        },
+      );
       await persistWorkerPhaseProgress(
         sessionId,
         _capturedRouteGeneration,
@@ -18419,6 +18553,7 @@ async function advanceSessionInner(
   }
 
   let terminalExitTriggered = false;
+  let terminalExitSkippedPhaseIds: string[] = [];
   // Skip progressive state merge for timed-out phases — no valid decision state to propagate.
   if (result.status === "passed" && !phaseIsCorrupted && !phaseEnforcementFailed) {
     try {
@@ -18463,6 +18598,7 @@ async function advanceSessionInner(
         if (allRemainingEnhancing) {
           terminalExitTriggered = true;
           const skippedByTerminal = remainingPhases.map((p: any) => p.id);
+          terminalExitSkippedPhaseIds = skippedByTerminal;
           console.log(`[GOVERNOR/TERMINAL-EXIT] Session ${sessionId}: Terminal exit triggered after ${currentPhase.id} — ${terminalCheck.reason} (authority: ${terminalCheck.authority}, ${skippedByTerminal.length} enhancing phases skipped)`);
           const terminalSkipRecords = skippedByTerminal.map((pid: string) => ({
             phaseId: pid,
@@ -18501,6 +18637,22 @@ async function advanceSessionInner(
       const termErrMsg = termErr instanceof Error ? termErr.message : String(termErr);
       console.error(`[TERMINAL-EXIT] Session ${sessionId}: Terminal exit check failed:`, termErrMsg);
     }
+  }
+  // The bulk early-exit decision is not settled until every omitted planned
+  // phase has its own durable disposition. A single aggregate audit event is
+  // insufficient because finalization requires exact per-phase plan parity.
+  for (const skippedPhaseId of terminalExitSkippedPhaseIds) {
+    await persistCurrentPlanPhaseDisposition(
+      sessionId,
+      skippedPhaseId,
+      "skipped",
+      _capturedRouteGeneration,
+      "terminal_exit_bulk_skip",
+      {
+        reason: `optional enhancing phase skipped after terminal exit at ${currentPhase.id}`,
+        attemptId: `terminal-exit:${currentPhase.id}:${skippedPhaseId}`,
+      },
+    );
   }
 
   // Task #601: Stamp per-phase route trace on execution result (all paths, including null-family runs).
@@ -18585,6 +18737,28 @@ async function advanceSessionInner(
     && (refreshedSession.currentPhaseIndex ?? 0) > currentPhaseIndex;
   if (isStale) {
     console.warn(`[phase-controller] Session ${sessionId}: Stale phase execution for phase ${currentPhase.id} (index ${currentPhaseIndex}) — session already at index ${refreshedSession.currentPhaseIndex}. Skipping DB writes.`);
+  }
+
+  // Settlement must precede the progress cursor. A restart between these two
+  // writes may replay a phase safely, but it must never expose an advanced
+  // cursor with no durable terminal disposition for that phase.
+  if (!isStale) {
+    await persistCurrentPlanPhaseDisposition(
+      sessionId,
+      currentPhase.id,
+      result.status === "timed_out"
+        ? "timed_out"
+        : result.status === "passed" || result.status === "knowledge_gap"
+          ? "passed"
+          : "failed",
+      _capturedRouteGeneration,
+      "phase_result_before_progress",
+      {
+        reason: result.status === "passed" || result.status === "timed_out"
+          ? null
+          : result.hardlockReason ?? "phase execution failed",
+      },
+    );
   }
 
   if (!isReviewableGate && !isComplete && !isStale) {
@@ -18700,7 +18874,12 @@ async function advanceSessionInner(
     completionStatus,
     _capturedRouteGeneration,
   );
-  await logPhaseCompletionSignal(sessionId, completionSignal, _capturedRouteGeneration);
+  await logPhaseCompletionSignal(
+    sessionId,
+    completionSignal,
+    _capturedRouteGeneration,
+    result.status === "timed_out" ? "timed_out" : undefined,
+  );
 
   // ── Task #906: record validated phase output into the reuse cache ───────
   // Only record when this attempt produced a clean canonical pass that
@@ -19076,10 +19255,76 @@ async function persistWorkerPhaseProgress(
   invalidatePhaseSnapshot(sessionId);
 }
 
+async function persistCurrentPlanPhaseDisposition(
+  sessionId: number,
+  phaseId: string,
+  disposition: import("../../storage").PhaseDispositionValue,
+  capturedGeneration: number,
+  source: string,
+  options: {
+    reason?: string | null;
+    details?: Record<string, unknown>;
+    attemptId?: string | null;
+    phaseExecutionId?: number | null;
+  } = {},
+): Promise<boolean> {
+  const current = await storage.getSession(sessionId);
+  const actualGeneration = current?.routeExecutionGeneration ?? null;
+  if (actualGeneration !== capturedGeneration) {
+    throw new SessionExecutionFenceLostError(
+      sessionId,
+      capturedGeneration,
+      `phase-disposition:${source}:${phaseId}`,
+    );
+  }
+  const ai = (current?.adaptiveIntelligence ?? null) as AdaptiveIntelligenceShape | null;
+  const plan = (ai?.executionPlan ?? null) as SessionExecutionPlan | null;
+  // Legacy/unplanned sessions retain their existing execution/audit behavior.
+  // Required collective sessions always have a sealed execution plan before
+  // phase dispatch, and finalization refuses to infer settlement without it.
+  if (!plan?.planId) return false;
+
+  const result = await storage.persistPhaseDisposition({
+    sessionId,
+    planId: plan.planId,
+    planRevision: plan.planRevision ?? 1,
+    routeExecutionGeneration: capturedGeneration,
+    phaseId,
+    disposition,
+    source,
+    reason: options.reason ?? null,
+    details: options.details ?? null,
+    attemptId: options.attemptId ?? null,
+    phaseExecutionId: options.phaseExecutionId ?? null,
+  });
+  if (result.status === "stale_generation") {
+    throw new SessionExecutionFenceLostError(
+      sessionId,
+      capturedGeneration,
+      `phase-disposition-generation-fence:${source}:${phaseId}`,
+    );
+  }
+  if (result.status === "stale_plan") {
+    throw new Error(
+      `[PHASE-DISPOSITION] Session ${sessionId} phase ${phaseId}: plan fence lost ` +
+      `(expected ${result.expectedPlanId}@${result.expectedPlanRevision}, ` +
+      `actual ${result.actualPlanId ?? "null"}@${result.actualPlanRevision ?? "null"})`,
+    );
+  }
+  if (result.status === "attempt_conflict") {
+    throw new Error(
+      `[PHASE-DISPOSITION] Session ${sessionId} phase ${phaseId}: attempt conflict; ` +
+      `canonical disposition remains ${result.canonical.disposition}`,
+    );
+  }
+  return true;
+}
+
 async function logPhaseCompletionSignal(
   sessionId: number,
   signal: PhaseCompletionSignal,
   capturedGeneration?: number,
+  explicitDisposition?: import("../../storage").PhaseDispositionValue,
 ): Promise<void> {
   const phaseElapsedMs = Number.isFinite(signal.started) && Number.isFinite(signal.finished)
     ? Math.max(0, signal.finished - signal.started)
@@ -19095,6 +19340,26 @@ async function logPhaseCompletionSignal(
     await storage.createAuditLog({ sessionId, ...entry });
     return;
   }
+  const disposition = explicitDisposition
+    ?? (signal.status === "PASS" ? "passed"
+      : signal.status === "PARTIAL" ? "degraded"
+      : signal.status === "BLOCKED" ? "blocked"
+      : "failed");
+  await persistCurrentPlanPhaseDisposition(
+    sessionId,
+    signal.phaseId,
+    disposition,
+    capturedGeneration,
+    "phase_completion_signal",
+    {
+      reason: signal.failureReason ?? signal.blockReason ?? null,
+      details: {
+        completionStatus: signal.status,
+        dependencyViolation: signal.dependencyViolation === true,
+        phaseElapsedMs,
+      },
+    },
+  );
   const { written } = await storage.createAuditLogIfGenerationMatches(
     sessionId,
     capturedGeneration,

@@ -85,6 +85,148 @@ import {
 } from "../terminalization-eligibility";
 import type { AdaptiveIntelligenceShape } from "@shared/adaptive-intelligence-shape";
 import { hashText } from "../proof/step-hash";
+import {
+  parseTerminalTruthWriteReceipt,
+  type TerminalTruthWriteReceipt,
+} from "@shared/terminal-write-receipt";
+import { runPublicationPrecommitContract } from "./publication-precommit-contract";
+import type { PublicationState } from "@shared/output-contract-gate";
+
+type AtomicTerminalTruthPayload = Parameters<IStorage["persistTerminalTruthAtomic"]>[0];
+type UnsealedTerminalTruthPayload = Omit<
+  AtomicTerminalTruthPayload,
+  "canonicalPublicationDecisionId" | "selectedBodySha256"
+> & {
+  canonicalPublicationDecisionId?: string | null;
+  selectedBodySha256?: string | null;
+};
+
+function isPublicationState(value: string): value is PublicationState {
+  return value === "certified" || value === "advisory" || value === "withheld" || value === "failed";
+}
+
+/**
+ * Seal every legacy/non-CPA terminal intent before it reaches storage. The ID
+ * is deterministic for the exact tuple and exact public bytes, so a retry is
+ * idempotent while a competing outcome produces a different decision ID.
+ */
+async function persistSealedTerminalTruth(
+  storage: IStorage,
+  unsealed: UnsealedTerminalTruthPayload,
+  sourceOutcome: TerminalOutcome,
+): Promise<TerminalTruthWriteReceipt> {
+  if (!isPublicationState(unsealed.publicationState)) {
+    throw new Error(
+      `[persistTerminalOutcome] invalid publication state at precommit ` +
+      `(session=${unsealed.sessionId}, state=${unsealed.publicationState})`,
+    );
+  }
+  const deliverable = unsealed.publicationState === "certified" || unsealed.publicationState === "advisory";
+  if (deliverable) {
+    throw new Error(
+      `[persistTerminalOutcome] positive publication is retired for legacy/resumed writers ` +
+      `(session=${unsealed.sessionId}, state=${unsealed.publicationState}). ` +
+      `Use decideCanonicalPublication -> persistCanonicalPublicationDecision so candidate ` +
+      `selection, exact-byte precommit, and terminal persistence share one authority.`,
+    );
+  }
+  const finalAnswer = deliverable ? unsealed.finalAnswer : null;
+  const exactPublicBody = finalAnswer ?? "";
+  const selectedBodySha256 = hashText(exactPublicBody);
+  if (
+    unsealed.selectedBodySha256 &&
+    unsealed.selectedBodySha256 !== selectedBodySha256
+  ) {
+    throw new Error(
+      `[persistTerminalOutcome] selected body hash changed before storage ` +
+      `(session=${unsealed.sessionId}, expected=${unsealed.selectedBodySha256}, actual=${selectedBodySha256})`,
+    );
+  }
+
+  // P0 common precommit: legacy/resumed terminal paths must prove the exact
+  // bytes they are about to persist against the same truth, safety, output-
+  // contract, output-integrity, and publication-invariant battery as CPA.
+  // This closes the session-45602 split where one body passed integrity while
+  // a different shorter body reached publication selection.
+  const precommit = runPublicationPrecommitContract({
+    sessionId: unsealed.sessionId,
+    body: exactPublicBody,
+    expectedBodySha256: selectedBodySha256,
+    publicationState: unsealed.publicationState,
+    publicationReasonCode: unsealed.publicationReasonCode,
+    userInput: sourceOutcome.userInput ?? "",
+    routeFamily: sourceOutcome.routeFamily ?? null,
+    baselineOutput: sourceOutcome.standardOutput,
+    synthesisStatus:
+      typeof unsealed.mirror.synthesisStatus === "string"
+        ? unsealed.mirror.synthesisStatus
+        : null,
+    hardSafetyBlock: sourceOutcome.sourceAnswerType === "safety_refusal",
+    candidateSafetyCompatible: sourceOutcome.sourceAnswerType !== "safety_refusal",
+    sourceAnswerType: sourceOutcome.sourceAnswerType,
+    failureCause: sourceOutcome.failureCause,
+  });
+  if (!precommit.passed) {
+    throw new Error(
+      `[persistTerminalOutcome] common publication precommit rejected exact body ` +
+      `(session=${unsealed.sessionId}, sha256=${selectedBodySha256}, ` +
+      `reasons=${precommit.failureReasons.join("|")})`,
+    );
+  }
+  const canonicalPublicationDecisionId =
+    unsealed.canonicalPublicationDecisionId?.trim() ||
+    precommit.canonicalPublicationDecisionId;
+  const canonicalMirrorBody = deliverable ? finalAnswer : null;
+  const mirror: Record<string, unknown> = {
+    ...unsealed.mirror,
+    finalPublicAnswer: canonicalMirrorBody,
+    finalPublicAnswerSha256: selectedBodySha256,
+    selectedBodySha256,
+    canonicalPublicationDecisionId,
+    publicationPrecommitEvidence: {
+      ...precommit.evidence,
+      canonicalPublicationDecisionId,
+    },
+  };
+  if (mirror.terminalOutcome && typeof mirror.terminalOutcome === "object") {
+    mirror.terminalOutcome = {
+      ...(mirror.terminalOutcome as Record<string, unknown>),
+      finalAnswer: canonicalMirrorBody,
+      proofHash: selectedBodySha256,
+    };
+  }
+  if (mirror.publicResponse && typeof mirror.publicResponse === "object") {
+    mirror.publicResponse = {
+      ...(mirror.publicResponse as Record<string, unknown>),
+      finalAnswer: canonicalMirrorBody,
+    };
+  }
+  const rawReceipt: unknown = await storage.persistTerminalTruthAtomic({
+    ...unsealed,
+    finalAnswer,
+    mirror,
+    canonicalPublicationDecisionId,
+    selectedBodySha256,
+    terminalCommitSource: unsealed.terminalCommitSource ?? "persistTerminalOutcome",
+  });
+  const receipt = parseTerminalTruthWriteReceipt(rawReceipt);
+  if (!receipt) {
+    throw new Error(
+      `[persistTerminalOutcome] terminal writer returned an invalid or missing receipt ` +
+      `(session=${unsealed.sessionId})`,
+    );
+  }
+  if (
+    receipt.canonicalPublicationDecisionId !== canonicalPublicationDecisionId ||
+    receipt.selectedBodySha256 !== selectedBodySha256
+  ) {
+    throw new Error(
+      `[persistTerminalOutcome] terminal receipt failed decision/body identity check ` +
+      `(session=${unsealed.sessionId})`,
+    );
+  }
+  return receipt;
+}
 
 function isNoEligibleCandidateResult(
   result: SelectedAnswer | NoEligibleCandidateResult,
@@ -523,10 +665,29 @@ function _writeReceiptNonBlocking(sessionId: number, cause: string): void {
 export interface PersistTerminalOutcomeResult {
   sessionId: number;
   publicationState: TerminalOutcomePublicationState;
+  disposition?: TerminalTruthWriteReceipt["disposition"];
+  canonicalPublicationDecisionId?: string;
+  selectedBodySha256?: string;
+  conflict?: true;
   /** BUG-006: Set to true when this invocation lost the finalization claim race
    *  and skipped all writes. The winning invocation will complete finalization.
    *  Callers that need to distinguish skip from completion should check this flag. */
   skipped?: true;
+}
+
+function terminalWriteResult(
+  sessionId: number,
+  publicationState: TerminalOutcomePublicationState,
+  receipt: TerminalTruthWriteReceipt,
+): PersistTerminalOutcomeResult {
+  return {
+    sessionId,
+    publicationState,
+    disposition: receipt.disposition,
+    canonicalPublicationDecisionId: receipt.canonicalPublicationDecisionId,
+    selectedBodySha256: receipt.selectedBodySha256,
+    ...(receipt.disposition === "conflict" ? { conflict: true as const, skipped: true as const } : {}),
+  };
 }
 
 export async function persistTerminalOutcome(
@@ -550,6 +711,18 @@ export async function persistTerminalOutcome(
 ): Promise<PersistTerminalOutcomeResult> {
   assertTerminalOutcomeV2Enabled("persistTerminalOutcome");
 
+  // P0 single positive-publication authority. This compatibility orchestrator
+  // may close failed/withheld sessions, but it may not select or publish an
+  // answer. Positive decisions must be ranked, precommitted, and persisted by
+  // the canonical publication authority in one uninterrupted flow.
+  if (outcome.publicationState === "certified" || outcome.publicationState === "advisory") {
+    throw new Error(
+      `[persistTerminalOutcome] positive publication is retired ` +
+      `(session=${outcome.sessionId}, state=${outcome.publicationState}). ` +
+      `Use runCanonicalPublicationForSession or persistCanonicalPublicationDecision.`,
+    );
+  }
+
   // Task #2384 — persist artifact graph to adaptive_intelligence.artifactGraph.
   // Fire-and-forget; never blocks the terminal outcome write path.
   if (options?.artifactGraph && options.artifactGraph.artifacts.length > 0) {
@@ -561,30 +734,6 @@ export async function persistTerminalOutcome(
         `session=${outcome.sessionId} error=${err instanceof Error ? err.message : String(err)}`,
       );
     });
-  }
-
-  // WHY logic contradiction downgrade gate.
-  // When enforceWhyLogicCorrectness exhausted all correction passes with valid=false,
-  // the synthesis-correction-layer sets whyLogicContradicted=true. A confirmed
-  // unresolvable WHY logic contradiction means the reasoning field cannot be
-  // certified as sound — cap the outcome at advisory rather than silently certifying
-  // a session with contradictory reasoning.
-  if (outcome.whyLogicContradicted === true && outcome.publicationState === "certified") {
-    console.warn(
-      `[persistTerminalOutcome] WHY_LOGIC_CONTRADICTION_DOWNGRADE: session=${outcome.sessionId} — ` +
-      `certified downgraded to advisory (confirmed unresolvable WHY logic contradiction)`,
-    );
-    outcome = {
-      ...outcome,
-      publicationState: "advisory",
-      status: "completed_with_errors",
-      publicationReasonCode: "ADVISORY_VALIDATOR_DOWNGRADED",
-      validationResult: "ADVISORY",
-      advisoryCauses: [
-        ...(Array.isArray(outcome.advisoryCauses) ? outcome.advisoryCauses : []),
-        "WHY logic contradiction detected after exhausting correction passes",
-      ],
-    };
   }
 
   // Task #1648 — capture pre-write session state for the terminal transition
@@ -602,15 +751,6 @@ export async function persistTerminalOutcome(
     console.warn('[PERSIST-TERMINAL-OUTCOME] operation failed (non-fatal):', err instanceof Error ? err.message : String(err));
     // non-blocking — audit event will record null for previous state fields
   }
-
-  // Task #1006: propagate canonicalPublicationCompatibility from the session AI blob so
-  // persistTerminalTruthAtomic can bypass the CPA-V1 storage guard for legacy/test sessions.
-  // When present and equal to 'legacy_or_resumed_session', the guard at storage.ts:5253
-  // allows the write without a canonicalPublicationDecisionId.
-  const _cpaCompatOverride: "legacy_or_resumed_session" | undefined =
-    _preWriteAi.canonicalPublicationCompatibility === "legacy_or_resumed_session"
-      ? "legacy_or_resumed_session"
-      : undefined;
 
   // BUG-006: Atomic finalization claim gate — prevents double-finalization under
   // concurrent phase-controller invocations.
@@ -1845,7 +1985,7 @@ export async function persistTerminalOutcome(
             );
             // Awaited — lease must still be held before the terminal write executes.
             await _setStage("terminal_persist_start");
-            await storage.persistTerminalTruthAtomic({
+            const _repairWriteReceipt = await persistSealedTerminalTruth(storage, {
               ..._repairInvResult.payload,
               synthesisRoute: _synthesisRoute,
               recommendationDirection: _recDir,
@@ -1855,9 +1995,14 @@ export async function persistTerminalOutcome(
               publicationRecoveryTriggered: _pubRecov,
               // Task #2760/#2761 — thread canonical decision ID so CPA-V1 storage guard passes.
               canonicalPublicationDecisionId: outcome.canonicalPublicationDecisionId ?? undefined,
-              // Task #1006: bypass CPA storage guard for legacy/test sessions.
-              canonicalPublicationCompatibility: _cpaCompatOverride,
-            });
+            }, sanitizedOutcome);
+            if (_repairWriteReceipt.disposition !== "committed") {
+              return terminalWriteResult(
+                outcome.sessionId,
+                _repairInvResult.correctedState,
+                _repairWriteReceipt,
+              );
+            }
             // Post-write completion stamp — fire-and-forget with explicit error
             // suppression. After persistTerminalTruthAtomic succeeds the session
             // status is terminal, so the SQL owner predicate correctly rejects the
@@ -1878,7 +2023,11 @@ export async function persistTerminalOutcome(
               "invariant_violation_rerouted_after_gate_repair",
             );
             _writeReceiptNonBlocking(outcome.sessionId, "repair_invariant_reroute");
-            return { sessionId: outcome.sessionId, publicationState: _repairInvResult.correctedState };
+            return terminalWriteResult(
+              outcome.sessionId,
+              _repairInvResult.correctedState,
+              _repairWriteReceipt,
+            );
           }
         }
 
@@ -1886,7 +2035,7 @@ export async function persistTerminalOutcome(
         // the repaired finalAnswer (captured in _writeFinalAnswer above).
         // Awaited — lease must still be held before the terminal write executes.
         await _setStage("terminal_persist_start");
-        await storage.persistTerminalTruthAtomic({
+        const _repairedWriteReceipt = await persistSealedTerminalTruth(storage, {
           sessionId: outcome.sessionId,
           publicationState: outcome.publicationState,
           publicationReasonCode: outcome.publicationReasonCode,
@@ -1910,9 +2059,10 @@ export async function persistTerminalOutcome(
           publicationRecoveryTriggered: _pubRecov,
           // Task #2760/#2761 — thread canonical decision ID so CPA-V1 storage guard passes.
           canonicalPublicationDecisionId: outcome.canonicalPublicationDecisionId ?? undefined,
-          // Task #1006: bypass CPA storage guard for legacy/test sessions.
-          canonicalPublicationCompatibility: _cpaCompatOverride,
-        });
+        }, sanitizedOutcome);
+        if (_repairedWriteReceipt.disposition !== "committed") {
+          return terminalWriteResult(outcome.sessionId, outcome.publicationState, _repairedWriteReceipt);
+        }
         // Post-write completion stamp — fire-and-forget with explicit error
         // suppression. Same rationale as above: after persistTerminalTruthAtomic
         // the session is terminal and the SQL predicate rejects the heartbeat
@@ -1931,7 +2081,7 @@ export async function persistTerminalOutcome(
           "output_contract_gate_repair_succeeded",
         );
         _writeReceiptNonBlocking(outcome.sessionId, "gate_repair_pass");
-        return { sessionId: outcome.sessionId, publicationState: outcome.publicationState };
+        return terminalWriteResult(outcome.sessionId, outcome.publicationState, _repairedWriteReceipt);
       }
 
       // Repair also failed — force-withhold with a named reason code.
@@ -1957,13 +2107,7 @@ export async function persistTerminalOutcome(
       // verified artifact, etc.), and persist whatever the arbiter selects.
       // The function RETURNS here; the legacy force-withhold below is unreachable.
       // Flag OFF: fall through to legacy force-withhold (unchanged behavior).
-      if (featureFlags.canonicalPublicationAuthorityV1 &&
-          // Task #1006: legacy/test sessions bypass the OCG CPA path for the same reason
-          // they bypass the CPA-V1 redirect and the CPA ordering step in finalization-gate.ts:
-          // persistCanonicalPublicationDecision calls persistTerminalTruthAtomic internally,
-          // which claims finalization and writes ADVISORY_TRUST_DEGRADED as the publication
-          // reason code, overwriting the caller-supplied publicationReasonCodeOverride.
-          _cpaCompatOverride !== "legacy_or_resumed_session") {
+      if (featureFlags.canonicalPublicationAuthorityV1) {
         const ocgRejectedBody = (gateBody ?? "").trim();
         const ocgRejectedBodyEligible = ocgRejectedBody.length >= 50;
         const ocgRejectedCandidate = {
@@ -2197,7 +2341,7 @@ export async function persistTerminalOutcome(
         (withholdMirror.publicResponse as Record<string, unknown>).outputStatus = "withheld";
       }
       // Flag OFF — legacy force-withhold (unchanged).
-      await storage.persistTerminalTruthAtomic({
+      const _withholdWriteReceipt = await persistSealedTerminalTruth(storage, {
         sessionId: outcome.sessionId,
         publicationState: "withheld",
         publicationReasonCode: GATE_FAILURE_WITHHOLD_REASON,
@@ -2218,9 +2362,10 @@ export async function persistTerminalOutcome(
         recommendationPosition: _recPos,
         advisoryRecoveryTriggered: _advRecov,
         publicationRecoveryTriggered: _pubRecov,
-        // Task #1006: bypass CPA storage guard for legacy/test sessions.
-        canonicalPublicationCompatibility: _cpaCompatOverride,
-      });
+      }, sanitizedOutcome);
+      if (_withholdWriteReceipt.disposition !== "committed") {
+        return terminalWriteResult(outcome.sessionId, "withheld", _withholdWriteReceipt);
+      }
       recordSessionAggregate({
         sessionId: outcome.sessionId,
         terminalState: "knowledge_gap",
@@ -2233,7 +2378,7 @@ export async function persistTerminalOutcome(
         "output_contract_gate_repair_failed",
       );
       _writeReceiptNonBlocking(outcome.sessionId, "gate_force_withhold");
-      return { sessionId: outcome.sessionId, publicationState: "withheld" };
+      return terminalWriteResult(outcome.sessionId, "withheld", _withholdWriteReceipt);
     }
     } else {
       console.info(
@@ -2302,7 +2447,7 @@ export async function persistTerminalOutcome(
           targetStatus, synthesizedOutputMode, sanitizedFailureCause },
         _cleanInvViolations,
       );
-      await storage.persistTerminalTruthAtomic({
+      const _cleanWriteReceipt = await persistSealedTerminalTruth(storage, {
         ..._cleanInvResult.payload,
         synthesisRoute: _synthesisRoute,
         recommendationDirection: _recDir,
@@ -2310,9 +2455,14 @@ export async function persistTerminalOutcome(
         recommendationPosition: _recPos,
         advisoryRecoveryTriggered: _advRecov,
         publicationRecoveryTriggered: _pubRecov,
-        // Task #1006: bypass CPA storage guard for legacy/test sessions.
-        canonicalPublicationCompatibility: _cpaCompatOverride,
-      });
+      }, sanitizedOutcome);
+      if (_cleanWriteReceipt.disposition !== "committed") {
+        return terminalWriteResult(
+          outcome.sessionId,
+          _cleanInvResult.correctedState,
+          _cleanWriteReceipt,
+        );
+      }
       recordSessionAggregate({
         sessionId: outcome.sessionId,
         terminalState: _cleanInvResult.payload.finalStatus as string,
@@ -2325,14 +2475,18 @@ export async function persistTerminalOutcome(
         "invariant_violation_rerouted_at_persist_boundary",
       );
       _writeReceiptNonBlocking(outcome.sessionId, "invariant_reroute");
-      return { sessionId: outcome.sessionId, publicationState: _cleanInvResult.correctedState };
+      return terminalWriteResult(
+        outcome.sessionId,
+        _cleanInvResult.correctedState,
+        _cleanWriteReceipt,
+      );
     }
   }
 
   // Single atomic call. Throws on any failure — partial state is impossible.
   // Task #1436 Fix A — use _effectiveFinalAnswer (substantive synth body when
   // advisory+canned-envelope substitution is active; otherwise unchanged finalAnswer).
-  await storage.persistTerminalTruthAtomic({
+  const _terminalWriteReceipt = await persistSealedTerminalTruth(storage, {
     sessionId: outcome.sessionId,
     publicationState: outcome.publicationState,
     publicationReasonCode: outcome.publicationReasonCode,
@@ -2354,9 +2508,10 @@ export async function persistTerminalOutcome(
     recommendationPosition: _recPos,
     advisoryRecoveryTriggered: _advRecov,
     publicationRecoveryTriggered: _pubRecov,
-    // Task #1006: bypass CPA storage guard for legacy/test sessions.
-    canonicalPublicationCompatibility: _cpaCompatOverride,
-  });
+  }, sanitizedOutcome);
+  if (_terminalWriteReceipt.disposition !== "committed") {
+    return terminalWriteResult(outcome.sessionId, outcome.publicationState, _terminalWriteReceipt);
+  }
 
   // [Fix 4] — synthesis_terminal_written: one definitive post-persistence audit
   // event emitted ONLY after persistTerminalTruthAtomic returns successfully.
@@ -2430,10 +2585,7 @@ export async function persistTerminalOutcome(
     });
   }
 
-  return {
-    sessionId: outcome.sessionId,
-    publicationState: outcome.publicationState,
-  };
+  return terminalWriteResult(outcome.sessionId, outcome.publicationState, _terminalWriteReceipt);
 
   } catch (_persistInternalErr: unknown) {
     // Release the finalization claim so the rescue/watchdog can retry on the
@@ -2484,7 +2636,7 @@ type _InvariantRerouteContext = {
 
 type _InvariantRerouteResult = {
   correctedState: "advisory" | "failed";
-  payload: Parameters<IStorage["persistTerminalTruthAtomic"]>[0];
+  payload: UnsealedTerminalTruthPayload;
 };
 
 function _applyInvariantReroute(

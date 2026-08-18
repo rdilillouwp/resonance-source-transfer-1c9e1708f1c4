@@ -463,7 +463,7 @@ describe("Task #1265 — persistTerminalOutcome fail-closed at persist boundary"
     expect(storage.persistTerminalTruthAtomic).not.toHaveBeenCalled();
   });
 
-  it("F-2: throws before storage when advisory body is the canned envelope", async () => {
+  it("F-2: rejects advisory before storage because positive legacy publication is retired", async () => {
     const storage = makeMockStorage();
     const outcome = makeFullOutcome({
       publicationState: "advisory",
@@ -473,11 +473,11 @@ describe("Task #1265 — persistTerminalOutcome fail-closed at persist boundary"
     });
     await expect(
       persistTerminalOutcome(storage as never, outcome),
-    ).rejects.toThrow(/CANNED_ENVELOPE_AS_ADVISORY/);
+    ).rejects.toThrow(/positive publication is retired/);
     expect(storage.persistTerminalTruthAtomic).not.toHaveBeenCalled();
   });
 
-  it("throws before storage when certified body is empty", async () => {
+  it("rejects certified before storage because positive legacy publication is retired", async () => {
     const storage = makeMockStorage();
     const outcome = makeFullOutcome({
       publicationState: "certified",
@@ -486,7 +486,7 @@ describe("Task #1265 — persistTerminalOutcome fail-closed at persist boundary"
     });
     await expect(
       persistTerminalOutcome(storage as never, outcome),
-    ).rejects.toThrow(/CERTIFIED_WITH_EMPTY_BODY/);
+    ).rejects.toThrow(/positive publication is retired/);
     expect(storage.persistTerminalTruthAtomic).not.toHaveBeenCalled();
   });
 

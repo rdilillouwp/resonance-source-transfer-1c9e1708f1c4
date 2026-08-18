@@ -43,10 +43,6 @@ import {
   persistTerminalOutcome,
 } from "../../server/lib/runtime/terminal-outcome/persist-terminal-outcome";
 import {
-  __setTerminalOutcomeV2FlagForTests,
-  __resetTerminalOutcomeV2FlagForTests,
-} from "../../server/lib/runtime/terminal-outcome/feature-flag";
-import {
   CANONICAL_WITHHOLD_FINAL_ANSWER,
   type TerminalOutcome,
 } from "../../shared/terminal-outcome";
@@ -67,7 +63,6 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
-  __resetTerminalOutcomeV2FlagForTests();
   for (const id of createdSessionIds) {
     await storage.markSessionFailedWithRetry(id, -1, "test_cleanup_2854").catch(() => {});
   }
@@ -92,6 +87,9 @@ async function makeSession(label: string): Promise<number> {
     routeFamilyUnavailableReason: "no_viable_phase_candidates",
     synthesisStatus: "skipped_with_reason",
     synthesisDurationMs: null,
+    // This suite directly exercises the compatibility adapter's coherence
+    // mapping. Disabling canonical publication authority is no longer supported.
+    canonicalPublicationCompatibility: "legacy_or_resumed_session",
     label,
   });
 
@@ -138,29 +136,8 @@ function buildH10Outcome(sessionId: number, withheldCauses: string[]): TerminalO
 
 // ─── CPA-V1 guard bypass helper ──────────────────────────────────────────────
 //
-// The CANONICAL_PUBLICATION_AUTHORITY_V1 flag (default ON) blocks terminal
-// writes that lack a canonicalPublicationDecisionId. In the full production
-// flow this ID is created by ensureCanonicalPublicationDecision() before
-// persistTerminalOutcome() is called. Our test calls persistTerminalOutcome
-// directly and does not run that upstream step.
-//
-// Disabling the CPA guard for this test is safe: the guard is a provenance
-// check that has nothing to do with the coherenceWithholdReason mapping
-// under test. We restore the env var after each case via afterEach.
-
-function withCpaGuardDisabled(): { restore: () => void } {
-  const prev = process.env.CANONICAL_PUBLICATION_AUTHORITY_V1;
-  process.env.CANONICAL_PUBLICATION_AUTHORITY_V1 = "0";
-  return {
-    restore() {
-      if (prev === undefined) {
-        delete process.env.CANONICAL_PUBLICATION_AUTHORITY_V1;
-      } else {
-        process.env.CANONICAL_PUBLICATION_AUTHORITY_V1 = prev;
-      }
-    },
-  };
-}
+// Direct compatibility-adapter coverage uses explicit legacy/resumed provenance
+// on each fixture. Canonical publication authority itself stays enabled.
 
 describe("H10 withhold_reason DB column — MASTER_COHERENCE_V1=1 integration (Task #2854)", () => {
 
@@ -172,28 +149,21 @@ describe("H10 withhold_reason DB column — MASTER_COHERENCE_V1=1 integration (T
   // preserved as the DB column value.
 
   it("REGRESSION: NO_VIABLE_PHASE_CANDIDATES reaches sessions.withholdReason under master-coherence", async () => {
-    __setTerminalOutcomeV2FlagForTests(true);
-    const { restore } = withCpaGuardDisabled();
-
     const sessionId = await makeSession("h10-regression-primary");
     const outcome = buildH10Outcome(sessionId, ["NO_VIABLE_PHASE_CANDIDATES"]);
 
-    try {
-      const result = await persistTerminalOutcome(storage, outcome);
-      // Claim-or-skip: if another writer pre-empted, skip this assertion path.
-      // In an isolated integration test the claim always succeeds.
-      expect(result.outcome).not.toBe("skipped_claim_denied");
+    const result = await persistTerminalOutcome(storage, outcome);
+    // Claim-or-skip: if another writer pre-empted, skip this assertion path.
+    // In an isolated integration test the claim always succeeds.
+    expect(result.outcome).not.toBe("skipped_claim_denied");
 
-      const after = await storage.getSession(sessionId);
-      expect(after).not.toBeNull();
+    const after = await storage.getSession(sessionId);
+    expect(after).not.toBeNull();
 
-      // This is the core assertion: the DB column must carry the H10 root cause,
-      // not the generic "missing_core_content" sentinel that the master-coherence
-      // path previously wrote for all WITHHELD_EMPTY_OR_INVALID sessions.
-      expect(after!.withholdReason).toBe("NO_VIABLE_PHASE_CANDIDATES");
-    } finally {
-      restore();
-    }
+    // This is the core assertion: the DB column must carry the H10 root cause,
+    // not the generic "missing_core_content" sentinel that the master-coherence
+    // path previously wrote for all WITHHELD_EMPTY_OR_INVALID sessions.
+    expect(after!.withholdReason).toBe("NO_VIABLE_PHASE_CANDIDATES");
   });
 
   // ── Control case: non-H10 sessions still map to missing_core_content ──────
@@ -202,44 +172,30 @@ describe("H10 withhold_reason DB column — MASTER_COHERENCE_V1=1 integration (T
   // "NO_VIABLE_PHASE_CANDIDATES" cause value bypasses the generic mapping.
 
   it("CONTROL: generic empty_or_invalid_output withheld sessions still receive missing_core_content", async () => {
-    __setTerminalOutcomeV2FlagForTests(true);
-    const { restore } = withCpaGuardDisabled();
+    const sessionId = await makeSession("h10-control-generic");
+    const outcome = buildH10Outcome(sessionId, ["empty_or_invalid_output"]);
 
-    try {
-      const sessionId = await makeSession("h10-control-generic");
-      const outcome = buildH10Outcome(sessionId, ["empty_or_invalid_output"]);
+    await persistTerminalOutcome(storage, outcome);
 
-      await persistTerminalOutcome(storage, outcome);
+    const after = await storage.getSession(sessionId);
+    expect(after).not.toBeNull();
 
-      const after = await storage.getSession(sessionId);
-      expect(after).not.toBeNull();
-
-      // The generic forced-withhold cause must still map to "missing_core_content"
-      // under master-coherence so non-H10 sessions are unaffected.
-      expect(after!.withholdReason).toBe("missing_core_content");
-    } finally {
-      restore();
-    }
+    // The generic forced-withhold cause must still map to "missing_core_content"
+    // under master-coherence so non-H10 sessions are unaffected.
+    expect(after!.withholdReason).toBe("missing_core_content");
   });
 
   // ── Verify publication_state is withheld (not failed) ─────────────────────
 
   it("H10 session is stored as publication_state=withheld, not failed", async () => {
-    __setTerminalOutcomeV2FlagForTests(true);
-    const { restore } = withCpaGuardDisabled();
+    const sessionId = await makeSession("h10-pub-state-check");
+    const outcome = buildH10Outcome(sessionId, ["NO_VIABLE_PHASE_CANDIDATES"]);
 
-    try {
-      const sessionId = await makeSession("h10-pub-state-check");
-      const outcome = buildH10Outcome(sessionId, ["NO_VIABLE_PHASE_CANDIDATES"]);
+    await persistTerminalOutcome(storage, outcome);
 
-      await persistTerminalOutcome(storage, outcome);
-
-      const after = await storage.getSession(sessionId);
-      expect(after!.publicationState).toBe("withheld");
-      expect(after!.finalStatus).toBe("knowledge_gap");
-      expect(after!.outputStatus).toBe("withheld");
-    } finally {
-      restore();
-    }
+    const after = await storage.getSession(sessionId);
+    expect(after!.publicationState).toBe("withheld");
+    expect(after!.finalStatus).toBe("knowledge_gap");
+    expect(after!.outputStatus).toBe("withheld");
   });
 });

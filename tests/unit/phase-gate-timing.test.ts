@@ -68,6 +68,14 @@ vi.mock("../../server/storage", () => ({
     getSession: vi.fn().mockResolvedValue(null),
     updateSessionStatus: vi.fn().mockResolvedValue(undefined),
     getSessionPublicationStatus: vi.fn().mockResolvedValue(null),
+    reconcilePhaseDispositionsForPlan: vi.fn().mockResolvedValue({
+      status: "reconciled",
+      dispositions: [],
+      importedFromPriorPlan: 0,
+      importedFromAudit: 0,
+      importedFromExecutions: 0,
+      declaredInapplicable: 0,
+    }),
     updateSessionAdaptiveIntelligence: vi.fn().mockResolvedValue(undefined),
     updateSessionWebGrounding: vi.fn().mockResolvedValue(undefined),
     touchLastPhaseCompleted: vi.fn().mockResolvedValue(undefined),
@@ -516,6 +524,8 @@ describe("finalizeSession — FIX-003 barrier integration (SID-33222 regression 
       synthesizedOutput: null,
       adaptiveIntelligence: {
         executionPlan: {
+          planId: "plan-33222",
+          planRevision: 1,
           phaseEligibility: REL_01_PLAN,
           phases: REL_01_PLAN.map(p => p.phaseId),
         },
@@ -529,8 +539,14 @@ describe("finalizeSession — FIX-003 barrier integration (SID-33222 regression 
 
     const result = await finalizeSession(33222, "Is relationship recovery realistic?", {});
 
-    // Barrier fires → early return with null ecpeSummary
-    expect(result).toEqual({ ecpeSummary: null });
+    // Barrier fires → early return with the exact durable settlement decision.
+    expect(result.ecpeSummary).toBeNull();
+    expect(result.finalizationDeferred).toMatchObject({
+      status: "DEFERRED",
+      plannedPhaseCount: 12,
+      completedPhaseCount: 0,
+      unsettledPhaseIds: REL_01_PLAN.map((phase) => phase.phaseId),
+    });
 
     // Barrier MUST have logged finalization_eligibility_deferred (line 1381)
     const allActions = mockLogSessionEvent.mock.calls.map((c: unknown[]) => c[1]);

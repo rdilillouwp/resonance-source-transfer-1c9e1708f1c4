@@ -211,6 +211,12 @@ router.delete("/api/admin/invites/:id", async (req, res) => {
     res.json({ success: true });
   } catch (err: unknown) {
     logApiError(req, err);
+    if ((err as { code?: string })?.code === "INVITE_FINANCIAL_DELETE_FORBIDDEN") {
+      return res.status(409).json({
+        code: "INVITE_FINANCIAL_DELETE_FORBIDDEN",
+        message: "This invite has immutable run-credit records and cannot be deleted.",
+      });
+    }
     res.status(500).json({ message: "Internal server error." });
   }
 });

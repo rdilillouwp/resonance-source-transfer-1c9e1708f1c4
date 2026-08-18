@@ -36,6 +36,251 @@
 
 export const TERMINALIZATION_ELIGIBILITY_VERSION = "1.0.0";
 
+export type DurablePhaseDisposition =
+  | "passed"
+  | "degraded"
+  | "timed_out"
+  | "failed"
+  | "blocked"
+  | "skipped"
+  | "inapplicable"
+  | "cancelled";
+
+export interface PhaseDispositionEvidenceLike {
+  id?: number;
+  planId: string;
+  planRevision: number;
+  routeExecutionGeneration: number;
+  phaseId: string;
+  disposition: string;
+  isCanonical?: boolean;
+  attemptOrdinal?: number;
+}
+
+export interface PhaseSettlementScope {
+  planId: string;
+  planRevision: number;
+  routeExecutionGeneration: number;
+  plannedPhaseIds: readonly string[];
+}
+
+export interface PlannedPhaseInapplicabilityLike {
+  phaseId: string;
+  eligibility?: "required" | "optional" | "inapplicable" | string;
+  prerequisitePhaseIds?: readonly string[];
+}
+
+export interface LegacyPhaseEvidenceScopeHint {
+  planId?: unknown;
+  planRevision?: unknown;
+  routeExecutionGeneration?: unknown;
+}
+
+/**
+ * Decide whether a pre-ledger phase receipt can be imported into a scoped
+ * disposition ledger without laundering evidence from an older route run.
+ *
+ * Fully scoped evidence must match all three current coordinates exactly.
+ * Unscoped or partially scoped legacy evidence is accepted only for the
+ * original generation-zero, revision-one plan. Once either coordinate moves,
+ * absence stays absence unless the evidence itself carries the exact scope.
+ */
+export function legacyPhaseEvidenceMatchesScope(
+  current: Pick<PhaseSettlementScope, "planId" | "planRevision" | "routeExecutionGeneration">,
+  hint: LegacyPhaseEvidenceScopeHint | null | undefined,
+): boolean {
+  const hintedPlanId = typeof hint?.planId === "string" && hint.planId.trim().length > 0
+    ? hint.planId.trim()
+    : null;
+  const hintedPlanRevision = typeof hint?.planRevision === "number" && Number.isInteger(hint.planRevision)
+    ? hint.planRevision
+    : null;
+  const hintedGeneration = typeof hint?.routeExecutionGeneration === "number" && Number.isInteger(hint.routeExecutionGeneration)
+    ? hint.routeExecutionGeneration
+    : null;
+
+  if (hintedPlanId !== null && hintedPlanId !== current.planId) return false;
+  if (hintedPlanRevision !== null && hintedPlanRevision !== current.planRevision) return false;
+  if (hintedGeneration !== null && hintedGeneration !== current.routeExecutionGeneration) return false;
+
+  if (hintedPlanId !== null && hintedPlanRevision !== null && hintedGeneration !== null) {
+    return true;
+  }
+  return current.planRevision === 1 && current.routeExecutionGeneration === 0;
+}
+
+/**
+ * Derive the complete inapplicable closure of a sealed execution plan.
+ *
+ * A directly inapplicable phase seeds the closure. A descendant joins only
+ * when it declares at least one prerequisite and every declared prerequisite
+ * is already in the closure. The loop runs to a fixed point so an arbitrarily
+ * deep prerequisite chain is durably settled instead of leaving silent
+ * descendants behind. Unknown/missing prerequisites remain conservatively
+ * reachable and therefore cannot be converted from absence into a receipt.
+ */
+export function derivePlanInapplicablePhaseIds(
+  plannedPhases: readonly PlannedPhaseInapplicabilityLike[],
+): ReadonlySet<string> {
+  const normalized = plannedPhases
+    .map((phase) => ({
+      ...phase,
+      phaseId: phase.phaseId.trim(),
+      prerequisitePhaseIds: (phase.prerequisitePhaseIds ?? [])
+        .map((phaseId) => phaseId.trim())
+        .filter(Boolean),
+    }))
+    .filter((phase) => phase.phaseId.length > 0);
+  const inapplicablePhaseIds = new Set(
+    normalized
+      .filter((phase) => phase.eligibility === "inapplicable")
+      .map((phase) => phase.phaseId),
+  );
+
+  let expanded = true;
+  while (expanded) {
+    expanded = false;
+    for (const phase of normalized) {
+      if (
+        inapplicablePhaseIds.has(phase.phaseId) ||
+        phase.prerequisitePhaseIds.length === 0 ||
+        !phase.prerequisitePhaseIds.every((phaseId) => inapplicablePhaseIds.has(phaseId))
+      ) {
+        continue;
+      }
+      inapplicablePhaseIds.add(phase.phaseId);
+      expanded = true;
+    }
+  }
+
+  return inapplicablePhaseIds;
+}
+
+export type PhaseSettlementDecision =
+  | {
+      status: "READY";
+      plannedPhaseCount: number;
+      terminalPhaseCount: number;
+      completedPhaseCount: number;
+      terminalPhaseIds: string[];
+      completedPhaseIds: string[];
+      failedPhaseIds: string[];
+      blockedPhaseIds: string[];
+    }
+  | {
+      status: "DEFERRED";
+      reason: "UNSETTLED_PHASES" | "CONFLICTING_CANONICAL_DISPOSITIONS";
+      plannedPhaseCount: number;
+      terminalPhaseCount: number;
+      completedPhaseCount: number;
+      terminalPhaseIds: string[];
+      completedPhaseIds: string[];
+      unsettledPhaseIds: string[];
+      conflictingPhaseIds: string[];
+      /** The live scheduler owns an ordinary retry while workers are active. */
+      retryOwner: "phase_execution_scheduler";
+      /** A durable sweep owns repair when the same fingerprint stops moving. */
+      reconciliationOwner: "phase_disposition_reconciler";
+      retryAfterMs: number;
+    };
+
+const DURABLE_PHASE_DISPOSITIONS: ReadonlySet<string> = new Set([
+  "passed", "degraded", "timed_out", "failed", "blocked",
+  "skipped", "inapplicable", "cancelled",
+]);
+
+const COMPLETED_PHASE_DISPOSITIONS: ReadonlySet<DurablePhaseDisposition> = new Set([
+  "passed", "degraded", "timed_out", "skipped", "inapplicable",
+]);
+
+/**
+ * Compute exact plan settlement from the durable ledger.
+ *
+ * Rows from a stale plan revision or route generation are ignored by design.
+ * Absence is never inferred from audit logs, and a planned phase without one
+ * canonical in-scope row remains explicitly unsettled.  This preserves the
+ * truthful 24/33 denominator that the former latest-1000 audit window reduced
+ * incorrectly to 24/24.
+ */
+export function derivePhaseSettlementDecision(
+  scope: PhaseSettlementScope,
+  rows: readonly PhaseDispositionEvidenceLike[],
+): PhaseSettlementDecision {
+  const plannedPhaseIds = [...new Set(scope.plannedPhaseIds.filter((id) => id && id !== "_synthesis"))];
+  const plannedSet = new Set(plannedPhaseIds);
+  const byPhase = new Map<string, PhaseDispositionEvidenceLike[]>();
+
+  for (const row of rows) {
+    if (
+      row.planId !== scope.planId ||
+      row.planRevision !== scope.planRevision ||
+      row.routeExecutionGeneration !== scope.routeExecutionGeneration ||
+      row.isCanonical === false ||
+      !plannedSet.has(row.phaseId) ||
+      !DURABLE_PHASE_DISPOSITIONS.has(row.disposition)
+    ) {
+      continue;
+    }
+    const existing = byPhase.get(row.phaseId);
+    if (existing) existing.push(row);
+    else byPhase.set(row.phaseId, [row]);
+  }
+
+  const terminalPhaseIds: string[] = [];
+  const completedPhaseIds: string[] = [];
+  const failedPhaseIds: string[] = [];
+  const blockedPhaseIds: string[] = [];
+  const unsettledPhaseIds: string[] = [];
+  const conflictingPhaseIds: string[] = [];
+
+  for (const phaseId of plannedPhaseIds) {
+    const receipts = byPhase.get(phaseId) ?? [];
+    if (receipts.length === 0) {
+      unsettledPhaseIds.push(phaseId);
+      continue;
+    }
+    if (receipts.length > 1) {
+      conflictingPhaseIds.push(phaseId);
+      continue;
+    }
+    const disposition = receipts[0].disposition as DurablePhaseDisposition;
+    terminalPhaseIds.push(phaseId);
+    if (COMPLETED_PHASE_DISPOSITIONS.has(disposition)) completedPhaseIds.push(phaseId);
+    if (disposition === "failed" || disposition === "cancelled") failedPhaseIds.push(phaseId);
+    if (disposition === "blocked") blockedPhaseIds.push(phaseId);
+  }
+
+  if (unsettledPhaseIds.length > 0 || conflictingPhaseIds.length > 0) {
+    return {
+      status: "DEFERRED",
+      reason: conflictingPhaseIds.length > 0
+        ? "CONFLICTING_CANONICAL_DISPOSITIONS"
+        : "UNSETTLED_PHASES",
+      plannedPhaseCount: plannedPhaseIds.length,
+      terminalPhaseCount: terminalPhaseIds.length,
+      completedPhaseCount: completedPhaseIds.length,
+      terminalPhaseIds,
+      completedPhaseIds,
+      unsettledPhaseIds,
+      conflictingPhaseIds,
+      retryOwner: "phase_execution_scheduler",
+      reconciliationOwner: "phase_disposition_reconciler",
+      retryAfterMs: 1_000,
+    };
+  }
+
+  return {
+    status: "READY",
+    plannedPhaseCount: plannedPhaseIds.length,
+    terminalPhaseCount: terminalPhaseIds.length,
+    completedPhaseCount: completedPhaseIds.length,
+    terminalPhaseIds,
+    completedPhaseIds,
+    failedPhaseIds,
+    blockedPhaseIds,
+  };
+}
+
 /**
  * Hard age threshold after which a zero-eligible-artifact session may be
  * force-closed by the watchdog via the canonical persistence path.

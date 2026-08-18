@@ -1,4 +1,4 @@
-import { pgTable, text, serial, integer, timestamp, json, jsonb, boolean, bigint, numeric, uniqueIndex, index, real, check } from "drizzle-orm/pg-core";
+import { pgTable, text, serial, integer, timestamp, json, jsonb, boolean, bigint, numeric, uniqueIndex, index, real, check, type AnyPgColumn } from "drizzle-orm/pg-core";
 import { sql } from "drizzle-orm";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod";
@@ -109,6 +109,9 @@ export const sessions = pgTable("sessions", {
   clientIp: text("client_ip"),
   inviteCodeId: integer("invite_code_id"),
   userSessionId: integer("user_session_id"),
+  // Durable logical-run debit identity. Public session creation stamps this
+  // before the row is committed; comparison members intentionally share it.
+  publicRunClaimId: text("public_run_claim_id"),
   // BASELINE ARTIFACT PERSISTENCE CONTRACT:
   // standardOutput = raw baseline text exactly as received from the AI model — never overwritten
   //   with processed, normalized, or summarized content. No field reuse with synthesizedOutput.
@@ -163,6 +166,12 @@ export const sessions = pgTable("sessions", {
   outputStatus: text("output_status"),
   finalStatus: text("final_status"),
   failureReason: text("failure_reason"),
+  // P0 terminal-decision receipt. These four columns are written in the same
+  // transaction as the canonical tuple and never changed afterward.
+  terminalDecisionId: text("terminal_decision_id"),
+  terminalDecisionBodySha256: text("terminal_decision_body_sha256"),
+  terminalCommittedAt: timestamp("terminal_committed_at"),
+  terminalCommitSource: text("terminal_commit_source"),
   // Task #650: Terminal Truth Contract — immutable persisted snapshot (jsonb for binary storage + operators)
   terminalTruthSnapshot: jsonb("terminal_truth_snapshot"),
   snapshotStatus: text("snapshot_status"),
@@ -318,6 +327,47 @@ export const sessions = pgTable("sessions", {
     "sessions_terminal_publication_state_not_null",
     sql`status NOT IN ('failed', 'completed', 'completed_with_errors', 'knowledge_gap', 'hardlocked', 'hardlocked_reviewable') OR publication_state IS NOT NULL`,
   ),
+  canonicalTerminalTupleReceipt: check(
+    "sessions_canonical_terminal_tuple_receipt",
+    sql`status NOT IN ('failed', 'completed', 'completed_with_errors', 'knowledge_gap', 'hardlocked', 'hardlocked_reviewable') OR (
+      terminal_decision_id IS NOT NULL
+      AND length(btrim(terminal_decision_id)) > 0
+      AND terminal_decision_body_sha256 ~ '^[0-9a-f]{64}$'
+      AND CASE
+        WHEN publication_state IN ('certified', 'advisory') THEN terminal_decision_body_sha256 <> 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855'
+        ELSE terminal_decision_body_sha256 = 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855'
+      END
+      AND terminal_committed_at IS NOT NULL
+      AND terminal_commit_source IS NOT NULL
+      AND length(btrim(terminal_commit_source)) > 0
+      AND CASE status
+        WHEN 'completed' THEN publication_state = 'certified' AND final_status = 'certified' AND output_status IN ('delivered', 'certified')
+        WHEN 'completed_with_errors' THEN publication_state = 'advisory' AND final_status = 'degraded' AND output_status IN ('delivered', 'degraded')
+        WHEN 'hardlocked' THEN publication_state = 'withheld' AND final_status = 'hardlocked' AND output_status = 'hardlocked'
+        WHEN 'hardlocked_reviewable' THEN publication_state = 'withheld' AND final_status = 'hardlocked' AND output_status = 'hardlocked'
+        WHEN 'knowledge_gap' THEN publication_state = 'withheld' AND final_status = 'knowledge_gap' AND output_status = 'withheld'
+        WHEN 'failed' THEN publication_state = 'failed' AND final_status = 'failed' AND output_status = 'failed'
+        ELSE FALSE
+      END
+    )`,
+  ),
+  terminalDecisionIdUnique: uniqueIndex("sessions_terminal_decision_id_unique")
+    .on(table.terminalDecisionId)
+    .where(sql`terminal_decision_id IS NOT NULL`),
+}));
+
+/** Immutable original user input used by restart recovery. */
+export const sessionInputs = pgTable("session_inputs", {
+  sessionId: integer("session_id")
+    .primaryKey()
+    .references(() => sessions.id, { onDelete: "cascade" }),
+  inputText: text("input_text").notNull(),
+  inputSha256: text("input_sha256").notNull(),
+  receiptVersion: text("receipt_version").notNull().default("session-input-v1"),
+  recordedAt: timestamp("recorded_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+}, (table) => ({
+  hashShape: check("session_inputs_hash_shape", sql`${table.inputSha256} ~ '^[0-9a-f]{64}$'`),
+  recordedAtIdx: index("idx_session_inputs_recorded_at").on(table.recordedAt),
 }));
 
 export const phaseExecutions = pgTable("phase_executions", {
@@ -355,6 +405,66 @@ export const phaseExecutions = pgTable("phase_executions", {
   sessionPhaseUnique: uniqueIndex("phase_executions_session_phase_unique").on(table.sessionId, table.phaseId),
 }));
 
+/**
+ * Durable, append-only phase settlement authority.
+ *
+ * Unlike phase_executions (a legacy mutable execution snapshot), every row is
+ * scoped to the exact sealed execution-plan revision and route generation that
+ * produced it.  Finalization reads only the one canonical row for each planned
+ * phase in that scope; audit-log retention/windowing is never part of the
+ * settlement decision.
+ */
+export const phaseDispositions = pgTable("phase_dispositions", {
+  id: serial("id").primaryKey(),
+  sessionId: integer("session_id").references(() => sessions.id, { onDelete: "cascade" }).notNull(),
+  planId: text("plan_id").notNull(),
+  planRevision: integer("plan_revision").notNull(),
+  routeExecutionGeneration: integer("route_execution_generation").notNull(),
+  phaseId: text("phase_id").notNull(),
+  phaseExecutionId: integer("phase_execution_id").references(() => phaseExecutions.id, { onDelete: "set null" }),
+  attemptId: text("attempt_id").notNull(),
+  attemptOrdinal: integer("attempt_ordinal").notNull(),
+  disposition: text("disposition").notNull(),
+  isCanonical: boolean("is_canonical").notNull().default(true),
+  source: text("source").notNull(),
+  reason: text("reason"),
+  details: jsonb("details").$type<Record<string, unknown>>(),
+  recordedAt: timestamp("recorded_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+  supersededAt: timestamp("superseded_at"),
+}, (table) => ({
+  dispositionAllowed: check(
+    "phase_dispositions_disposition_allowed",
+    sql`${table.disposition} IN ('passed', 'degraded', 'timed_out', 'failed', 'blocked', 'skipped', 'inapplicable', 'cancelled')`,
+  ),
+  attemptOrdinalPositive: check(
+    "phase_dispositions_attempt_ordinal_positive",
+    sql`${table.attemptOrdinal} > 0`,
+  ),
+  attemptUnique: uniqueIndex("phase_dispositions_attempt_unique").on(
+    table.sessionId,
+    table.planId,
+    table.planRevision,
+    table.routeExecutionGeneration,
+    table.phaseId,
+    table.attemptId,
+  ),
+  canonicalPhaseUnique: uniqueIndex("phase_dispositions_canonical_phase_unique")
+    .on(
+      table.sessionId,
+      table.planId,
+      table.planRevision,
+      table.routeExecutionGeneration,
+      table.phaseId,
+    )
+    .where(sql`${table.isCanonical} = true`),
+  settlementScopeIdx: index("idx_phase_dispositions_settlement_scope").on(
+    table.sessionId,
+    table.planId,
+    table.planRevision,
+    table.routeExecutionGeneration,
+  ),
+}));
+
 export const auditLogs = pgTable("audit_logs", {
   id: serial("id").primaryKey(),
   sessionId: integer("session_id").references(() => sessions.id, { onDelete: "cascade" }),
@@ -374,6 +484,9 @@ export const auditLogs = pgTable("audit_logs", {
 }, (table) => ({
   sessionIdIdx: index("idx_audit_logs_session_id").on(table.sessionId),
   actionIdx: index("idx_audit_logs_action").on(table.action),
+  sessionCreditRefundUnique: uniqueIndex("audit_logs_session_credit_refund_unique")
+    .on(table.sessionId)
+    .where(sql`${table.sessionId} IS NOT NULL AND ${table.action} = 'session_credit_refund_committed'`),
 }));
 
 export const feedback = pgTable("feedback", {
@@ -448,8 +561,60 @@ export const userSessions = pgTable("user_sessions", {
   // atomicClaimSessionToken at run-start.  Null means the run was started
   // without a prior prepare call (bypass path — run-start deducts directly).
   reservedRunBalance: integer("reserved_run_balance"),
+  // Exact debit claim currently owned by this token. Unlike hasRun, this
+  // identity cannot be confused with an older/newer logical run.
+  activeRunClaimId: text("active_run_claim_id"),
   createdAt: timestamp("created_at").defaultNow(),
 });
+
+export const publicRunDebits = pgTable("public_run_debits", {
+  claimId: text("claim_id").primaryKey(),
+  userSessionId: integer("user_session_id").references(() => userSessions.id).notNull(),
+  source: text("source").notNull(),
+  accountId: integer("account_id").references(() => accounts.id),
+  inviteCodeId: integer("invite_code_id").references(() => inviteCodes.id),
+  amount: integer("amount").notNull(),
+  status: text("status").notNull().default("reserved"),
+  // The durable FK direction is sessions.public_run_claim_id -> claim_id.
+  // Keeping a reverse FK here would create an undeletable cycle; ownership is
+  // validated transactionally by bindPublicRunDebit.
+  sessionId: integer("session_id"),
+  comparisonGroupId: text("comparison_group_id"),
+  expectedSessionCount: integer("expected_session_count"),
+  bindingComplete: boolean("binding_complete").notNull().default(false),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+  updatedAt: timestamp("updated_at").defaultNow().notNull(),
+  claimedAt: timestamp("claimed_at"),
+  refundedAt: timestamp("refunded_at"),
+  refundReason: text("refund_reason"),
+}, (table) => ({
+  amountPositive: check("public_run_debits_amount_positive", sql`${table.amount} > 0`),
+  statusAllowed: check("public_run_debits_status_allowed", sql`${table.status} IN ('reserved', 'claimed', 'refunded')`),
+  expectedCountPositive: check("public_run_debits_expected_count_positive", sql`${table.expectedSessionCount} IS NULL OR ${table.expectedSessionCount} > 0`),
+  claimedExpectedCount: check("public_run_debits_claimed_expected_count", sql`${table.status} <> 'claimed' OR ${table.expectedSessionCount} IS NOT NULL`),
+  sourceBinding: check("public_run_debits_source_binding", sql`(
+    (${table.source} = 'account' AND ${table.accountId} IS NOT NULL AND ${table.inviteCodeId} IS NULL)
+    OR (${table.source} = 'invite' AND ${table.inviteCodeId} IS NOT NULL AND ${table.accountId} IS NULL)
+  )`),
+  bindingShape: check("public_run_debits_binding_shape", sql`(
+    (${table.bindingComplete} = FALSE AND ${table.sessionId} IS NULL AND ${table.comparisonGroupId} IS NULL)
+    OR (
+      ${table.bindingComplete} = TRUE
+      AND ${table.expectedSessionCount} IS NOT NULL
+      AND (
+        (${table.sessionId} IS NOT NULL AND ${table.comparisonGroupId} IS NULL AND ${table.expectedSessionCount} = 1)
+        OR (${table.sessionId} IS NULL AND ${table.comparisonGroupId} IS NOT NULL AND ${table.expectedSessionCount} > 1)
+      )
+    )
+  )`),
+  sessionUnique: uniqueIndex("public_run_debits_session_unique")
+    .on(table.sessionId)
+    .where(sql`${table.sessionId} IS NOT NULL`),
+  comparisonGroupUnique: uniqueIndex("public_run_debits_comparison_group_unique")
+    .on(table.comparisonGroupId)
+    .where(sql`${table.comparisonGroupId} IS NOT NULL`),
+  userSessionIdx: index("idx_public_run_debits_user_session").on(table.userSessionId),
+}));
 
 export const appSettings = pgTable("app_settings", {
   key: text("key").primaryKey(),
@@ -638,6 +803,11 @@ export const billingEvents = pgTable("billing_events", {
   orgId: integer("org_id").references(() => organizations.id).notNull(),
   creditsCharged: integer("credits_charged").notNull(),
   tierId: integer("tier_id").references(() => protocolTiers.id).notNull(),
+  settlementVersion: text("settlement_version").notNull().default("v1-exact-0104"),
+  publicationId: text("publication_id"),
+  publicationBodySha256: text("publication_body_sha256"),
+  requestFingerprintSha256: text("request_fingerprint_sha256"),
+  reservationLedgerId: integer("reservation_ledger_id").references((): AnyPgColumn => creditsLedger.id),
   createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
 });
 
@@ -647,7 +817,8 @@ export const creditsLedger = pgTable("credits_ledger", {
   amount: numeric("amount", { precision: 12, scale: 2 }).notNull(),
   type: text("type").notNull(),
   description: text("description"),
-  parseRunId: integer("parse_run_id"),
+  parseRunId: integer("parse_run_id").references(() => parseRuns.id),
+  reversesLedgerId: integer("reverses_ledger_id").references((): AnyPgColumn => creditsLedger.id),
   createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
 });
 
@@ -725,9 +896,13 @@ export const parseRuns = pgTable("parse_runs", {
   tierId: integer("tier_id").references(() => apiProtocolTiers.id).notNull(),
   input: text("input").notNull(),
   creditsCost: integer("credits_cost").notNull(),
+  requestFingerprintSha256: text("request_fingerprint_sha256"),
   result: json("result"),
   errorMessage: text("error_message"),
   createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+  updatedAt: timestamp("updated_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+  dispatchClaimedAt: timestamp("dispatch_claimed_at"),
+  billingReconcileCheckedAt: timestamp("billing_reconcile_checked_at"),
   completedAt: timestamp("completed_at"),
 }, (table) => ({
   orgIdempotencyIdx: uniqueIndex("parse_runs_org_idempotency_idx").on(table.orgId, table.idempotencyKey),
@@ -767,6 +942,7 @@ export const insertEmergentStressRunSchema = createInsertSchema(emergentStressRu
 
 export const insertProtocolSchema = createInsertSchema(protocols).omit({ id: true, createdAt: true });
 export const insertSessionSchema = createInsertSchema(sessions).omit({ id: true, createdAt: true, updatedAt: true, status: true, currentPhaseIndex: true, executionMode: true, displayMode: true, internalExecutionDepth: true, renderedCompressionLevel: true, hasExpandableDeepView: true, decisiveReasoningElements: true, compressionIntegrityPass: true, hasUserInput: true, verificationId: true });
+export const insertSessionInputSchema = createInsertSchema(sessionInputs).omit({ recordedAt: true });
 export const insertOutputBundleSchema = createInsertSchema(outputBundles).omit({ id: true, createdAt: true });
 export const insertFeedbackSchema = createInsertSchema(feedback).omit({ id: true, createdAt: true });
 export const insertIpBanSchema = createInsertSchema(ipBans).omit({ id: true, bannedAt: true, updatedAt: true });
@@ -795,7 +971,10 @@ export interface ProtocolDefinition {
 }
 export type Session = typeof sessions.$inferSelect;
 export type InsertSession = z.infer<typeof insertSessionSchema>;
+export type SessionInput = typeof sessionInputs.$inferSelect;
+export type InsertSessionInput = z.infer<typeof insertSessionInputSchema>;
 export type PhaseExecution = typeof phaseExecutions.$inferSelect;
+export type PhaseDisposition = typeof phaseDispositions.$inferSelect;
 export interface AuditLogDetails {
   phaseId?: string;
   phaseName?: string;

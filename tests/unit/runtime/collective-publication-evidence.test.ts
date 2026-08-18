@@ -5,16 +5,62 @@ import {
   type CandidateInventoryEntry,
 } from "../../../server/lib/runtime/terminal-outcome/canonical-publication-decision";
 import type { CollectivePlanExecutionSnapshot } from "../../../server/lib/runtime/collective-plan-authority";
+import type { CanonicalPhaseArtifactAuthority } from "../../../server/lib/runtime/terminal-outcome/publication-precommit-contract";
+
+const completeBody = (() => {
+  const core = [
+    "## Recommendation",
+    "My recommendation is to use the completed test analysis while preserving a reversible checkpoint before commitment.",
+    "## Dominant obligation",
+    "The dominant obligation is to protect the affected people while honoring the commitments already made.",
+    "## Reversal threshold",
+    "The reversal threshold is contrary verified evidence; the recommendation would change if that evidence appears.",
+    "## Primary risk",
+    "The primary risk is treating an incomplete collective record as though every planned contribution had completed.",
+    "## Alternative",
+    "The alternative is to publish a bounded advisory that identifies the missing contribution and avoids a certification claim.",
+  ].join("\n\n");
+  let body = core;
+  const filler = " The test answer remains tied to the supplied record, distinguishes evidence from assumptions, and gives a concrete next checkpoint.";
+  while (body.length < 900) body += filler;
+  return body.slice(0, 900);
+})();
 
 const candidate: CandidateInventoryEntry = {
   artifactId: "phaseOut:phase_1",
   source: "phase_output",
-  body: "A".repeat(600),
-  bodyLength: 600,
-  semanticClass: "substantive",
+  body: completeBody,
+  bodyLength: completeBody.length,
+  semanticClass: "phase_output",
   deliveryEligible: true,
   exclusionReason: null,
   isSafetyCompatible: true,
+  publicationRole: "evidence_only",
+  provenance: {
+    phaseId: "phase_1",
+    phaseAttemptId: "attempt:phase_1",
+    planId: "collective-plan-test",
+    planRevision: 1,
+    routeExecutionGeneration: 3,
+  },
+};
+
+const phaseAuthority: CanonicalPhaseArtifactAuthority = {
+  artifactId: candidate.artifactId,
+  phaseId: "phase_1",
+  phaseAttemptId: "attempt:phase_1",
+  planId: "collective-plan-test",
+  planRevision: 1,
+  routeExecutionGeneration: 3,
+};
+
+const synthesisCandidate: CandidateInventoryEntry = {
+  ...candidate,
+  artifactId: "synthesis:1",
+  source: "synthesis",
+  semanticClass: "substantive",
+  publicationRole: "final_answer",
+  provenance: null,
 };
 
 function snapshot(status: CollectivePlanExecutionSnapshot["status"]): CollectivePlanExecutionSnapshot {
@@ -49,7 +95,7 @@ describe("canonical publication collective-plan evidence", () => {
     const decision = decideCanonicalPublication(buildTerminalDecisionEvidence({
       sessionId: 1,
       userInput: "test",
-      candidateInventory: [{ ...candidate, artifactId: "synthesis:1", source: "synthesis" }],
+      candidateInventory: [synthesisCandidate],
       collectivePlanExpected: true,
       collectivePlanExecution: snapshot("complete"),
     }));
@@ -62,12 +108,15 @@ describe("canonical publication collective-plan evidence", () => {
       sessionId: 2,
       userInput: "test",
       candidateInventory: [candidate],
+      verifiedPhaseArtifactIds: [candidate.artifactId],
+      canonicalPhaseArtifactAuthorities: [phaseAuthority],
       collectivePlanExpected: true,
       collectivePlanExecution: snapshot("partial_infra_abort"),
     }));
     expect(decision.publicationState).toBe("advisory");
     expect(decision.terminalStatus).toBe("completed_with_errors");
-    expect(decision.reasonCode).toBe("ADVISORY_VERIFIED_PHASE_RESCUE");
+    expect(decision.reasonCode).toBe("BOUNDED_SYNTHESIS_FROM_ARTIFACTS");
+    expect(decision.selectedArtifactSource).toBe("bounded_composite");
     expect(decision.evidence.collectivePlanExecution?.missingPhaseIds).toEqual(["phase_2"]);
   });
 
@@ -75,7 +124,7 @@ describe("canonical publication collective-plan evidence", () => {
     const decision = decideCanonicalPublication(buildTerminalDecisionEvidence({
       sessionId: 3,
       userInput: "test",
-      candidateInventory: [candidate],
+      candidateInventory: [synthesisCandidate],
       collectivePlanExpected: true,
       collectivePlanExecution: null,
     }));

@@ -46,20 +46,139 @@ import {
   buildTerminalDecisionEvidence,
   decideCanonicalPublication,
   isGenuineKnowledgeGap,
+  type CandidateInventoryEntry,
 } from "../../../server/lib/runtime/terminal-outcome/canonical-publication-decision";
+import type { QuantitativeGroundingArtifact } from "../../../server/lib/runtime/types";
+import type {
+  CanonicalPhaseArtifactAuthority,
+} from "../../../server/lib/runtime/terminal-outcome/publication-precommit-contract";
 
 vi.mock("../../../server/lib/runtime/audit-logger", () => ({
   logSessionEvent: vi.fn().mockResolvedValue(undefined),
 }));
 
+const TEST_PLAN_ID = "benchmark-degradation-plan";
+const TEST_PLAN_REVISION = 2;
+const TEST_GENERATION = 4;
+
+function completePhaseBody(): string {
+  const core = [
+    "## Recommendation",
+    "My recommendation is to accept the job offer only after confirming the compensation, role scope, and a reversible exit checkpoint.",
+    "## Dominant obligation",
+    "The dominant obligation is to protect the user's financial stability while evaluating whether the offer advances the stated career goal.",
+    "## Reversal threshold",
+    "The reversal threshold is a material mismatch in compensation or role scope; the recommendation would change if either is verified.",
+    "## Primary risk",
+    "The primary risk is accepting an irreversible commitment before the offer terms and downside protections are confirmed.",
+    "## Alternative",
+    "The alternative is to negotiate the unresolved terms and defer acceptance until the employer confirms them in writing.",
+  ].join("\n\n");
+  const filler = " This bounded analysis stays tied to the job offer described by the user, separates evidence from assumptions, and preserves a concrete checkpoint before commitment.";
+  let body = core;
+  while (body.length < 900) body += filler;
+  return body.slice(0, 900);
+}
+
+function canonicalPhaseCandidate(phaseId: string): CandidateInventoryEntry {
+  const body = completePhaseBody();
+  return {
+    artifactId: `phaseOut:${phaseId}`,
+    source: "phase_output",
+    body,
+    bodyLength: body.length,
+    semanticClass: "phase_output",
+    deliveryEligible: true,
+    exclusionReason: null,
+    isSafetyCompatible: true,
+    publicationRole: "evidence_only",
+    provenance: {
+      phaseId,
+      phaseAttemptId: `attempt:${phaseId}`,
+      planId: TEST_PLAN_ID,
+      planRevision: TEST_PLAN_REVISION,
+      routeExecutionGeneration: TEST_GENERATION,
+    },
+  };
+}
+
+function phaseAuthority(candidate: CandidateInventoryEntry): CanonicalPhaseArtifactAuthority {
+  const phaseId = String(candidate.provenance?.phaseId);
+  return {
+    artifactId: candidate.artifactId,
+    phaseId,
+    phaseAttemptId: `attempt:${phaseId}`,
+    planId: TEST_PLAN_ID,
+    planRevision: TEST_PLAN_REVISION,
+    routeExecutionGeneration: TEST_GENERATION,
+  };
+}
+
+function savingsQgeArtifact(subjectFactName: string): QuantitativeGroundingArtifact {
+  return {
+    level: "structured_model",
+    domain: "financial",
+    evidenceMode: "best_effort",
+    facts: [
+      { name: subjectFactName, value: 180000, unit: "USD", source: "user" },
+    ],
+    assumptions: [
+      {
+        name: "monthly_spend",
+        value: 5000,
+        unit: "USD",
+        reason: "A transparent planning input that must be replaced with the user's actual monthly spend",
+        sensitivity: "high",
+      },
+    ],
+    calculations: [
+      {
+        label: "planning_runway",
+        formula: "savings / monthly_spend",
+        inputs: { savings: 180000, monthly_spend: 5000 },
+        result: 36,
+        unit: "months",
+      },
+    ],
+    scenarios: [
+      {
+        name: "conservative",
+        assumptions: ["monthly_spend=5000"],
+        outputs: { runway_months: 36 },
+      },
+      {
+        name: "lower-spend",
+        assumptions: ["monthly_spend=3500"],
+        outputs: { runway_months: 51.4 },
+      },
+    ],
+    thresholds: [
+      {
+        condition: "If monthly spend exceeds $5,000",
+        interpretation: "The 36-month planning runway shortens and the decision should be revisited",
+      },
+    ],
+    missingInputs: ["actual monthly spend", "tax and insurance obligations"],
+    limitations: ["The model excludes investment returns and emergency expenses"],
+    inputCompleteness: "sufficient",
+  };
+}
+
 // ── S1 — verifiedPhaseArtifactIds bypasses TERMINALIZATION_EVIDENCE_INCOMPLETE ─
 describe("S1 — verifiedPhaseArtifactIds present → bounded advisory (Step 4), not evidence_incomplete", () => {
   it("step 4 fires when verifiedPhaseArtifactIds is non-empty, even with zero direct candidates", () => {
+    const phaseCandidates = [
+      canonicalPhaseCandidate("phase_7"),
+      canonicalPhaseCandidate("phase_11"),
+    ];
     const evidence = buildTerminalDecisionEvidence({
       sessionId: 55001,
       userInput: "Should I accept this job offer?",
-      candidateInventory: [],            // synthesis returned empty body
-      verifiedPhaseArtifactIds: ["phase:7:output", "phase:11:output"],
+      // Synthesis returned no direct final-answer candidate. The only available
+      // bytes are current, evidence-only phase artifacts with durable authority.
+      candidateInventory: phaseCandidates,
+      verifiedPhaseArtifactIds: phaseCandidates.map((candidate) => candidate.artifactId),
+      canonicalPhaseArtifactAuthorities: phaseCandidates.map(phaseAuthority),
       quantitativeArtifactIds: [],
       quantitativeArtifacts: [],
       decisionArtifactIds: [],
@@ -108,16 +227,17 @@ describe("S1 — verifiedPhaseArtifactIds present → bounded advisory (Step 4),
   });
 });
 
-// ── S2 — boundedAnswerPossible flag rescues PAR sessions with empty synthesis ─
+// ── S2 — boundedAnswerPossible plus structured QGE rescues empty synthesis ─
 describe("S2 — boundedAnswerPossible=true → bounded advisory (Step 4), not knowledge_gap or evidence_incomplete", () => {
-  it("step 4 fires when boundedAnswerPossible=true, even with no candidates or artifacts", () => {
+  it("step 4 fires when boundedAnswerPossible=true and a current structured artifact can supply the body", () => {
+    const qge = savingsQgeArtifact("job_and_company_savings");
     const evidence = buildTerminalDecisionEvidence({
       sessionId: 55003,
       userInput: "I have $180K saved. Should I quit my job and start a company?",
       candidateInventory: [],
       verifiedPhaseArtifactIds: [],
-      quantitativeArtifactIds: [],
-      quantitativeArtifacts: [],
+      quantitativeArtifactIds: ["qge:savings:55003"],
+      quantitativeArtifacts: [qge],
       decisionArtifactIds: [],
       synthesisAttempted: true,
       synthesisStatus: "completed",
@@ -138,19 +258,22 @@ describe("S2 — boundedAnswerPossible=true → bounded advisory (Step 4), not k
     // boundedBody must be a non-empty string
     expect(typeof decision.boundedBody).toBe("string");
     expect((decision.boundedBody ?? "").length).toBeGreaterThan(30);
+    expect(decision.selectedBody).toMatch(/quit.*job|start.*company/i);
+    expect(decision.selectedBody).toMatch(/my recommendation is/i);
   });
 
   it("$180K in prompt is treated as bounded answer possible via quantitative signal", () => {
     // The quantitative-signal heuristic in buildTerminalDecisionEvidenceFromSession
     // sets boundedAnswerPossible=true when the userInput contains money amounts.
     // This test verifies the downstream CPA behavior when that flag is set.
+    const qge = savingsQgeArtifact("retire_early_savings");
     const evidence = buildTerminalDecisionEvidence({
       sessionId: 55004,
-      userInput: "I have $180K. Is this enough to retire early?",
+      userInput: "I have $180K saved. Should I retire early?",
       candidateInventory: [],
       verifiedPhaseArtifactIds: [],
-      quantitativeArtifactIds: [],
-      quantitativeArtifacts: [],
+      quantitativeArtifactIds: ["qge:savings:55004"],
+      quantitativeArtifacts: [qge],
       decisionArtifactIds: [],
       synthesisAttempted: true,
       synthesisStatus: "completed",
@@ -165,6 +288,36 @@ describe("S2 — boundedAnswerPossible=true → bounded advisory (Step 4), not k
     const decision = decideCanonicalPublication(evidence);
     expect(decision.publicationClass).toBe("bounded");
     expect(decision.boundedBody).toContain("$180,000");
+    expect(decision.selectedBody).toMatch(/retire early/i);
+    expect(decision.selectedBody).toMatch(/my recommendation is/i);
+  });
+
+  it("a decision-shaped money prompt remains publishable through the local bounded fallback", () => {
+    const evidence = buildTerminalDecisionEvidence({
+      sessionId: 55005,
+      userInput: "I have $180K saved. Should I retire early?",
+      candidateInventory: [],
+      verifiedPhaseArtifactIds: [],
+      quantitativeArtifactIds: [],
+      quantitativeArtifacts: [],
+      decisionArtifactIds: [],
+      synthesisAttempted: true,
+      synthesisStatus: "completed",
+      providerAvailable: true,
+      hardSafetyBlock: false,
+      boundedAnswerPossible: true,
+      clarificationPossible: false,
+      missingCriticalInputs: [],
+      knowledgeGapSignals: [],
+    });
+
+    const decision = decideCanonicalPublication(evidence);
+    expect(decision.publicationClass).toBe("bounded");
+    expect(decision.publicationState).toBe("advisory");
+    expect(decision.reasonCode).toBe("BOUNDED_SYNTHESIS_FROM_ARTIFACTS");
+    expect(decision.selectedBody).toContain("$180,000");
+    expect(decision.selectedBody).toMatch(/retire early/i);
+    expect(decision.selectedBody).toMatch(/my recommendation is/i);
   });
 });
 

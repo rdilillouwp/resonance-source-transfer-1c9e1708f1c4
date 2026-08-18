@@ -5,13 +5,17 @@
  * Coverage:
  *   (a) isCanonicalCombination rejects all forbidden publicationState combos
  *   (b) persistTerminalTruthAtomic rejects certified+failed before any DB write
- *   (c) markSessionFailedWithRetry skips when publication_state='certified'
- *   (d) repairNullPublicationStates skips rows where the tuple is invalid
+ *   (c) markSessionFailedWithRetry obeys the canonical non-delivery receipt
+ *   (d) repairNullPublicationStates remains diagnostic-only
  *   (e) backward-compat: callers passing only three args are unaffected
  */
 
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { isCanonicalCombination } from "../../shared/session-state-machine";
+import type { TerminalTruthWriteReceipt } from "../../shared/terminal-write-receipt";
+
+const EMPTY_BODY_SHA256 =
+  "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855";
 
 // ─── (a) isCanonicalCombination — publicationState extension ─────────────────
 
@@ -64,9 +68,9 @@ describe("isCanonicalCombination — publicationState extension (Task #1842)", (
     expect(r.valid).toBe(true);
   });
 
-  it("hardlocked_reviewable+hardlocked+hardlocked+advisory → valid", () => {
+  it("hardlocked_reviewable+hardlocked+hardlocked+advisory → invalid (reviewable hardlock is withheld)", () => {
     const r = isCanonicalCombination("hardlocked_reviewable", "hardlocked", "hardlocked", "advisory");
-    expect(r.valid).toBe(true);
+    expect(r.valid).toBe(false);
   });
 
   it("hardlocked_reviewable+hardlocked+hardlocked+certified → invalid", () => {
@@ -94,9 +98,9 @@ describe("isCanonicalCombination — publicationState extension (Task #1842)", (
     expect(r.valid).toBe(false);
   });
 
-  it("degraded+degraded+degraded+advisory → valid", () => {
+  it("degraded+degraded+degraded+advisory → invalid (advisory requires completed_with_errors status)", () => {
     const r = isCanonicalCombination("degraded", "degraded", "degraded", "advisory");
-    expect(r.valid).toBe(true);
+    expect(r.valid).toBe(false);
   });
 
   it("degraded+degraded+degraded+certified → invalid", () => {
@@ -169,7 +173,7 @@ describe("assertCanonicalCombination wiring — publicationState forwarding", ()
   });
 });
 
-// ─── (c) markSessionFailedWithRetry skips when publication_state='certified' ──
+// ─── (c) markSessionFailedWithRetry obeys canonical receipt authority ───────
 
 // Reuse the same mock infrastructure pattern from the existing
 // mark-session-failed-with-retry.test.ts, but configure the pre-read to return
@@ -212,16 +216,14 @@ vi.mock("drizzle-orm", async () => {
   };
 });
 
-describe("markSessionFailedWithRetry — certified guard (Task #1842 Gap B)", () => {
-  let logSpy: ReturnType<typeof vi.spyOn>;
+describe("markSessionFailedWithRetry — canonical non-delivery authority (Task #1842 Gap B)", () => {
   let warnSpy: ReturnType<typeof vi.spyOn>;
-  let errorSpy: ReturnType<typeof vi.spyOn>;
 
   beforeEach(() => {
     process.env.DATABASE_URL ??= "postgres://test:test@localhost:5432/test";
-    logSpy = vi.spyOn(console, "log").mockImplementation(() => {});
+    vi.spyOn(console, "log").mockImplementation(() => {});
     warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
-    errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.spyOn(console, "error").mockImplementation(() => {});
     msfwr_updateMock.mockClear();
     msfwr_setMock.mockClear();
     msfwr_whereMock.mockClear();
@@ -236,88 +238,93 @@ describe("markSessionFailedWithRetry — certified guard (Task #1842 Gap B)", ()
   });
 
   afterEach(() => {
-    logSpy.mockRestore();
-    warnSpy.mockRestore();
-    errorSpy.mockRestore();
+    vi.restoreAllMocks();
   });
 
-  it("returns true without writing sessions row when publication_state is 'certified'", async () => {
+  it("returns false without phase mutation when canonical storage reports a terminal conflict", async () => {
     const { storage } = await import("../../server/storage");
-
-    // Patch getSession to return a certified session
-    const origGetSession = storage.getSession.bind(storage);
-    vi.spyOn(storage, "getSession").mockResolvedValue({
-      id: 99001,
-      status: "completed",
-      publicationState: "certified",
-      finalStatus: "certified",
-      outputStatus: "delivered",
-    } as Parameters<typeof origGetSession>[0] extends number ? Awaited<ReturnType<typeof origGetSession>> : never);
+    const conflictReceipt: TerminalTruthWriteReceipt = {
+      disposition: "conflict",
+      committed: false,
+      sessionId: 99001,
+      canonicalPublicationDecisionId: "terminal-attempt-99001",
+      selectedBodySha256: EMPTY_BODY_SHA256,
+      conflictReason: "existing_decision_differs",
+      existingCanonicalPublicationDecisionId: "cpd-existing-certified",
+      existingSelectedBodySha256: "a".repeat(64),
+    };
+    const persistSpy = vi
+      .spyOn(storage, "persistNonDeliveryTerminalDecision")
+      .mockResolvedValue(conflictReceipt);
 
     msfwr_updateMock.mockClear();
 
     const result = await storage.markSessionFailedWithRetry(99001, 0, "infra error", 3);
-    expect(result).toBe(true);
-
-    // The sessions table update (2nd update call, after phaseExecutions) must NOT fire
-    // In certified guard path we return before the loop, so db.update is only
-    // called for phaseExecutions (if at all) — but actually we return before the
-    // loop entirely, so db.update should NOT be called for the sessions table.
-    const sessionUpdateCalls = msfwr_updateMock.mock.calls.filter(
-      (call) => call[0] !== undefined,
+    expect(result).toBe(false);
+    expect(persistSpy).toHaveBeenCalledOnce();
+    expect(persistSpy).toHaveBeenCalledWith({
+      sessionId: 99001,
+      publicationState: "failed",
+      failureReason: "infra error",
+      source: "storage.markSessionFailedWithRetry",
+      currentPhaseIndex: 0,
+      standardError: "infra error",
+    });
+    expect(msfwr_updateMock).not.toHaveBeenCalled();
+    expect(warnSpy).toHaveBeenCalledWith(
+      expect.stringContaining("canonical terminal conflict"),
     );
-    // Verify the certified-guard log message was emitted
-    const logged = logSpy.mock.calls.some((c) =>
-      String(c[0]).includes("publication_state is already 'certified'"),
-    );
-    expect(logged).toBe(true);
-
-    vi.restoreAllMocks();
   });
 
-  it("does not log the certified-guard message when publication_state is null (normal failure path)", async () => {
+  it("returns true and mutates the phase only after a committed terminal receipt", async () => {
     const { storage } = await import("../../server/storage");
-
-    vi.spyOn(storage, "getSession").mockResolvedValue({
-      id: 99002,
-      status: "running",
-      publicationState: null,
-      finalStatus: null,
-      outputStatus: null,
-    } as Parameters<typeof storage.getSession>[0] extends number ? Awaited<ReturnType<typeof storage.getSession>> : never);
+    const committedReceipt: TerminalTruthWriteReceipt = {
+      disposition: "committed",
+      committed: true,
+      sessionId: 99002,
+      canonicalPublicationDecisionId: "terminal-99002-committed",
+      selectedBodySha256: EMPTY_BODY_SHA256,
+      terminalCommittedAt: "2026-08-18T00:00:00.000Z",
+      routeExecutionGeneration: 1,
+    };
+    const persistSpy = vi
+      .spyOn(storage, "persistNonDeliveryTerminalDecision")
+      .mockResolvedValue(committedReceipt);
+    msfwr_selectWhereMock.mockResolvedValue([{
+      status: "failed",
+      publicationState: "failed",
+      terminalDecisionId: committedReceipt.canonicalPublicationDecisionId,
+      terminalDecisionBodySha256: committedReceipt.selectedBodySha256,
+    }]);
 
     msfwr_updateMock.mockClear();
 
     const result = await storage.markSessionFailedWithRetry(99002, 0, "infra error", 1);
     expect(result).toBe(true);
-
-    const certifiedGuardLogged = logSpy.mock.calls.some((c) =>
-      String(c[0]).includes("publication_state is already 'certified'"),
+    expect(persistSpy).toHaveBeenCalledOnce();
+    expect(msfwr_updateMock).toHaveBeenCalledOnce();
+    expect(warnSpy).not.toHaveBeenCalledWith(
+      expect.stringContaining("canonical terminal conflict"),
     );
-    expect(certifiedGuardLogged).toBe(false);
-
-    vi.restoreAllMocks();
   });
 });
 
 // ─── (d) repairNullPublicationStates skips invalid tuples ────────────────────
 
-describe("repairNullPublicationStates — tuple validation guard (Task #1842 Gap C)", () => {
+describe("repairNullPublicationStates — canonical writer guard (Task #1842 Gap C)", () => {
   let errorSpy: ReturnType<typeof vi.spyOn>;
-  let warnSpy: ReturnType<typeof vi.spyOn>;
 
   beforeEach(() => {
     process.env.DATABASE_URL ??= "postgres://test:test@localhost:5432/test";
     errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
-    warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
+    vi.spyOn(console, "warn").mockImplementation(() => {});
   });
 
   afterEach(() => {
-    errorSpy.mockRestore();
-    warnSpy.mockRestore();
+    vi.restoreAllMocks();
   });
 
-  it("skips a session where tuple is invalid (failed+failed+failed → certified would be illegal)", async () => {
+  it("refuses an invalid one-column repair and records a diagnostic audit", async () => {
     const { storage } = await import("../../server/storage");
 
     // Simulate a corrupted session: status=failed but repair would write certified
@@ -329,6 +336,7 @@ describe("repairNullPublicationStates — tuple validation guard (Task #1842 Gap
       outputStatus: "failed",
       adaptiveIntelligence: { canonicalPublicationCompatibility: "legacy_or_resumed_session" },
     } as Parameters<typeof storage.getSession>[0] extends number ? Awaited<ReturnType<typeof storage.getSession>> : never);
+    const auditSpy = vi.spyOn(storage, "createAuditLog").mockResolvedValue(undefined);
 
     msfwr_updateMock.mockClear();
 
@@ -336,19 +344,25 @@ describe("repairNullPublicationStates — tuple validation guard (Task #1842 Gap
       { id: 99010, targetPublicationState: "certified" },
     ]);
 
-    // Must skip (repaired count = 0, no DB write)
     expect(count).toBe(0);
+    expect(msfwr_updateMock).not.toHaveBeenCalled();
+    expect(auditSpy).toHaveBeenCalledWith({
+      sessionId: 99010,
+      action: "terminal_receipt_invariant_violation_detected",
+      details: expect.objectContaining({
+        writer: "repairNullPublicationStates",
+        requestedPublicationState: "certified",
+        mutationApplied: false,
+      }),
+    });
 
-    // Must log the error with the skipped session ID
     const errLogged = errorSpy.mock.calls.some((c) =>
-      String(c[0]).includes("99010") && String(c[0]).includes("skipped"),
+      String(c[0]).includes("99010") && String(c[0]).includes("runtime mutation refused"),
     );
     expect(errLogged).toBe(true);
-
-    vi.restoreAllMocks();
   });
 
-  it("allows a valid tuple: failed+failed+failed → failed", async () => {
+  it("also refuses a superficially valid repair because it lacks decision/body evidence", async () => {
     const { storage } = await import("../../server/storage");
 
     vi.spyOn(storage, "getSession").mockResolvedValue({
@@ -359,27 +373,21 @@ describe("repairNullPublicationStates — tuple validation guard (Task #1842 Gap
       outputStatus: "failed",
       adaptiveIntelligence: { canonicalPublicationCompatibility: "legacy_or_resumed_session" },
     } as Parameters<typeof storage.getSession>[0] extends number ? Awaited<ReturnType<typeof storage.getSession>> : never);
-
-    // Mock db.update chain to simulate a successful write returning 1 row
-    msfwr_updateMock.mockReturnValue({
-      set: () => ({
-        where: () => ({
-          returning: async () => [{ id: 99011 }],
-        }),
-      }),
-    });
+    const auditSpy = vi.spyOn(storage, "createAuditLog").mockResolvedValue(undefined);
+    msfwr_updateMock.mockClear();
 
     const count = await storage.repairNullPublicationStates([
       { id: 99011, targetPublicationState: "failed" },
     ]);
 
-    // Valid tuple — should proceed (count ≥ 0; exact value depends on mock)
-    // The key assertion is that no error was logged about skipping
-    const skipLogged = errorSpy.mock.calls.some((c) =>
-      String(c[0]).includes("99011") && String(c[0]).includes("skipped"),
+    expect(count).toBe(0);
+    expect(msfwr_updateMock).not.toHaveBeenCalled();
+    expect(auditSpy).toHaveBeenCalledWith(expect.objectContaining({
+      sessionId: 99011,
+      action: "terminal_receipt_invariant_violation_detected",
+    }));
+    expect(errorSpy).toHaveBeenCalledWith(
+      expect.stringContaining("only persistTerminalTruthAtomic may create terminal authority"),
     );
-    expect(skipLogged).toBe(false);
-
-    vi.restoreAllMocks();
   });
 });

@@ -49,7 +49,15 @@ const {
   mockGetAuditLogs: vi.fn(),
   mockCreateAuditLog: vi.fn(),
   mockPersistTerminalOutcome: vi.fn(),
-  mockPersistTerminalTruthAtomic: vi.fn(),
+  mockPersistTerminalTruthAtomic: vi.fn((payload: Record<string, unknown>) => ({
+    disposition: "committed" as const,
+    committed: true as const,
+    sessionId: Number(payload.sessionId),
+    canonicalPublicationDecisionId: String(payload.canonicalPublicationDecisionId),
+    selectedBodySha256: String(payload.selectedBodySha256),
+    terminalCommittedAt: "2026-08-18T00:00:00.000Z",
+    routeExecutionGeneration: 1,
+  })),
   mockGetSession: vi.fn(),
   mockUpdateSessionSynthesizedOutput: vi.fn().mockResolvedValue({}),
   // Default: return a minimal advisory outcome so all gate callers succeed.
@@ -66,6 +74,76 @@ const {
     sessionId: 1,
   }),
 }));
+
+// These fixtures exercise the finalization gate's salvage/promotion policy,
+// not the canonical publication arbiter's plan-authority validation. Preserve
+// the real authority boundary by sealing the exact body proposed by the gate
+// through the injected storage writer instead of letting the test depend on an
+// execution-plan fixture that is intentionally absent here.
+const mockEnsureCanonicalPublicationDecision = vi.hoisted(() =>
+  vi.fn(async (
+    storageArg: {
+      persistTerminalTruthAtomic: (payload: Record<string, unknown>) => Promise<unknown>;
+    },
+    input: Record<string, unknown>,
+  ) => {
+    const decisionId = `cpd-v2-test-${String(input.sessionId)}`;
+    const selectedBodySha256 = "a".repeat(64);
+    const selectedBody = typeof input.selectedBody === "string"
+      ? input.selectedBody.replace(/<!--\s*\/?BLOCK_[^>]*-->/g, "").trim()
+      : null;
+    await storageArg.persistTerminalTruthAtomic({
+      sessionId: input.sessionId,
+      publicationState: input.proposedPublicationState,
+      finalStatus: input.proposedFinalStatus,
+      outputStatus: input.proposedOutputStatus,
+      canonicalPublicationDecisionId: decisionId,
+      selectedBody,
+      selectedBodySha256,
+      selectedArtifactId: input.selectedArtifactId,
+      publicationReasonCode: input.reasonCode,
+      reasonCode: input.reasonCode,
+      routeExecutionGeneration: input.generationId,
+    });
+    return {
+      canonicalPublicationDecisionId: decisionId,
+      publicationState: input.proposedPublicationState,
+      finalStatus: input.proposedFinalStatus,
+      outputStatus: input.proposedOutputStatus,
+      selectedBody,
+      selectedArtifactId: input.selectedArtifactId,
+      reasonCode: input.reasonCode,
+    };
+  }),
+);
+
+const mockRunCanonicalPublicationForSession = vi.hoisted(() =>
+  vi.fn(async (
+    storageArg: {
+      persistTerminalTruthAtomic: (payload: Record<string, unknown>) => Promise<unknown>;
+    },
+    sessionId: number,
+  ) => {
+    const decisionId = `cpd-v2-rescue-test-${sessionId}`;
+    const selectedBodySha256 = "b".repeat(64);
+    const persisted = await storageArg.persistTerminalTruthAtomic({
+      sessionId,
+      publicationState: "advisory",
+      finalStatus: "degraded",
+      outputStatus: "delivered",
+      canonicalPublicationDecisionId: decisionId,
+      selectedBodySha256,
+      publicationReasonCode: "FINALIZATION_RESCUE_TEST",
+    });
+    return {
+      decision: {
+        publicationClass: "advisory",
+        publicationState: "advisory",
+      },
+      persisted,
+    };
+  }),
+);
 
 vi.mock("../../server/lib/runtime/audit-logger", () => ({
   logSessionEvent: vi.fn().mockResolvedValue(undefined),
@@ -114,6 +192,11 @@ vi.mock("../../server/lib/runtime/terminal-outcome", () => ({
   resolveTerminalOutcome: mockResolveTerminalOutcome,
   persistTerminalOutcome: mockPersistTerminalOutcome,
   buildFailureEnvelopeOutcome: vi.fn(),
+}));
+
+vi.mock("../../server/lib/runtime/terminal-outcome/canonical-publication-decision", () => ({
+  ensureCanonicalPublicationDecision: mockEnsureCanonicalPublicationDecision,
+  runCanonicalPublicationForSession: mockRunCanonicalPublicationForSession,
 }));
 
 // ─── Production imports (not mocked) ────────────────────────────────────
@@ -399,8 +482,14 @@ describe("REGRESSION-LOCK Bug-B — substantive standardOutput salvage (failed �
     expect(resolverCall.synthesizedOutput).toBeTruthy();
     const synthLen = (resolverCall.synthesizedOutput as string).length;
     expect(synthLen).toBeGreaterThanOrEqual(300);
-    // persistTerminalOutcome (the V2 sole-writer) must have been called once.
-    expect(mockPersistTerminalOutcome).toHaveBeenCalledTimes(1);
+    // Positive publication commits only through canonical publication
+    // authority, carrying one sealed decision ID and exact body hash.
+    expect(mockPersistTerminalOutcome).not.toHaveBeenCalled();
+    expect(mockPersistTerminalTruthAtomic).toHaveBeenCalledTimes(1);
+    const payload = mockPersistTerminalTruthAtomic.mock.calls[0][0] as Record<string, unknown>;
+    expect(payload.publicationState).toBe("advisory");
+    expect(payload.canonicalPublicationDecisionId).toMatch(/^cpd-v2-/);
+    expect(payload.selectedBodySha256).toMatch(/^[0-9a-f]{64}$/);
   });
 });
 
@@ -485,10 +574,11 @@ describe("REGRESSION-LOCK Bug-C — withheld → advisory promotion (substantive
     // Gate must have promoted withheld→advisory via the Task #1277 promotion path.
     expect(result.publicationState).toBe("advisory");
     expect(mockResolveTerminalOutcome).toHaveBeenCalledTimes(1);
-    // persistTerminalOutcome must have been called with the promoted advisory outcome.
-    expect(mockPersistTerminalOutcome).toHaveBeenCalledTimes(1);
-    const persistedOutcome = mockPersistTerminalOutcome.mock.calls[0][1] as Record<string, unknown>;
-    expect(persistedOutcome.publicationState).toBe("advisory");
+    expect(mockPersistTerminalOutcome).not.toHaveBeenCalled();
+    expect(mockPersistTerminalTruthAtomic).toHaveBeenCalledTimes(1);
+    const persistedPayload = mockPersistTerminalTruthAtomic.mock.calls[0][0] as Record<string, unknown>;
+    expect(persistedPayload.publicationState).toBe("advisory");
+    expect(persistedPayload.canonicalPublicationDecisionId).toMatch(/^cpd-v2-/);
   });
 });
 
@@ -684,7 +774,6 @@ describe("REGRESSION-LOCK Bug-H — finalization-rescue routes stale synth sessi
       sessionId: 1,
       publicationState: "advisory" as const,
     });
-    mockPersistTerminalTruthAtomic.mockResolvedValue(undefined);
     mockResolveTerminalOutcome.mockReturnValue({
       publicationState: "advisory" as const,
       status: "completed_with_errors",
@@ -849,7 +938,7 @@ describe("REGRESSION-LOCK Bug-I — sanitize writeback contract", () => {
     expect(needsWriteback(SUBSTANTIVE_360)).toBe(false);
   });
 
-  it("[GATE] persistCanonicalTerminalState calls updateSessionSynthesizedOutput when synth has BLOCK_* markers", async () => {
+  it("[GATE] persistCanonicalTerminalState seals the sanitized body through CPA when synth has BLOCK_* markers", async () => {
     // Session with BLOCK_*-prefixed synth — sanitization will change the body.
     // synthesisMs:1000 + synthesisStatus:"completed" satisfy the Task #1358
     // terminalization guard so the session is not overridden to failed/failed,
@@ -861,12 +950,15 @@ describe("REGRESSION-LOCK Bug-I — sanitize writeback contract", () => {
     // finalStatus="degraded" → _v2PubBase="advisory"; synth has markers → writeback fires.
     await persistCanonicalTerminalState(SESSION_ID, "finalizing", "degraded", "delivered");
 
-    // The gate must have called updateSessionSynthesizedOutput with the clean body.
-    expect(mockUpdateSessionSynthesizedOutput).toHaveBeenCalledTimes(1);
-    const [calledId, calledBody] = mockUpdateSessionSynthesizedOutput.mock.calls[0] as [number, string];
-    expect(calledId).toBe(SESSION_ID);
-    expect(containsBlockMarkers(calledBody)).toBe(false);
-    expect(calledBody.length).toBeGreaterThan(0);
+    // Positive output is now sealed by canonical publication authority. The
+    // legacy synthesized-output mirror is not a delivery source and must not
+    // be rewritten merely to publish the sanitized body.
+    expect(mockUpdateSessionSynthesizedOutput).not.toHaveBeenCalled();
+    expect(mockEnsureCanonicalPublicationDecision).toHaveBeenCalledTimes(1);
+    const persisted = mockPersistTerminalTruthAtomic.mock.calls[0][0] as Record<string, unknown>;
+    const selectedBody = String(persisted.selectedBody);
+    expect(containsBlockMarkers(selectedBody)).toBe(false);
+    expect(selectedBody.length).toBeGreaterThan(0);
   });
 
   it("[GATE] persistCanonicalTerminalState does NOT call updateSessionSynthesizedOutput when synth is already clean", async () => {

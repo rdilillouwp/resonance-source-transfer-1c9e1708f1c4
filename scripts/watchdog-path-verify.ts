@@ -50,10 +50,13 @@
  *          is excluded from the count).
  *
  * INVARIANTS VERIFIED (static check):
- *   STATIC-1  cleanupStaleSessions delegates to markSessionFailedWithRetry (no raw db.update)
- *   STATIC-2  markSessionFailedWithRetry uses COALESCE(publication_state, 'failed')
+ *   STATIC-1  cleanupStaleSessions transactionally claims finalizing ownership,
+ *             then delegates the terminal decision to markSessionFailedWithRetry
+ *   STATIC-2  markSessionFailedWithRetry uses the canonical non-delivery writer
+ *             and verifies its receipt against the durable terminal tuple
  *   STATIC-3  cleanupStaleSessions emits WATCHDOG_CANONICAL_FAILURE_CLOSURE event
- *   STATIC-4  the audit call is fire-and-forget (.catch(() => {})) — does not block cleanup
+ *   STATIC-4  success audit/credit side effects occur only after a confirmed
+ *             canonical receipt; a rejected receipt exits the candidate path
  *   STATIC-5  priorPublicationState field is present in the audit event details
  */
 
@@ -111,34 +114,33 @@ function extractFunctionBlock(src: string, fnName: string): string {
 
 /**
  * Extract the configured staleness threshold (minutes) for user sessions from
- * the cleanupStaleSessions source.  Looks for the canonical pattern:
- *   `new Date(Date.now() - N * 60 * 1000)`
- * where N is the minutes value for the progressCutoff variable.
+ * the cleanupStaleSessions source.  Looks for the canonical named constant:
+ *   `const USER_STALE_MS = N * 60 * 1000`
+ * and proves progressCutoff uses that constant.
  *
- * Returns null when parsing fails (caller should fall back to a safe default
- * and flag the extraction failure).
+ * Returns null when parsing fails; the caller fails closed in every mode.
  */
 function extractStalenessThresholdMinutes(storageSrc: string): number | null {
   const block = extractFunctionBlock(storageSrc, "cleanupStaleSessions");
   if (!block) return null;
-  // progressCutoff line pattern: `new Date(Date.now() - 15 * 60 * 1000)`
-  // Allow any whitespace and capture the leading numeric coefficient.
-  const m = block.match(/progressCutoff\s*=\s*new\s+Date\s*\(\s*Date\.now\s*\(\s*\)\s*-\s*(\d+)\s*\*\s*60\s*\*\s*1000\s*\)/);
-  if (!m) return null;
+  const m = block.match(/const\s+USER_STALE_MS\s*=\s*(\d+)\s*\*\s*60\s*\*\s*1000\s*;/);
+  const cutoffUsesNamedConstant =
+    /progressCutoff\s*=\s*new\s+Date\s*\(\s*Date\.now\s*\(\s*\)\s*-\s*USER_STALE_MS\s*\)/.test(block);
+  if (!m || !cutoffUsesNamedConstant) return null;
   return parseInt(m[1], 10);
 }
 
 const storageSrc = readFileSync(resolve(ROOT, "server/storage.ts"), "utf8");
 const extractedThresholdMinutes = extractStalenessThresholdMinutes(storageSrc);
 // Hard-fail if extraction fails: a wrong threshold would silently invalidate the test.
-if (extractedThresholdMinutes === null && mode !== "--static-check") {
+if (extractedThresholdMinutes === null) {
   console.error(
     "[ERROR] Could not extract cleanupStaleSessions staleness threshold from server/storage.ts. " +
     "Check that the progressCutoff pattern matches expectations.",
   );
   process.exit(1);
 }
-const THRESHOLD_MINUTES = extractedThresholdMinutes ?? 15; // static-check fallback only
+const THRESHOLD_MINUTES = extractedThresholdMinutes;
 
 // ── STATIC CODE ANALYSIS ──────────────────────────────────────────────────────
 
@@ -158,31 +160,55 @@ function runStaticCheck(): void {
 
   const results: Array<{ id: string; pass: boolean; detail: string }> = [];
 
-  // STATIC-1: cleanupStaleSessions must use a db.transaction to atomically write the
-  //           failure status and the audit log (Task #1716). markSessionFailedWithRetry
-  //           is NOT called directly because nested transactions require savepoints;
-  //           the canonical failure marking is reproduced inline inside the transaction.
-  //           A raw db.update(sessions) OUTSIDE a transaction is still prohibited.
-  const rawWriteOutsideTx = /db\.update\(\s*sessions\s*\)[\s\S]{0,400}?\.set\(\s*\{[^}]{0,300}?status\s*:\s*["']failed["']/.test(cleanupBlock);
-  const usesTransaction = cleanupBlock.includes("db.transaction");
+  // STATIC-1: watchdog ownership is claimed transactionally with a non-terminal
+  //           `finalizing` transition. The terminal decision is delegated to the
+  //           canonical receipt writer; cleanup must not write failed directly.
+  const usesClaimTransaction =
+    cleanupBlock.includes("db.transaction") &&
+    /status\s*:\s*["']finalizing["']/.test(cleanupBlock) &&
+    cleanupBlock.includes('action: "watchdog_terminal_claimed"');
+  const delegatesCanonicalTerminalWrite =
+    cleanupBlock.includes("this.markSessionFailedWithRetry(");
+  const containsRawFailedWrite =
+    /(?:db|tx)\.update\(\s*sessions\s*\)[\s\S]{0,500}?\.set\(\s*\{[^}]{0,400}?status\s*:\s*["']failed["']/.test(cleanupBlock);
   results.push({
     id: "STATIC-1",
-    pass: !rawWriteOutsideTx && usesTransaction,
-    detail: rawWriteOutsideTx
-      ? "cleanupStaleSessions contains raw db.update(sessions) outside a transaction with status=failed — must use db.transaction"
-      : !usesTransaction
-        ? "cleanupStaleSessions does not use db.transaction — failure marking and audit must be atomic"
-        : "cleanupStaleSessions uses db.transaction for atomic failure marking (no raw write outside transaction)",
+    pass: usesClaimTransaction && delegatesCanonicalTerminalWrite && !containsRawFailedWrite,
+    detail: !usesClaimTransaction
+      ? "cleanupStaleSessions does not transactionally claim finalizing ownership with watchdog_terminal_claimed"
+      : !delegatesCanonicalTerminalWrite
+        ? "cleanupStaleSessions does not delegate terminalization to markSessionFailedWithRetry"
+        : containsRawFailedWrite
+          ? "cleanupStaleSessions contains a raw failed-session write outside canonical terminal authority"
+          : "cleanupStaleSessions claims finalizing ownership, then delegates canonical terminalization without a raw failed write",
   });
 
-  // STATIC-2: markSessionFailedWithRetry uses COALESCE(publication_state, 'failed')
-  const hasCoalesce = /COALESCE\s*\(\s*publication_state\s*,\s*['"]failed['"]\s*\)/.test(msfwrBlock);
+  // STATIC-2: the delegated helper must use the canonical non-delivery writer,
+  //           validate its success receipt, and compare that receipt with the
+  //           durable failed tuple before reporting success.
+  const usesCanonicalNonDeliveryWriter =
+    msfwrBlock.includes("this.persistNonDeliveryTerminalDecision({") &&
+    msfwrBlock.includes('publicationState: "failed"') &&
+    msfwrBlock.includes('source: "storage.markSessionFailedWithRetry"');
+  const validatesReceiptIdentity =
+    msfwrBlock.includes("isSuccessfulTerminalTruthWriteReceipt(receipt)") &&
+    msfwrBlock.includes("receipt.sessionId !== sessionId") &&
+    msfwrBlock.includes("receipt.selectedBodySha256 !== emptyBodySha256");
+  const validatesDurableTuple =
+    msfwrBlock.includes('durable?.status !== "failed"') &&
+    msfwrBlock.includes('durable.publicationState !== "failed"') &&
+    msfwrBlock.includes("durable.terminalDecisionId !== receipt.canonicalPublicationDecisionId") &&
+    msfwrBlock.includes("durable.terminalDecisionBodySha256 !== receipt.selectedBodySha256");
   results.push({
     id: "STATIC-2",
-    pass: hasCoalesce,
-    detail: hasCoalesce
-      ? "markSessionFailedWithRetry uses COALESCE(publication_state, 'failed') — publication_state is never left NULL"
-      : "markSessionFailedWithRetry does NOT use COALESCE(publication_state, 'failed') — publication_state may be left NULL",
+    pass: usesCanonicalNonDeliveryWriter && validatesReceiptIdentity && validatesDurableTuple,
+    detail: !usesCanonicalNonDeliveryWriter
+      ? "markSessionFailedWithRetry does not use persistNonDeliveryTerminalDecision for failed publication"
+      : !validatesReceiptIdentity
+        ? "markSessionFailedWithRetry does not validate the canonical receipt identity and empty-body hash"
+        : !validatesDurableTuple
+          ? "markSessionFailedWithRetry does not bind the receipt to the durable failed terminal tuple"
+          : "markSessionFailedWithRetry verifies the canonical receipt and its exact durable failed tuple",
   });
 
   // STATIC-3: cleanupStaleSessions emits WATCHDOG_CANONICAL_FAILURE_CLOSURE
@@ -195,25 +221,28 @@ function runStaticCheck(): void {
       : "cleanupStaleSessions does NOT emit WATCHDOG_CANONICAL_FAILURE_CLOSURE — audit trail broken",
   });
 
-  // STATIC-4: the audit call for WATCHDOG_CANONICAL_FAILURE_CLOSURE is written inside
-  //           the db.transaction alongside the status update (Task #1716). The old
-  //           fire-and-forget pattern (.catch(() => {})) was replaced with structured
-  //           error handling: the audit log commits with the status update or rolls back
-  //           together. Both writes are atomic.
+  // STATIC-4: success audit and refund side effects must be unreachable when
+  //           the delegated writer rejects or cannot confirm its receipt.
+  const terminalCallIdx = cleanupBlock.indexOf("this.markSessionFailedWithRetry(");
+  const terminalGuardIdx = cleanupBlock.indexOf("if (!terminalCommitted)", terminalCallIdx);
   const auditIdx = cleanupBlock.indexOf("WATCHDOG_CANONICAL_FAILURE_CLOSURE");
-  // Find where in the block the audit action string appears, then scan backwards (and
-  // forward within 800 chars) to confirm it is inside a db.transaction block.
-  const auditContext = cleanupBlock.slice(Math.max(0, auditIdx - 300), auditIdx + 500);
-  const isInsideTx = auditContext.includes("db.transaction") || auditContext.includes("tx.insert") || auditContext.includes("tx.update");
-  const isFireAndForget = /\.catch\(\s*\(\s*\)\s*=>\s*\{\s*\}\s*\)/.test(cleanupBlock.slice(auditIdx, auditIdx + 500));
+  const refundIdx = cleanupBlock.indexOf("this.restoreSessionCredits(", auditIdx);
+  const rejectedBranch = terminalGuardIdx >= 0 && auditIdx > terminalGuardIdx
+    ? cleanupBlock.slice(terminalGuardIdx, auditIdx)
+    : "";
+  const successIsReceiptGated =
+    terminalCallIdx >= 0 &&
+    terminalGuardIdx > terminalCallIdx &&
+    auditIdx > terminalGuardIdx &&
+    refundIdx > auditIdx &&
+    rejectedBranch.includes('action: "watchdog_terminal_commit_rejected"') &&
+    rejectedBranch.includes("continue;");
   results.push({
     id: "STATIC-4",
-    pass: isInsideTx && !isFireAndForget,
-    detail: !isInsideTx
-      ? "audit call is NOT inside db.transaction — Task #1716 requires atomic commit with status update"
-      : isFireAndForget
-        ? "audit call uses .catch(() => {}) fire-and-forget — Task #1716 requires structured error handling inside db.transaction"
-        : "audit call is inside db.transaction (atomic with status update) — not fire-and-forget",
+    pass: successIsReceiptGated,
+    detail: successIsReceiptGated
+      ? "success audit and refund follow the confirmed canonical receipt; rejection is audited and exits before success side effects"
+      : "success audit/refund is not structurally fenced behind a confirmed canonical receipt and rejection continue path",
   });
 
   // STATIC-5: audit event details include priorPublicationState field

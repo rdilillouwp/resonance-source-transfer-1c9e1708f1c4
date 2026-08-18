@@ -58,8 +58,11 @@ export async function reclaimStaleSessionFinalization(
       return { claimed: false, watchdogClaimId };
     }
 
-    // ── Step 2: Short-circuit on terminal status ──────────────────────────
-    if (isTerminalSessionStatus(String(session.status ?? ""))) {
+    // ── Step 2: Short-circuit on terminal or recoverably parked status ────
+    // `interrupted` is nonterminal so it can be resumed, but a generic stale
+    // finalization watchdog must never reclaim/finalize it before that resume.
+    const observedStatus = String(session.status ?? "");
+    if (observedStatus === "interrupted" || isTerminalSessionStatus(observedStatus)) {
       return { claimed: false, watchdogClaimId };
     }
 

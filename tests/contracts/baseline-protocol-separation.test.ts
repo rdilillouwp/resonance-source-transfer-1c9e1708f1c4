@@ -305,25 +305,23 @@ describe("Contract: Task #1193 baseline-protocol separation", () => {
       expect(routesSrc).not.toMatch(regressionPattern);
     });
 
-    it("V2 passthrough branch sources answer from synthesizedOutput only (not standardOutput)", () => {
-      // The post-fix branch must read synthesizedOutput WITHOUT a
-      // baseline fallback. Pin the exact assignment so future drift
-      // (e.g. re-adding `|| session.standardOutput` "for safety") is
-      // caught at the contract layer rather than in production.
-      expect(routesSrc).toContain(
-        'viewFinalPublicAnswer = (session.synthesizedOutput || "") as string;',
-      );
+    it("public status delivery sources answer from the canonical publication only", () => {
+      // CPA-V1 removed the legacy synthesized-output passthrough entirely.
+      // Public callers must now receive the exact active-publication bytes.
+      expect(routesSrc).toContain("const delivery = statusPublicDelivery!;");
+      expect(routesSrc).toContain("protocolOutput = delivery.body;");
     });
 
-    it("protocolOutput slot is sourced from viewFinalPublicAnswer (single source of truth)", () => {
-      // The /view payload exposes `protocolOutput` and (via the
-      // attached PublicResponse) `publicResponse.answer`. Both must
-      // resolve from the same canonical variable so audit harnesses
-      // that read either field get an identical answer. This pin
-      // ensures the route does not accidentally split the two sources.
-      expect(routesSrc).toContain(
-        "let protocolOutput: string | null = viewFinalPublicAnswer;",
-      );
+    it("public protocolOutput cannot fall back to standardOutput", () => {
+      const protocolAnchor = routesSrc.indexOf("let protocolOutput: string | null = null;");
+      const publicBranchStart = routesSrc.lastIndexOf("if (!isAdmin) {", protocolAnchor);
+      const adminBranchStart = routesSrc.indexOf("} else if (isTerminal) {", publicBranchStart);
+      expect(protocolAnchor).toBeGreaterThanOrEqual(0);
+      expect(publicBranchStart).toBeGreaterThanOrEqual(0);
+      expect(adminBranchStart).toBeGreaterThan(publicBranchStart);
+      const publicBranch = routesSrc.slice(publicBranchStart, adminBranchStart);
+      expect(publicBranch).toContain("protocolOutput = delivery.body;");
+      expect(publicBranch).not.toMatch(/protocolOutput\s*=\s*[^;]*standardOutput/);
     });
   });
 
@@ -371,11 +369,9 @@ describe("Contract: Task #1193 baseline-protocol separation", () => {
       }
     });
 
-    it("verification-share V2 fallback sources answer from synthesizedOutput only (no standardOutput)", () => {
-      // Lock the V2-no-envelope branch on the verify-share route.
-      // The post-fix branch reads `matchedSession.synthesizedOutput || null`.
-      // The forbidden regression is any expression that ORs with
-      // `matchedSession.standardOutput` here.
+    it("verification-share protocol output uses exact canonical-publication bytes", () => {
+      // CPA-V1 removed every verification-share synthesis fallback. The route
+      // must resolve one canonical delivery and expose its body unchanged.
       const start = routesSrc.indexOf('app.get("/api/public/v/:verificationId"');
       const afterStart = routesSrc.slice(start + 1);
       const nextRouteRel = afterStart.search(/\n\s*app\.(get|post|put|patch|delete)\(/);
@@ -386,10 +382,8 @@ describe("Contract: Task #1193 baseline-protocol separation", () => {
       expect(block).not.toMatch(
         /matchedSession\.synthesizedOutput\s*\|\|\s*matchedSession\.standardOutput/,
       );
-      // Confirm the V2 passthrough branch is present.
-      expect(block).toContain(
-        "protocolOutput = matchedSession.synthesizedOutput || null;",
-      );
+      expect(block).toContain("const publicDelivery = await resolveCanonicalRoutePublicDelivery(matchedSession);");
+      expect(block).toContain("const protocolOutput: string = publicDelivery.body;");
     });
 
     it("verification-share payload exposes baseline as a SEPARATE field (not as protocol answer)", () => {

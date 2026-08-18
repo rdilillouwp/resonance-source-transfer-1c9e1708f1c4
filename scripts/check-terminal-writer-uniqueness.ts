@@ -35,6 +35,7 @@
 import { execSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
+import { TERMINAL_STATUSES } from "../server/lib/runtime/status-taxonomy";
 
 interface WriterHit {
   file: string;
@@ -84,6 +85,16 @@ const TERMINAL_COLUMN_PATTERNS: string[] = [
   "release_status\\s*:",
   "certificationStatus\\s*:",
   "certification_status\\s*:",
+  // Durable canonical terminal decision receipt. These four columns must be
+  // created in the same physical transaction as the terminal tuple.
+  "terminalDecisionId\\s*:",
+  "terminalDecisionBodySha256\\s*:",
+  "terminalCommittedAt\\s*:",
+  "terminalCommitSource\\s*:",
+  "terminal_decision_id\\s*:",
+  "terminal_decision_body_sha256\\s*:",
+  "terminal_committed_at\\s*:",
+  "terminal_commit_source\\s*:",
 ];
 
 // Payload-scope-only patterns. These are call shapes whose argument
@@ -107,7 +118,7 @@ const PAYLOAD_SCOPE_ONLY_PATTERNS: string[] = [
 const TERMINAL_CALL_SITE_PATTERNS: string[] = [
   "storage\\.updateSessionPublicationState\\(",
   "storage\\.updateSessionFinalizationStatus\\(",
-  "storage\\.persistTerminalTruthAtomic\\(",
+  "(?:storage|this)\\.persistTerminalTruthAtomic\\(",
   // Direct terminal status writes (literal terminal status arg).
   'storage\\.updateSessionStatus\\([^)]*(failed|completed_with_errors|completed|hardlocked)',
   // Task #1058 (post-validator-rev4): variable-driven status arg —
@@ -127,7 +138,6 @@ const TERMINAL_CALL_SITE_PATTERNS: string[] = [
 // fixtures. NO grandfathered runtime entries. Every other runtime file
 // must avoid matching the terminal-column patterns at all.
 const ALLOWED_PREFIXES: string[] = [
-  "server/lib/runtime/terminal-outcome/",
   "server/lib/runtime/session-state-transitions.ts",
   "shared/",
   "tests/",
@@ -190,6 +200,8 @@ const ALLOWED_PREFIXES: string[] = [
 // scanner behavior.
 // ─────────────────────────────────────────────────────────────────────────
 const STORAGE_TS_PATH = "server/storage.ts";
+const TERMINAL_STATUS_SET = new Set<string>(TERMINAL_STATUSES);
+const STORAGE_NONTERMINAL_STATUS_SET_SITE = 2129;
 
 interface StorageWriteSite {
   /** First line of this specific write's bracket-matched extent (inclusive). */
@@ -208,7 +220,7 @@ interface StorageWriteLedgerEntry {
   testRef: string;
 }
 
-export const STORAGE_TS_TERMINAL_WRITE_LEDGER: StorageWriteLedgerEntry[] = [
+const HISTORICAL_STORAGE_TS_TERMINAL_WRITE_LEDGER: StorageWriteLedgerEntry[] = [
   {
     method: "updateSessionStatus",
     sites: [
@@ -801,6 +813,38 @@ export const STORAGE_TS_TERMINAL_WRITE_LEDGER: StorageWriteLedgerEntry[] = [
   },
 ];
 
+// P0 single-physical-writer ledger. Historical entries above are retained only
+// as migration documentation and are deliberately not consulted by the
+// scanner. No guarded fallback or repair writer is allow-listed anymore.
+export const STORAGE_TS_TERMINAL_WRITE_LEDGER: StorageWriteLedgerEntry[] = [
+  {
+    method: "persistTerminalTruthAtomic",
+    sites: [
+      {
+        startLine: 6738,
+        endLine: 6756,
+        note: "atomic publication-state tuple write",
+      },
+      {
+        startLine: 6806,
+        endLine: 6813,
+        note: "atomic final/output/failure tuple write",
+      },
+      {
+        startLine: 6828,
+        endLine: 6846,
+        note: "atomic session status plus durable decision/body receipt write",
+      },
+    ],
+    classification: "canonical-writer-internal",
+    justification:
+      "The sole physical sessions terminal-tuple writer. All three sites run " +
+      "inside one transaction and commit the publication, finalization, status, " +
+      "and immutable decision/body receipt together.",
+    testRef: "tests/unit/runtime/terminal-writer-collapse-p0.test.ts",
+  },
+];
+
 export function isStorageTsLedgerCovered(file: string, line: number): boolean {
   if (normalizePath(file) !== STORAGE_TS_PATH) return false;
   return STORAGE_TS_TERMINAL_WRITE_LEDGER.some((entry) =>
@@ -935,6 +979,48 @@ function normalizePath(p: string): string {
 function isAllowedPath(rel: string): boolean {
   const n = normalizePath(rel);
   return ALLOWED_PREFIXES.some((p) => n.startsWith(p));
+}
+
+function nearestNamedFunction(filePath: string, lineNumber: number): string | null {
+  const lines = readLines(filePath);
+  for (let index = Math.min(lineNumber - 1, lines.length - 1); index >= 0; index--) {
+    const line = lines[index];
+    const declaration = line.match(
+      /(?:export\s+)?(?:async\s+)?function\s+([A-Za-z_$][\w$]*)\s*\(|^\s*(?:public\s+|private\s+|protected\s+)?async\s+([A-Za-z_$][\w$]*)\s*\(/,
+    );
+    if (declaration) return declaration[1] ?? declaration[2] ?? null;
+  }
+  return null;
+}
+
+/** Exact production callsites permitted to invoke the physical writer. */
+export function isSanctionedAtomicTerminalCallsite(
+  filePath: string,
+  lineNumber: number,
+  excerpt: string,
+): boolean {
+  const normalized = normalizePath(filePath);
+  const owner = nearestNamedFunction(filePath, lineNumber);
+  if (
+    normalized ===
+      "server/lib/runtime/terminal-outcome/canonical-publication-decision.ts" &&
+    owner === "persistCanonicalPublicationDecision" &&
+    /storage\.persistTerminalTruthAtomic\s*\(/.test(excerpt)
+  ) {
+    return true;
+  }
+  if (
+    normalized === "server/lib/runtime/terminal-outcome/persist-terminal-outcome.ts" &&
+    owner === "persistSealedTerminalTruth" &&
+    /storage\.persistTerminalTruthAtomic\s*\(/.test(excerpt)
+  ) {
+    return true;
+  }
+  return (
+    normalized === STORAGE_TS_PATH &&
+    owner === "persistNonDeliveryTerminalDecision" &&
+    /this\.persistTerminalTruthAtomic\s*\(/.test(excerpt)
+  );
 }
 
 const _fileCache = new Map<string, string[]>();
@@ -1171,6 +1257,7 @@ export function computePayloadRanges(
   const ranges: Array<[number, number]> = [];
   for (const startLine of callLines) {
     if (startLine < 1 || startLine > lines.length) continue;
+    if (/^\s*(?:\/\/|\*|\/\*)/.test(lines[startLine - 1])) continue;
     let depth = 0;
     let started = false;
     let inStr: string | null = null;
@@ -1285,6 +1372,66 @@ function main(): number {
     return null;
   };
 
+  // sessions.status is part of the canonical tuple too. A blanket `status:`
+  // pattern would confuse phase/benchmark/entity updates, so bind status hits
+  // specifically to `.update(sessions).set(...)` payloads. Literal
+  // non-terminal states are allowed; computed states are rejected except for
+  // the one guarded generic non-terminal mutator and the canonical writer site.
+  const sessionSetRangesByFile = new Map<string, Array<[number, number]>>();
+  for (const updateHit of rgPattern("\\.update\\(sessions\\)")) {
+    const lines = readLines(updateHit.file);
+    let setLine: number | null = null;
+    for (
+      let line = updateHit.line;
+      line <= Math.min(lines.length, updateHit.line + 20);
+      line++
+    ) {
+      if (lines[line - 1]?.includes(".set(")) {
+        setLine = line;
+        break;
+      }
+    }
+    if (setLine === null) continue;
+    const ranges = sessionSetRangesByFile.get(updateHit.file) ?? [];
+    ranges.push(...computePayloadRanges(updateHit.file, [setLine], ".set("));
+    sessionSetRangesByFile.set(updateHit.file, ranges);
+  }
+  const containingSessionSet = (
+    file: string,
+    line: number,
+  ): [number, number] | null => {
+    for (const range of sessionSetRangesByFile.get(file) ?? []) {
+      if (line >= range[0] && line <= range[1]) return range;
+    }
+    return null;
+  };
+  for (const hit of rgPattern("\\bstatus\\s*:")) {
+    if (isAllowedPath(hit.file)) continue;
+    const sessionSet = containingSessionSet(hit.file, hit.line);
+    if (!sessionSet) continue;
+    if (isStorageTsLedgerCovered(hit.file, hit.line)) continue;
+    const literal = hit.excerpt.match(/\bstatus\s*:\s*["']([^"']+)["']/)?.[1] ?? null;
+    if (literal !== null && !TERMINAL_STATUS_SET.has(literal)) continue;
+    if (
+      normalizePath(hit.file) === STORAGE_TS_PATH &&
+      hit.line === STORAGE_NONTERMINAL_STATUS_SET_SITE &&
+      /\bstatus\s*,?/.test(hit.excerpt)
+    ) {
+      const guardWindow = readLines(hit.file).slice(2076, hit.line).join("\n");
+      if (
+        guardWindow.includes("TERMINAL_GUARD_STATUS_SET.has(status as never)") &&
+        guardWindow.includes('status === "degraded"') &&
+        guardWindow.includes("throw new Error(message)")
+      ) {
+        continue;
+      }
+    }
+    flagged.push({
+      ...hit,
+      excerpt: `[sessions.status terminal/computed write outside canonical writer] ${hit.excerpt}`,
+    });
+  }
+
   for (const pat of TERMINAL_COLUMN_PATTERNS) {
     const hits = rgPattern(pat);
     for (const h of hits) {
@@ -1308,13 +1455,14 @@ function main(): number {
       // braces. This keeps a single targeted marker per write site
       // instead of one-marker-per-property bulk slop.
       if (hasAllowMarker(h.file, range[0])) continue;
-      // Column-pattern hits inside a persistTerminalTruthAtomic(...)
-      // payload are the required call ARGUMENTS to the canonical V2
-      // chokepoint — they are not direct DB writes. Exempt them: the
-      // implementation of persistTerminalTruthAtomic (in storage.ts,
-      // which IS ledger-covered) performs the actual write.
+      // Payload fields passed to the physical writer are permitted only from
+      // the three exact sanctioned owners. Merely calling the chokepoint does
+      // not confer tuple-construction authority on an arbitrary runtime file.
       const rangeStartLine = readLines(h.file)[range[0] - 1] ?? "";
-      if (/storage\.persistTerminalTruthAtomic\s*\(/.test(rangeStartLine)) continue;
+      if (
+        /(?:storage|this)\.persistTerminalTruthAtomic\s*\(/.test(rangeStartLine) &&
+        isSanctionedAtomicTerminalCallsite(h.file, range[0], rangeStartLine)
+      ) continue;
       flagged.push(h);
     }
   }
@@ -1332,16 +1480,18 @@ function main(): number {
   // separately enforces that the arguments are valid terminal-truth
   // values. Exempt persistTerminalTruthAtomic call sites from this
   // additional call-site-presence check.
-  const CHOKEPOINT_PATTERN_RE = /storage\.persistTerminalTruthAtomic\s*\(/;
+  const CHOKEPOINT_PATTERN_RE = /(?:storage|this)\.persistTerminalTruthAtomic\s*\(/;
   for (const h of callSiteHitsAll) {
     if (isAllowedPath(h.file)) continue;
+    if (isLikelyTypeDeclOrSignature(h.excerpt)) continue;
     // Task #2321 — see rationale on the column-pattern loop above.
     if (isStorageTsLedgerCovered(h.file, h.line)) continue;
     if (isInsideAllowBlock(h.file, h.line)) continue;
     if (hasAllowMarker(h.file, h.line)) continue;
-    // Calling persistTerminalTruthAtomic is going THROUGH the chokepoint;
-    // exempt the call site itself (payload contents are still scanned).
-    if (CHOKEPOINT_PATTERN_RE.test(h.excerpt)) continue;
+    if (
+      CHOKEPOINT_PATTERN_RE.test(h.excerpt) &&
+      isSanctionedAtomicTerminalCallsite(h.file, h.line, h.excerpt)
+    ) continue;
     flagged.push(h);
   }
 

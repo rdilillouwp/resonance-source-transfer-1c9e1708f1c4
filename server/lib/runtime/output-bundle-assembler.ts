@@ -1,7 +1,6 @@
 import { storage } from "../../storage";
 import type { OutputBundle, LiteralObservation, SymbolicInterpretation, CopyVariants, TitleSuggestions, TagBlocks, IdentityStatus, LegalTier, PsychologicalProfile, PsychPhaseSection, CanonicalValidationResult, CanonicalAuditLog, IsolationCheck, Asset } from "@shared/canonical-types";
 import type { AuditLog } from "@shared/schema";
-import { isTerminalOutcomeV2Enabled } from "./terminal-outcome/feature-flag";
 import { publicationStateToValidationResult, isTerminalOutcomePublicationState } from "@shared/terminal-outcome";
 
 function extractSection(text: string, heading: string): string {
@@ -377,7 +376,7 @@ export async function assembleOutputBundle(sessionId: number): Promise<void> {
   const userOverrides = allLogs.filter(l => l.action === "user_override").length;
   const logicTests = allLogs.filter(l => l.action === "validation_run").length;
 
-  // Task #1049 — under V2, derive `passed` from publicationState through the
+  // Task #1049 — derive `passed` from canonical publicationState through the
   // canonical mapping (CERTIFIED → passed, ADVISORY/WITHHELD/FAILED → not
   // passed). Legacy heuristic (status === "completed") flips the wrong way
   // when status was downgraded to completed_with_errors but the bundle is
@@ -385,7 +384,6 @@ export async function assembleOutputBundle(sessionId: number): Promise<void> {
   // typed guard `isTerminalOutcomePublicationState` to narrow the column
   // value before mapping; never use `as any` here.
   const v2PassedOverride = (() => {
-    if (!isTerminalOutcomeV2Enabled()) return null;
     const pub = session.publicationState;
     if (!pub || !isTerminalOutcomePublicationState(pub)) return null;
     return publicationStateToValidationResult(pub) === "CERTIFIED";

@@ -28,6 +28,7 @@ import {
   readCookie,
 } from "./http";
 import type { SessionLivenessSnapshot } from "../../shared/session-liveness";
+import { SessionPollResponseSchema } from "../../shared/session-poll-schema";
 import {
   assertCollectiveCanaryComplete,
   parseCollectiveCanaryAccounting,
@@ -35,6 +36,7 @@ import {
 } from "./collective-plan-accounting";
 import {
   createFinalizationLivelockState,
+  deriveFinalizationExecutionOwnership,
   observeFinalizationLivelock,
   type FinalizationLivelockState,
 } from "./finalization-livelock-detector";
@@ -53,6 +55,7 @@ interface PhaseModelsResponse {
     at?: unknown;
     ageMs?: unknown;
   } | null;
+  phaseRoute?: unknown;
   collectivePlanExecution?: {
     status?: unknown;
     completedPhaseIds?: unknown;
@@ -100,10 +103,18 @@ interface PublicationPayload {
 }
 
 interface PollResponse {
+  endpointState?: "pending" | "published" | "terminal_failed" | "terminal_withheld" | "terminal_integrity_error";
   publicationState?: string | null;
   status?: string | null;
   publicResponse?: { answer?: string | null } | null;
   publication?: PublicationPayload | null;
+}
+
+export function readCanonicalPublicAnswer(poll: PollResponse | null): string {
+  if (!poll?.publicResponse) return "";
+  const presentation = (poll.publicResponse as { presentation?: { resolvedPublicAnswer?: unknown } | null }).presentation;
+  if (typeof presentation?.resolvedPublicAnswer === "string") return presentation.resolvedPublicAnswer;
+  return typeof poll.publicResponse.answer === "string" ? poll.publicResponse.answer : "";
 }
 
 interface HealthResponse {
@@ -129,6 +140,7 @@ interface TimingRecord {
 }
 
 const TERMINAL_PUBLICATION_STATES = new Set(["certified", "advisory", "withheld", "failed"]);
+const TERMINAL_ENDPOINT_STATES = new Set(["published", "terminal_failed", "terminal_withheld", "terminal_integrity_error"]);
 const DELIVERABLE_PUBLICATION_STATES = new Set(["certified", "advisory"]);
 const REQUIRED_TIMING_FIELDS = [
   "llm_duration_ms",
@@ -148,25 +160,22 @@ const model = process.env.RESONANCE_CANARY_MODEL?.trim() || undefined;
 const canaryPrompt = process.env.RESONANCE_CANARY_PROMPT ??
   "I need to decide whether to renew a vendor contract this week. The renewal saves $18,000 per year, but the vendor has missed two support SLAs. Give me a direct recommendation, the key tradeoff, what evidence would change it, and do not claim you contacted or verified anything live.";
 const canaryPromptSha256 = sha256Text(canaryPrompt);
-// Session lifetime is heartbeat-governed, not wall-clock-governed.
-// A healthy run may take arbitrarily long; the canary fails only when durable
-// runtime liveness goes stale. Keep this threshold comfortably above the 30 s
-// heartbeat cadence while remaining strict enough to surface a dead pipeline.
+// Heartbeats diagnose stalls but may themselves be emitted by a wedged loop.
+// Therefore every canary also has an absolute, operator-configurable ceiling.
 const stallTimeoutMs = Number(process.env.RESONANCE_CANARY_STALL_TIMEOUT_MS ?? 180_000);
+const absoluteWallTimeoutMs = Number(process.env.RESONANCE_CANARY_TIMEOUT_MS ?? 75 * 60_000);
 const livenessPollMs = Number(process.env.RESONANCE_CANARY_LIVENESS_POLL_MS ?? 10_000);
 const pollMs = Number(process.env.RESONANCE_CANARY_POLL_MS ?? 2_000);
 const bootTimeoutMs = Number(process.env.RESONANCE_CANARY_BOOT_TIMEOUT_MS ?? 120_000);
 const finalizationLivelockTimeoutMs = Number(process.env.RESONANCE_CANARY_FINALIZATION_LIVELOCK_MS ?? 90_000);
 const finalizationLivelockMinimumObservations = Number(process.env.RESONANCE_CANARY_FINALIZATION_LIVELOCK_POLLS ?? 6);
 if (!Number.isFinite(stallTimeoutMs) || stallTimeoutMs <= 0) throw new Error("RESONANCE_CANARY_STALL_TIMEOUT_MS must be > 0");
+if (!Number.isFinite(absoluteWallTimeoutMs) || absoluteWallTimeoutMs <= 0) throw new Error("RESONANCE_CANARY_TIMEOUT_MS must be > 0");
 if (!Number.isFinite(livenessPollMs) || livenessPollMs <= 0) throw new Error("RESONANCE_CANARY_LIVENESS_POLL_MS must be > 0");
 if (!Number.isFinite(pollMs) || pollMs <= 0) throw new Error("RESONANCE_CANARY_POLL_MS must be > 0");
 if (!Number.isFinite(bootTimeoutMs) || bootTimeoutMs <= 0) throw new Error("RESONANCE_CANARY_BOOT_TIMEOUT_MS must be > 0");
 if (!Number.isFinite(finalizationLivelockTimeoutMs) || finalizationLivelockTimeoutMs <= 0) throw new Error("RESONANCE_CANARY_FINALIZATION_LIVELOCK_MS must be > 0");
 if (!Number.isFinite(finalizationLivelockMinimumObservations) || finalizationLivelockMinimumObservations < 2) throw new Error("RESONANCE_CANARY_FINALIZATION_LIVELOCK_POLLS must be >= 2");
-if (process.env.RESONANCE_CANARY_TIMEOUT_MS?.trim()) {
-  console.warn("[readiness-canary] RESONANCE_CANARY_TIMEOUT_MS is deprecated and ignored; session lifetime is governed by durable liveness freshness.");
-}
 
 // When invoked from the readiness orchestrator (RESONANCE_ALLOW_DIRTY=1), skip
 // the clean-tree check — the orchestrator already validated the tree at startup.
@@ -422,6 +431,10 @@ try {
   let finalizationLivelockState: FinalizationLivelockState = createFinalizationLivelockState();
 
   while (true) {
+    const wallElapsedMs = Date.now() - pollingStartedAtMs;
+    if (wallElapsedMs >= absoluteWallTimeoutMs) {
+      throw new Error(`CANARY_ABSOLUTE_WALL_TIMEOUT session=${sessionId} elapsed_ms=${wallElapsedMs} ceiling_ms=${absoluteWallTimeoutMs}`);
+    }
     pollIndex += 1;
     const poll = await fetchJson<PollResponse>(
       `${baseUrl}/api/sessions/${sessionId}/public-response`,
@@ -433,17 +446,27 @@ try {
     if (poll.status === 401 || poll.status === 403) {
       throw new Error(`Authenticated poll was rejected with HTTP ${poll.status}`);
     }
+    if (!poll.ok) {
+      throw new Error(`PUBLIC_RESPONSE_POLL_FAILED session=${sessionId} http=${poll.status}`);
+    }
     if (poll.ok && poll.json) {
+      const pollContract = SessionPollResponseSchema.safeParse(poll.json);
+      if (!pollContract.success) {
+        throw new Error(
+          `PUBLIC_RESPONSE_CONTRACT_INVALID session=${sessionId} ` +
+          `${pollContract.error.issues.map((issue) => `${issue.path.join(".")}:${issue.message}`).join("; ")}`,
+        );
+      }
+      const endpointState = poll.json.endpointState ?? null;
       const state = poll.json.publicationState ?? null;
-      const answer = typeof poll.json.publicResponse?.answer === "string"
-        ? poll.json.publicResponse.answer
-        : "";
+      const answer = readCanonicalPublicAnswer(poll.json);
       const publicationContent = typeof poll.json.publication?.content === "string"
         ? poll.json.publication.content
         : "";
       pollTimeline.push({
         at: new Date().toISOString(),
         status: poll.json.status ?? null,
+        endpoint_state: endpointState,
         publication_state: state,
         answer_length: answer.length,
         publication_length: publicationContent.length,
@@ -454,7 +477,10 @@ try {
         throw new Error(`Canonical answer bytes were exposed before sealed publication (state=${state ?? "null"})`);
       }
       finalPoll = poll.json;
-      if (TERMINAL_PUBLICATION_STATES.has(state ?? "")) break;
+      if (endpointState === "terminal_integrity_error") {
+        throw new Error(`PUBLIC_RESPONSE_TERMINAL_INTEGRITY_ERROR session=${sessionId} publication_state=${state ?? "null"}`);
+      }
+      if (TERMINAL_ENDPOINT_STATES.has(endpointState ?? "")) break;
     }
 
     const nowMs = Date.now();
@@ -482,6 +508,24 @@ try {
           const _completedIds = Array.isArray(_collective?.completedPhaseIds) ? _collective!.completedPhaseIds as unknown[] : null;
           const _failedIds = Array.isArray(_collective?.failedPhaseIds) ? _collective!.failedPhaseIds as unknown[] : null;
           const _missingIds = Array.isArray(_collective?.missingPhaseIds) ? _collective!.missingPhaseIds as unknown[] : null;
+          const _phaseRoute = Array.isArray(livenessResponse.json.phaseRoute)
+            ? livenessResponse.json.phaseRoute as unknown[]
+            : null;
+          const _currentPhaseIndex = typeof _terminalization?.currentPhaseIndex === "number" && Number.isInteger(_terminalization.currentPhaseIndex)
+            ? _terminalization.currentPhaseIndex
+            : null;
+          const _finalizationClaimedBy = typeof _terminalization?.finalizationClaimedBy === "string"
+            ? _terminalization.finalizationClaimedBy
+            : null;
+          const _executionOwnershipState = deriveFinalizationExecutionOwnership({
+            livenessAction: lastLiveness?.action ?? null,
+            livenessAgeMs: lastLiveness?.ageMs ?? null,
+            freshnessThresholdMs: stallTimeoutMs,
+            finalizationClaimedBy: _finalizationClaimedBy,
+            collectivePlanExecutionStatus: typeof _collective?.status === "string" ? _collective.status : null,
+            currentPhaseIndex: _currentPhaseIndex,
+            plannedPhaseCount: _phaseRoute?.length ?? null,
+          });
           const _livelockResult = observeFinalizationLivelock(
             finalizationLivelockState,
             {
@@ -495,7 +539,8 @@ try {
               failedCount: _failedIds?.length ?? null,
               missingCount: _missingIds?.length ?? null,
               terminalStateLocked: _terminalization?.terminalStateLocked === true,
-              finalizationClaimedBy: typeof _terminalization?.finalizationClaimedBy === "string" ? _terminalization.finalizationClaimedBy : null,
+              finalizationClaimedBy: _finalizationClaimedBy,
+              executionOwnershipState: _executionOwnershipState,
             },
             Date.now(),
             finalizationLivelockTimeoutMs,
@@ -547,14 +592,14 @@ try {
           `last_age_ms=${lastLiveness?.ageMs ?? "null"} ` +
           `stall_threshold_ms=${stallTimeoutMs} ` +
           `liveness_http=${lastLivenessHttpFailure ?? "ok"}. ` +
-          `Total wall-clock runtime is not a failure criterion.`,
+          `Durable-liveness freshness and the absolute canary wall-clock ceiling are independent failure criteria.`,
         );
       }
     }
 
     await new Promise((resolve) => setTimeout(resolve, pollMs));
   }
-  if (!finalPoll || !TERMINAL_PUBLICATION_STATES.has(finalPoll.publicationState ?? "")) {
+  if (!finalPoll || !TERMINAL_ENDPOINT_STATES.has(finalPoll.endpointState ?? "")) {
     throw new Error("Canary ended without a sealed terminal publication");
   }
   await updateCurrentHeadCanaryObserver({
@@ -571,12 +616,13 @@ try {
   });
 
   const publicationState = finalPoll.publicationState ?? "";
-  if (!DELIVERABLE_PUBLICATION_STATES.has(publicationState)) {
-    throw new Error(`Canary ended in non-deliverable publicationState=${publicationState || "null"}`);
+  if (finalPoll.endpointState !== "published" || !DELIVERABLE_PUBLICATION_STATES.has(publicationState)) {
+    throw new Error(
+      `Canary ended in non-deliverable endpointState=${finalPoll.endpointState ?? "missing"} ` +
+      `publicationState=${publicationState || "null"}`,
+    );
   }
-  const answer = typeof finalPoll.publicResponse?.answer === "string"
-    ? finalPoll.publicResponse.answer
-    : "";
+  const answer = readCanonicalPublicAnswer(finalPoll);
   const publicationContent = typeof finalPoll.publication?.content === "string"
     ? finalPoll.publication.content
     : "";
@@ -774,9 +820,10 @@ const manifest = {
   session_id: sessionId,
   observer_reused_existing_session: reusedInterruptedSession,
   prompt_sha256: canaryPromptSha256,
+  endpoint_state: finalPoll?.endpointState ?? null,
   publication_state: finalPoll?.publicationState ?? null,
   publication_id: finalPoll?.publication?.publicationId ?? null,
-  public_answer_sha256: finalPoll?.publicResponse?.answer ? sha256Text(finalPoll.publicResponse.answer) : null,
+  public_answer_sha256: readCanonicalPublicAnswer(finalPoll) ? sha256Text(readCanonicalPublicAnswer(finalPoll)) : null,
   phase_passed_count: phasePassedCount,
   raw_phase_passed_event_count: collectiveAccounting?.rawPhasePassedEventCount ?? phasePassedCount,
   semantic_rerun_count: collectiveAccounting?.semanticRerunCount ?? 0,

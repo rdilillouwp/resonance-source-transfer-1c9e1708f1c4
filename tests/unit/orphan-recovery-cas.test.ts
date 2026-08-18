@@ -5,15 +5,15 @@
 // sweep introduced by Task #2361.
 //
 // Test taxonomy:
-//   ORC-01  Baseline recovery: eligible session → recovered via V1 path
+//   ORC-01  Baseline recovery: eligible session → canonical receipt path
 //   ORC-02  Non-null publicationState → V2 resolver excludes session
 //   ORC-03  Non-null terminalTruthSnapshot → V2 resolver excludes session
 //   ORC-04  ai.terminalStateLocked = true → V2 resolver excludes session
 //   ORC-05  ai.terminalOutcome.publicationState set → V2 resolver excludes
 //   ORC-06  Active phase_executions row → sweep excludes session
-//   ORC-07  updatedAt changes between scan and V1 write → CAS rejects, 0 writes
-//   ORC-08  Two concurrent V1 sweepers → at most one terminal write per session
-//   ORC-09  Canonical writer commits certified during V2 sweep → CAS rejects,
+//   ORC-07  updatedAt changes between scan and claim → CAS rejects, 0 writes
+//   ORC-08  Two concurrent sweepers → at most one terminal write per session
+//   ORC-09  Canonical writer commits certified during sweep → CAS rejects,
 //            certified survives (casClaimV2Session returns false)
 //   ORC-10  Batch active-work detection: single query for ≥2 candidates (no N+1)
 //   ORC-11  markSessionFailedWithRetry ordering: session claim precedes
@@ -48,25 +48,27 @@ function makeNoOpDeps(overrides: Partial<OrphanSweepDeps> = {}): OrphanSweepDeps
   return {
     queryActivePhaseExecutions: async () => [],
     casClaimV2Session: async () => true,
-    persistV2Outcome: async () => ({ skipped: false }),
-    persistV1Outcome: async () => [{ id: 1 }],
-    isV2Enabled: () => false,
+    persistCanonicalOutcome: async () => ({ persisted: true }),
     ...overrides,
   };
 }
 
 // ─── ORC-01 — Baseline recovery ───────────────────────────────────────────────
 
-describe("ORC-01 — Baseline recovery: eligible V1 session is recovered", () => {
+describe("ORC-01 — Baseline recovery: eligible session is recovered canonically", () => {
   it("session with null publicationState + null terminalTruthSnapshot + no active phases → recovered", async () => {
     const candidate = makeCandidate({ id: 101 });
 
-    let v1CallArgs: [number, string, Date] | null = null;
+    let claimCallArgs: [number, Date, string] | null = null;
+    let persistCallArgs: [number, string] | null = null;
     const deps = makeNoOpDeps({
-      isV2Enabled: () => false,
-      persistV1Outcome: async (id, reason, observedUpdatedAt) => {
-        v1CallArgs = [id, reason, observedUpdatedAt];
-        return [{ id }];
+      casClaimV2Session: async (id, observedUpdatedAt, reason) => {
+        claimCallArgs = [id, observedUpdatedAt, reason];
+        return true;
+      },
+      persistCanonicalOutcome: async (id, reason) => {
+        persistCallArgs = [id, reason];
+        return { persisted: true };
       },
     });
 
@@ -77,10 +79,11 @@ describe("ORC-01 — Baseline recovery: eligible V1 session is recovered", () =>
     expect(result.activeWorkExcluded).toBe(0);
     expect(result.v2ResolverExcluded).toBe(0);
     expect(result.errored).toBe(0);
-    expect(v1CallArgs).not.toBeNull();
-    const [calledId, , calledDate] = v1CallArgs!;
+    expect(claimCallArgs).not.toBeNull();
+    const [calledId, calledDate] = claimCallArgs!;
     expect(calledId).toBe(101);
     expect(calledDate).toEqual(candidate.updatedAt);
+    expect(persistCallArgs?.[0]).toBe(101);
   });
 });
 
@@ -105,16 +108,16 @@ describe("ORC-02 — V2 resolver: non-null publicationState excludes session", (
 
   it("sweep counts session as v2ResolverExcluded and does not attempt recovery", async () => {
     const candidate = makeCandidate({ id: 200, publicationState: "certified" });
-    const persistV1 = vi.fn(async () => [{ id: 200 }]);
+    const persistCanonical = vi.fn(async () => ({ persisted: true }));
 
     const result = await runOrphanRecoverySweep(
       [candidate],
-      makeNoOpDeps({ persistV1Outcome: persistV1 }),
+      makeNoOpDeps({ persistCanonicalOutcome: persistCanonical }),
     );
 
     expect(result.v2ResolverExcluded).toBe(1);
     expect(result.recovered).toBe(0);
-    expect(persistV1).not.toHaveBeenCalled();
+    expect(persistCanonical).not.toHaveBeenCalled();
   });
 });
 
@@ -197,16 +200,16 @@ describe("ORC-05 — V2 resolver: ai.terminalOutcome.publicationState set exclud
 describe("ORC-06 — Active phase_executions row excludes session from recovery", () => {
   it("queryActivePhaseExecutions returns the candidate's id → excluded", async () => {
     const candidate = makeCandidate({ id: 300 });
-    const persistV1 = vi.fn(async () => [{ id: 300 }]);
+    const persistCanonical = vi.fn(async () => ({ persisted: true }));
 
     const result = await runOrphanRecoverySweep([candidate], makeNoOpDeps({
       queryActivePhaseExecutions: async () => [{ sessionId: 300 }],
-      persistV1Outcome: persistV1,
+      persistCanonicalOutcome: persistCanonical,
     }));
 
     expect(result.activeWorkExcluded).toBe(1);
     expect(result.recovered).toBe(0);
-    expect(persistV1).not.toHaveBeenCalled();
+    expect(persistCanonical).not.toHaveBeenCalled();
   });
 
   it("different session's active phase does not exclude the candidate", async () => {
@@ -214,7 +217,7 @@ describe("ORC-06 — Active phase_executions row excludes session from recovery"
 
     const result = await runOrphanRecoverySweep([candidate], makeNoOpDeps({
       queryActivePhaseExecutions: async () => [{ sessionId: 999 }],
-      persistV1Outcome: async () => [{ id: 301 }],
+      persistCanonicalOutcome: async () => ({ persisted: true }),
     }));
 
     expect(result.activeWorkExcluded).toBe(0);
@@ -222,66 +225,64 @@ describe("ORC-06 — Active phase_executions row excludes session from recovery"
   });
 });
 
-// ─── ORC-07 — CAS rejection on V1 path ──────────────────────────────────────
+// ─── ORC-07 — Diagnostic CAS rejection ──────────────────────────────────────
 
 describe("ORC-07 — updatedAt changes between scan and write: CAS rejects, no terminal write", () => {
-  it("persistV1Outcome returns empty array (0 rows affected) → casRejected, not recovered", async () => {
+  it("claim returns false (0 rows affected) → casRejected, not recovered", async () => {
     const candidate = makeCandidate({ id: 400 });
-    const persistV1 = vi.fn(async () => [] as Array<{ id: number }>);
+    const persistCanonical = vi.fn(async () => ({ persisted: true }));
 
     const result = await runOrphanRecoverySweep([candidate], makeNoOpDeps({
-      isV2Enabled: () => false,
-      persistV1Outcome: persistV1,
+      casClaimV2Session: async () => false,
+      persistCanonicalOutcome: persistCanonical,
     }));
 
     expect(result.casRejected).toBe(1);
     expect(result.recovered).toBe(0);
-    expect(persistV1).toHaveBeenCalledOnce();
-    const [, , passedDate] = persistV1.mock.calls[0];
-    expect(passedDate).toEqual(candidate.updatedAt);
+    expect(persistCanonical).not.toHaveBeenCalled();
   });
 
-  it("observedUpdatedAt is always passed to V1 persistV1Outcome for CAS", async () => {
+  it("observedUpdatedAt is always passed to the diagnostic CAS claim", async () => {
     const at = new Date("2026-06-01T12:00:00Z");
     const candidate = makeCandidate({ id: 401, updatedAt: at });
-    const persistV1 = vi.fn(async () => [] as Array<{ id: number }>);
+    const claim = vi.fn(async () => false);
 
     await runOrphanRecoverySweep([candidate], makeNoOpDeps({
-      isV2Enabled: () => false,
-      persistV1Outcome: persistV1,
+      casClaimV2Session: claim,
     }));
 
-    expect(persistV1.mock.calls[0][2]).toBe(at);
+    expect(claim.mock.calls[0][1]).toBe(at);
   });
 });
 
-// ─── ORC-08 — Two concurrent V1 sweepers ────────────────────────────────────
+// ─── ORC-08 — Two concurrent sweepers ───────────────────────────────────────
 
 describe("ORC-08 — Two concurrent sweepers: at most one terminal write per session", () => {
-  it("first sweeper claims row (returns [id]), second returns [] → only 1 recovered total", async () => {
+  it("first sweeper claims row, second loses CAS → only 1 recovered total", async () => {
     const candidate = makeCandidate({ id: 500 });
 
     let callCount = 0;
-    const racingPersistV1 = vi.fn(async (): Promise<Array<{ id: number }>> => {
+    const racingClaim = vi.fn(async (): Promise<boolean> => {
       callCount++;
-      if (callCount === 1) return [{ id: 500 }];
-      return [];
+      return callCount === 1;
     });
+    const persistCanonical = vi.fn(async () => ({ persisted: true }));
 
     const firstResult = await runOrphanRecoverySweep([candidate], makeNoOpDeps({
-      isV2Enabled: () => false,
-      persistV1Outcome: racingPersistV1,
+      casClaimV2Session: racingClaim,
+      persistCanonicalOutcome: persistCanonical,
     }));
 
     const secondResult = await runOrphanRecoverySweep([candidate], makeNoOpDeps({
-      isV2Enabled: () => false,
-      persistV1Outcome: racingPersistV1,
+      casClaimV2Session: racingClaim,
+      persistCanonicalOutcome: persistCanonical,
     }));
 
     expect(firstResult.recovered).toBe(1);
     expect(secondResult.recovered).toBe(0);
     expect(secondResult.casRejected).toBe(1);
-    expect(racingPersistV1).toHaveBeenCalledTimes(2);
+    expect(racingClaim).toHaveBeenCalledTimes(2);
+    expect(persistCanonical).toHaveBeenCalledTimes(1);
   });
 });
 
@@ -290,39 +291,36 @@ describe("ORC-08 — Two concurrent sweepers: at most one terminal write per ses
 describe("ORC-09 — Canonical writer commits certified mid-sweep: CAS fails, certified survives", () => {
   it("casClaimV2Session returns false (publication_state set between scan and write) → casRejected", async () => {
     const candidate = makeCandidate({ id: 600 });
-    const persistV2 = vi.fn(async () => ({ skipped: false }));
+    const persistCanonical = vi.fn(async () => ({ persisted: true }));
 
     const result = await runOrphanRecoverySweep([candidate], makeNoOpDeps({
-      isV2Enabled: () => true,
       casClaimV2Session: async () => false,
-      persistV2Outcome: persistV2,
+      persistCanonicalOutcome: persistCanonical,
     }));
 
     expect(result.casRejected).toBe(1);
     expect(result.recovered).toBe(0);
-    expect(persistV2).not.toHaveBeenCalled();
+    expect(persistCanonical).not.toHaveBeenCalled();
   });
 
-  it("casClaimV2Session returns true but persistV2Outcome skipped → casRejected (claim gate won)", async () => {
+  it("claim succeeds but canonical receipt is not confirmed → casRejected", async () => {
     const candidate = makeCandidate({ id: 601 });
 
     const result = await runOrphanRecoverySweep([candidate], makeNoOpDeps({
-      isV2Enabled: () => true,
       casClaimV2Session: async () => true,
-      persistV2Outcome: async () => ({ skipped: true }),
+      persistCanonicalOutcome: async () => ({ persisted: false }),
     }));
 
     expect(result.casRejected).toBe(1);
     expect(result.recovered).toBe(0);
   });
 
-  it("V2 recovered when both CAS claim and persist succeed", async () => {
+  it("recovered when both CAS claim and canonical receipt succeed", async () => {
     const candidate = makeCandidate({ id: 602 });
 
     const result = await runOrphanRecoverySweep([candidate], makeNoOpDeps({
-      isV2Enabled: () => true,
       casClaimV2Session: async () => true,
-      persistV2Outcome: async () => ({ skipped: false }),
+      persistCanonicalOutcome: async () => ({ persisted: true }),
     }));
 
     expect(result.recovered).toBe(1);
@@ -346,7 +344,7 @@ describe("ORC-10 — Batch query: single queryActivePhaseExecutions call for ≥
         queryCalls.push([...batchIds]);
         return [];
       },
-      persistV1Outcome: async (id) => [{ id }],
+      persistCanonicalOutcome: async () => ({ persisted: true }),
     });
 
     await runOrphanRecoverySweep(candidates, deps);
@@ -365,7 +363,7 @@ describe("ORC-10 — Batch query: single queryActivePhaseExecutions call for ≥
         queryCalls.push([...batchIds]);
         return [];
       },
-      persistV1Outcome: async (id) => [{ id }],
+      persistCanonicalOutcome: async () => ({ persisted: true }),
     }));
 
     expect(queryCalls).toHaveLength(1);
@@ -376,58 +374,41 @@ describe("ORC-10 — Batch query: single queryActivePhaseExecutions call for ≥
 // ─── ORC-11 — markSessionFailedWithRetry ordering: session claim before phase exec ──
 
 describe("ORC-11 — markSessionFailedWithRetry: session claim precedes phase-execution write", () => {
-  it("session UPDATE comes before phaseExecutions UPDATE in storage.ts source", () => {
+  it("canonical receipt confirmation comes before phaseExecutions UPDATE", () => {
     const code = readFileSync(resolve("server/storage.ts"), "utf-8");
-
-    // Anchor 1: the session row UPDATE (CAS claim) in markSessionFailedWithRetry.
-    // We use the variable name that's unique to this function.
-    const sessionUpdateIdx = code.indexOf(
-      "_msfwr_updatedRows = await db.update(sessions)",
-    );
-    expect(sessionUpdateIdx, "_msfwr_updatedRows session UPDATE not found in storage.ts").toBeGreaterThan(0);
-
-    // Anchor 2: the 0-rows guard that early-returns when the session claim fails.
-    // Must appear AFTER the session UPDATE (so we search starting at sessionUpdateIdx).
-    const zeroRowsGuardIdx = code.indexOf(
-      "_msfwr_updatedRows.length === 0",
-      sessionUpdateIdx,
-    );
-    expect(zeroRowsGuardIdx, "0-rows guard not found after session UPDATE").toBeGreaterThan(sessionUpdateIdx);
-
-    // Anchor 3: the phase_executions UPDATE, which must appear AFTER the 0-rows guard.
-    // If it appeared before the guard, a failed session claim would still mark phase
-    // executions as failed — the ordering bug this fix was introduced to prevent.
+    const start = code.indexOf("async markSessionFailedWithRetry(");
+    const end = code.indexOf("async repairNullPublicationStates(", start);
+    const block = code.slice(start, end);
+    const canonicalWriteIdx = block.indexOf("persistNonDeliveryTerminalDecision({");
+    const receiptGuardIdx = block.indexOf("isSuccessfulTerminalTruthWriteReceipt(receipt)");
     const phaseUpdateIdx = code.indexOf(
-      "await db.update(phaseExecutions)",
-      zeroRowsGuardIdx,
+      ".update(phaseExecutions)",
+      start,
     );
-    expect(phaseUpdateIdx, "phaseExecutions UPDATE not found after 0-rows guard").toBeGreaterThan(zeroRowsGuardIdx);
-
-    // Double-check: phase exec UPDATE is definitely after the session UPDATE.
-    expect(phaseUpdateIdx).toBeGreaterThan(sessionUpdateIdx);
+    expect(canonicalWriteIdx).toBeGreaterThan(0);
+    expect(receiptGuardIdx).toBeGreaterThan(canonicalWriteIdx);
+    expect(block).not.toContain(".update(sessions)");
+    expect(phaseUpdateIdx).toBeGreaterThan(start + receiptGuardIdx);
   });
 
-  it("sweep sweep: when V1 CAS claim returns empty rows, persistV1Outcome is the only I/O call", async () => {
+  it("when the diagnostic CAS claim loses, canonical persistence is never called", async () => {
     const candidate = makeCandidate({ id: 901 });
     const queryCalls: number[] = [];
-    const persistCalls: number[] = [];
+    const persistCanonical = vi.fn(async () => ({ persisted: true }));
 
     const deps = makeNoOpDeps({
-      isV2Enabled: () => false,
       queryActivePhaseExecutions: async (batchIds) => {
         queryCalls.push(...batchIds);
         return [];
       },
-      persistV1Outcome: async (id) => {
-        persistCalls.push(id);
-        return [];
-      },
+      casClaimV2Session: async () => false,
+      persistCanonicalOutcome: persistCanonical,
     });
 
     const result = await runOrphanRecoverySweep([candidate], deps);
 
     expect(result.casRejected).toBe(1);
-    expect(persistCalls).toEqual([901]);
+    expect(persistCanonical).not.toHaveBeenCalled();
     expect(queryCalls).toContain(901);
   });
 });

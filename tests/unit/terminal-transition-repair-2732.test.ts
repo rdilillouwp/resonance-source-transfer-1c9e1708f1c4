@@ -14,13 +14,21 @@
 //   • markSessionFailedRecoverable and markSessionFailedTerminal propagate the
 //     skip signal through the full call chain.
 //
-// Complements (does not replace) the existing BUG-006 claim-gate tests in
-// stop-ship-regression.test.ts which exercise persistTerminalOutcome in
-// isolation. These tests exercise the layer above: v2RouteTerminal and its
+// The fixture drives the canonical positive-publication and non-delivery
+// receipt seams while exercising the layer above: v2RouteTerminal and its
 // seven exported wrappers.
 // ─────────────────────────────────────────────────────────────────────────────
 
 import { describe, it, expect, vi, beforeEach } from "vitest";
+
+const authorityMocks = vi.hoisted(() => ({
+  persistTerminalOutcome: vi.fn(),
+  runCanonicalPublicationForSession: vi.fn(),
+  persistNonDeliveryTerminalDecision: vi.fn(),
+}));
+
+const RESOLVED_ANSWER_SHA256 = "f6ec2ffdec41a0a401947d429d5a6751b8592c0a7313d49d1224655753c038d6";
+const EMPTY_BODY_SHA256 = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855";
 
 // ── Module mocks ─────────────────────────────────────────────────────────────
 // Must be hoisted — vi.mock calls are moved to the top of the module by the
@@ -32,12 +40,13 @@ vi.mock("../../server/storage", () => ({
     updateSessionAdaptiveIntelligence: vi.fn().mockResolvedValue(undefined),
     touchLastPhaseCompleted: vi.fn().mockResolvedValue(undefined),
     updateSessionPhaseRoute: vi.fn().mockResolvedValue(undefined),
+    persistNonDeliveryTerminalDecision: authorityMocks.persistNonDeliveryTerminalDecision,
   },
 }));
 
 vi.mock("../../server/lib/runtime/terminal-outcome", () => ({
   isTerminalOutcomeV2Enabled: vi.fn().mockReturnValue(true),
-  persistTerminalOutcome: vi.fn(),
+  persistTerminalOutcome: authorityMocks.persistTerminalOutcome,
   resolveTerminalOutcome: vi.fn().mockReturnValue({
     sessionId: 42,
     publicationState: "certified",
@@ -56,6 +65,10 @@ vi.mock("../../server/lib/runtime/terminal-outcome", () => ({
     validationResult: "failed",
     finalAnswer: null,
   }),
+}));
+
+vi.mock("../../server/lib/runtime/terminal-outcome/canonical-publication-decision", () => ({
+  runCanonicalPublicationForSession: authorityMocks.runCanonicalPublicationForSession,
 }));
 
 // ── Shared helpers ────────────────────────────────────────────────────────────
@@ -111,6 +124,83 @@ describe("terminal-transition-repair-2732 — v2RouteTerminal result propagation
       sessionId: 42,
       publicationState: "certified",
     });
+    authorityMocks.runCanonicalPublicationForSession.mockImplementation(
+      async (storageArg: { getSession: (id: number) => Promise<Record<string, unknown> | null> }, sessionId: number, options?: { maximumPublicationState?: string }) => {
+        const controlled = await authorityMocks.persistTerminalOutcome();
+        const publicationState = options?.maximumPublicationState === "advisory"
+          ? "advisory"
+          : controlled?.publicationState === "advisory"
+            ? "advisory"
+            : "certified";
+        const canonicalPublicationDecisionId = `cpd-v2-test-${sessionId}-${publicationState}`;
+        if (controlled?.skipped !== true) {
+          const row = await storageArg.getSession(sessionId);
+          if (row) {
+            row.status = publicationState === "advisory" ? "completed_with_errors" : "completed";
+            row.publicationState = publicationState;
+            row.terminalDecisionId = canonicalPublicationDecisionId;
+            row.terminalDecisionBodySha256 = RESOLVED_ANSWER_SHA256;
+            const ai = (row.adaptiveIntelligence ?? {}) as Record<string, unknown>;
+            ai.terminalStateLocked = true;
+            row.adaptiveIntelligence = ai;
+          }
+        }
+        return {
+          decision: {
+            publicationState,
+            selectedBody: "resolved answer",
+            reasonCode: publicationState === "advisory" ? "TEST_ADVISORY" : "TEST_CERTIFIED",
+          },
+          persisted: { canonicalPublicationDecisionId },
+        };
+      },
+    );
+    authorityMocks.persistNonDeliveryTerminalDecision.mockImplementation(
+      async (args: Record<string, unknown>) => {
+        const controlled = await authorityMocks.persistTerminalOutcome();
+        const sessionId = Number(args.sessionId);
+        const publicationState = String(args.publicationState);
+        const canonicalPublicationDecisionId = `cpd-v2-test-${sessionId}-${publicationState}`;
+        if (controlled?.skipped === true) {
+          return {
+            disposition: "conflict" as const,
+            committed: false as const,
+            sessionId,
+            canonicalPublicationDecisionId,
+            selectedBodySha256: EMPTY_BODY_SHA256,
+            conflictReason: "claim_denied" as const,
+            existingCanonicalPublicationDecisionId: null,
+            existingSelectedBodySha256: null,
+          };
+        }
+        const row = await storage.getSession(sessionId);
+        if (row) {
+          const terminalClass = String(args.terminalClass ?? "failed");
+          row.status = terminalClass === "hardlocked_reviewable"
+            ? "hardlocked_reviewable"
+            : terminalClass === "hardlocked"
+              ? "hardlocked"
+              : terminalClass === "knowledge_gap"
+                ? "knowledge_gap"
+                : "failed";
+          row.publicationState = publicationState;
+          row.terminalDecisionId = canonicalPublicationDecisionId;
+          row.terminalDecisionBodySha256 = EMPTY_BODY_SHA256;
+          const ai = (row.adaptiveIntelligence ?? {}) as Record<string, unknown>;
+          ai.terminalStateLocked = true;
+          row.adaptiveIntelligence = ai;
+        }
+        return {
+          disposition: "committed" as const,
+          committed: true as const,
+          sessionId,
+          canonicalPublicationDecisionId,
+          selectedBodySha256: EMPTY_BODY_SHA256,
+          terminalCommittedAt: "2026-08-18T00:00:00.000Z",
+          routeExecutionGeneration: 1,
+        };
+      },
+    );
   });
 
   // ── (1) Skipped write: claim denied ────────────────────────────────────────
@@ -338,11 +428,12 @@ describe("terminal-transition-repair-2732 — v2RouteTerminal result propagation
       expect(persistTerminalOutcome).not.toHaveBeenCalled();
     });
 
-    it("failSession returns lockedIdempotent=true when session is hardlocked (same pub-state = failed)", async () => {
+    it("failSession rejects a hardlocked withheld session as incompatible with failed", async () => {
       storage.getSession.mockResolvedValue(makeSession("hardlocked", true));
       const result = await failSession(42, 0, "repeat_fail_on_hardlocked");
-      expect(result.lockedIdempotent).toBe(true);
+      expect(result.skipped).toBe(true);
       expect(result.status).toBe("failed");
+      expect(result.lockedIdempotent).toBeUndefined();
       expect(persistTerminalOutcome).not.toHaveBeenCalled();
     });
   });

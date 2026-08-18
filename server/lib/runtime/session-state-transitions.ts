@@ -14,22 +14,14 @@ import { storage } from "../../storage";
 import { mirrorSessionStatusToSnapshot } from "./execution-context";
 import {
   SESSION_STATUS,
-  FINAL_STATUS,
-  OUTPUT_STATUS,
   type SessionStatus,
 } from "../../../shared/session-state-machine";
-import {
-  isTerminalOutcomeV2Enabled,
-  persistTerminalOutcome,
-  buildFailureEnvelopeOutcome,
-  resolveTerminalOutcome,
-  type TerminalOutcomePublicationState,
-} from "./terminal-outcome";
-import {
-  publicationStateToStatus,
-  publicationStateToValidationResult,
-} from "../../../shared/terminal-outcome";
+import type { TerminalOutcomePublicationState } from "./terminal-outcome";
 import type { AdaptiveIntelligenceShape } from "@shared/adaptive-intelligence-shape";
+import {
+  isSuccessfulTerminalTruthWriteReceipt,
+} from "@shared/terminal-write-receipt";
+import { createHash } from "node:crypto";
 
 /** Structured reason code explaining whether this invocation owned the terminal write. */
 export type TerminalTransitionDisposition =
@@ -37,6 +29,7 @@ export type TerminalTransitionDisposition =
   | "legacy_committed"  // This invocation wrote via the V1 legacy path.
   | "already_locked"    // Session was already terminal-locked before this call.
   | "claim_denied"      // Finalization claim was denied (another writer won the race).
+  | "authority_rejected" // The canonical authority could not honor the requested cap.
   | "session_missing";  // Session was not found in the DB.
 
 export interface TerminalTransitionResult {
@@ -73,6 +66,7 @@ export interface TerminalTransitionResult {
 type _V2RouteResult = {
   applied: boolean;
   disposition: TerminalTransitionDisposition;
+  publicationState?: TerminalOutcomePublicationState;
   skipped?: true;
   lockedIdempotent?: true;
 };
@@ -86,12 +80,26 @@ function _lockedPublicationState(status: string): TerminalOutcomePublicationStat
   if (status === "completed") return "certified";
   if (status === "completed_with_errors") return "advisory";
   if (status === "knowledge_gap") return "withheld";
+  if (status === "hardlocked_reviewable" || status === "hardlocked") return "withheld";
   if (
-    status === "failed" ||
-    status === "hardlocked" ||
-    status === "hardlocked_reviewable"
+    status === "failed"
   ) return "failed";
   return null;
+}
+
+function _sessionStatusForPublicationState(
+  publicationState: TerminalOutcomePublicationState,
+): SessionStatus {
+  switch (publicationState) {
+    case "certified":
+      return SESSION_STATUS.COMPLETED;
+    case "advisory":
+      return SESSION_STATUS.COMPLETED_WITH_ERRORS;
+    case "withheld":
+      return SESSION_STATUS.KNOWLEDGE_GAP;
+    case "failed":
+      return SESSION_STATUS.FAILED;
+  }
 }
 
 async function v2RouteTerminal(
@@ -99,6 +107,8 @@ async function v2RouteTerminal(
   pubState: TerminalOutcomePublicationState,
   reason: string | null,
   reasonCodeOverride?: string | null,
+  terminalClass?: "failed" | "knowledge_gap" | "hardlocked" | "hardlocked_reviewable",
+  phaseIndex?: number,
 ): Promise<_V2RouteResult> {
   const session = await storage.getSession(sessionId).catch(() => null);
   if (!session) {
@@ -127,125 +137,140 @@ async function v2RouteTerminal(
     );
     return { applied: false, disposition: "already_locked", skipped: true };
   }
-  const synth = (session?.synthesizedOutput || "") as string;
-  const std = (session?.standardOutput || "") as string;
-  const ai = _ai0;
   // userInput is a runtime-added field on session rows (not on the formal
   // Drizzle schema); cast through the row to access it safely.
   const userInput = ((session as Record<string, unknown> | null)?.userInput as string | undefined) || "";
-  // v1-read-allow: Task #1260 — this is a *producer* read used to
-  // synthesize the V1-shaped resolver input *before* the V2 envelope
-  // exists (it feeds resolveTerminalOutcome below). It is NOT a
-  // consumer read of a persisted V2 envelope's mirror — the resolver
-  // owns merging this signal into the V2 outcome. Required because
-  // `session-state-transitions.ts` is no longer on the file-level
-  // allowlist of `tests/unit/v1-direct-read-static-guard.test.ts`.
-  const fpa = (ai.finalPublicAnswer as string | null | undefined) || null;
-  const outcome =
-    pubState === "failed"
-      ? buildFailureEnvelopeOutcome({
-          sessionId,
-          errorMessage: reason || "session_failed",
-          errorClass: "SessionStateTransition",
-        })
-      : resolveTerminalOutcome({
-          sessionId,
-          userInput,
-          standardOutput: std || null,
-          synthesizedOutput: synth || fpa || null,
-          routeFamily: session?.routeFamily ?? null,
-        });
-  // When forcing publicationState we MUST also override the dependent
-  // fields (reasonCode, validationResult, status) to keep the per-state
-  // compatibility invariants in shared/terminal-outcome satisfied —
-  // otherwise persistTerminalOutcome will reject the write.
-  //
-  // VOCAB: this is the V2-CLEAN dispatch path — it writes V2-spec
-  // reason codes (drawn from TERMINAL_OUTCOME_REASON_CODES) and the
-  // V2-spec ValidationResult enum. The legacy column-vocab values
-  // (e.g. ADVISORY_R6_FIELD_PROJECTION_GAP / "passed") are written
-  // ONLY by persistCanonicalTerminalState (the legacy chokepoint that
-  // preserves Task #1034's column↔mirror parity contract). The two
-  // vocabularies coexist by design: V2-clean callers use V2 codes,
-  // legacy-preservation callers use legacy codes.
-  // Task #1250 (PUBLISH_MATRIX rule #5): the V2-clean dispatch path's
-  // default withheld reason is the structural-thinness bucket, mirroring
-  // the legacy chokepoint's `defaultColumnFieldsFor` default. Stronger
-  // blockers (validator, safety, contradiction, missing-core) come from
-  // their own writers and override this default; the bare WITHHELD_OTHER
-  // catch-all would fail the matrix harness's Rule #5 specific-blocker
-  // allowlist.
-  const defaultReasonCodeFor = (p: TerminalOutcomePublicationState) =>
-    p === "certified" ? "CERTIFIED" :
-    p === "advisory" ? "ADVISORY_TRUST_DEGRADED" :
-    p === "withheld" ? "WITHHELD_EMPTY_OR_INVALID" :
-    "RUNTIME_FAILURE";
-  // Task #1358: callers supplying a reasonCodeOverride (e.g. FAILED_RECOVERABLE,
-  // FAILED_TERMINAL) get a structured failure taxonomy instead of the generic
-  // RUNTIME_FAILURE bucket. The override must be in TERMINAL_OUTCOME_REASON_CODES
-  // (enforced by assertTerminalOutcomeReasonCodeForWrite at the chokepoint).
-  const effectiveReasonCode = reasonCodeOverride ?? defaultReasonCodeFor(pubState);
-  // Task #1743 — ADVISORY_WITHOUT_CAUSE upstream fix.
-  // When pubState="advisory" but the resolver returned a non-advisory outcome
-  // (e.g. "withheld" / "certified"), the spread below copies
-  // `outcome.advisoryCauses` which is `[]` on those paths. This produces an
-  // advisory row with no cause, triggering ADVISORY_WITHOUT_CAUSE at
-  // assertValidPublicationOutcome. Ensure at least one non-empty cause string
-  // is present when overriding to advisory so the persist-layer invariant is
-  // always satisfied at the source, complementing the chokepoint fallback in
-  // persistTerminalOutcome (Task #1274-ext).
-  const _resolvedAdvisoryCauses: string[] =
-    Array.isArray(outcome.advisoryCauses) &&
-    outcome.advisoryCauses.some((c) => typeof c === "string" && c.trim().length > 0)
-      ? outcome.advisoryCauses
-      : [reason || "Output produced with advisory confidence level."];
-  const aligned =
-    outcome.publicationState === pubState && !reasonCodeOverride
-      ? outcome
-      : {
-          ...outcome,
-          publicationState: pubState,
-          status: publicationStateToStatus(pubState),
-          publicationReasonCode: effectiveReasonCode,
-          validationResult: publicationStateToValidationResult(pubState),
-          // Always carry a non-empty cause when overriding to advisory.
-          advisoryCauses: pubState === "advisory" ? _resolvedAdvisoryCauses : outcome.advisoryCauses,
-        };
-  const _persistResult = await persistTerminalOutcome(storage, aligned);
-  if (_persistResult.skipped) {
+
+  // Positive output selection belongs exclusively to the canonical
+  // publication authority. This helper must never choose synthesizedOutput,
+  // standardOutput, or finalPublicAnswer bytes itself.
+  if (pubState === "certified" || pubState === "advisory") {
+    const { runCanonicalPublicationForSession } = await import(
+      "./terminal-outcome/canonical-publication-decision"
+    );
+    const { decision, persisted } = await runCanonicalPublicationForSession(storage, sessionId, {
+      userInput,
+      ...(pubState === "advisory"
+        ? {
+            maximumPublicationState: "advisory" as const,
+            maximumPublicationReason:
+              reason?.trim() || "CALLER_ADVISORY_PUBLICATION_CEILING",
+          }
+        : {}),
+    });
+    if (pubState === "advisory" && decision.publicationState === "certified") {
+      throw new Error(
+        `[session-state-transitions] session ${sessionId}: canonical publication authority ` +
+        `exceeded the advisory ceiling`,
+      );
+    }
+    const selectedBodySha256 = createHash("sha256")
+      .update(decision.selectedBody ?? "", "utf8")
+      .digest("hex");
+    const durable = await storage.getSession(sessionId);
+    if (
+      !durable ||
+      durable.publicationState !== decision.publicationState ||
+      durable.status !== _sessionStatusForPublicationState(decision.publicationState) ||
+      durable.terminalDecisionId !== persisted.canonicalPublicationDecisionId ||
+      durable.terminalDecisionBodySha256 !== selectedBodySha256
+    ) {
+      console.warn(
+        `[session-state-transitions] session ${sessionId}: canonical publication receipt ` +
+        `did not match the durable terminal tuple`,
+      );
+      return { applied: false, disposition: "claim_denied", skipped: true };
+    }
+    return {
+      applied: true,
+      disposition: "committed",
+      publicationState: decision.publicationState,
+    };
+  }
+
+  // Non-delivery closures carry no selected answer bytes. The storage API is
+  // intentionally restricted to the four non-delivery terminal classes and
+  // commits their empty-body receipt in persistTerminalTruthAtomic.
+  const receipt = await storage.persistNonDeliveryTerminalDecision({
+    sessionId,
+    publicationState: pubState,
+    terminalClass:
+      terminalClass ?? (pubState === "withheld" ? "knowledge_gap" : "failed"),
+    failureReason:
+      reason || (pubState === "withheld" ? "session_withheld" : "session_failed"),
+    ...(reasonCodeOverride ? { publicationReasonCode: reasonCodeOverride } : {}),
+    source: `session-state-transitions.${terminalClass ?? pubState}`,
+    ...(phaseIndex !== undefined && phaseIndex >= 0
+      ? { currentPhaseIndex: phaseIndex }
+      : {}),
+    standardError:
+      reason || (pubState === "withheld" ? "session_withheld" : "session_failed"),
+  });
+  const emptyBodySha256 = createHash("sha256").update("", "utf8").digest("hex");
+  if (
+    !isSuccessfulTerminalTruthWriteReceipt(receipt) ||
+    receipt.sessionId !== sessionId ||
+    receipt.selectedBodySha256 !== emptyBodySha256
+  ) {
     console.warn(
       `[session-state-transitions] v2RouteTerminal: session ${sessionId} ` +
-      `persistTerminalOutcome returned skipped=true (finalization claim denied) — no write occurred`,
+      `non-delivery terminal write was rejected (` +
+      `${receipt.disposition === "conflict" ? receipt.conflictReason : "invalid_receipt_identity"})`,
     );
     return { applied: false, disposition: "claim_denied", skipped: true };
   }
-  return { applied: true, disposition: "committed" };
+  const expectedTerminalClass =
+    terminalClass ?? (pubState === "withheld" ? "knowledge_gap" : "failed");
+  const expectedStatus = expectedTerminalClass === "hardlocked_reviewable"
+    ? SESSION_STATUS.HARDLOCKED_REVIEWABLE
+    : expectedTerminalClass === "hardlocked"
+      ? SESSION_STATUS.HARDLOCKED
+      : expectedTerminalClass === "knowledge_gap"
+        ? SESSION_STATUS.KNOWLEDGE_GAP
+        : SESSION_STATUS.FAILED;
+  const durable = await storage.getSession(sessionId);
+  if (
+    !durable ||
+    durable.status !== expectedStatus ||
+    durable.publicationState !== pubState ||
+    durable.terminalDecisionId !== receipt.canonicalPublicationDecisionId ||
+    durable.terminalDecisionBodySha256 !== receipt.selectedBodySha256
+  ) {
+    console.warn(
+      `[session-state-transitions] v2RouteTerminal: session ${sessionId} ` +
+      `receipt did not match the durable terminal tuple`,
+    );
+    return { applied: false, disposition: "claim_denied", skipped: true };
+  }
+  return {
+    applied: true,
+    disposition: "committed",
+    publicationState: pubState,
+  };
 }
 
 /** The clean-completion path: synthesized output present, certification clean. */
 export async function markSessionCompleted(sessionId: number, phaseIndex: number): Promise<TerminalTransitionResult> {
-  if (isTerminalOutcomeV2Enabled()) {
-    const _r = await v2RouteTerminal(sessionId, "certified", null);
-    if (_r.skipped) return { status: SESSION_STATUS.FAILED, applied: false, disposition: _r.disposition, skipped: true };
-    if (_r.lockedIdempotent) return { status: SESSION_STATUS.COMPLETED, applied: false, disposition: "already_locked", lockedIdempotent: true };
-    return { status: SESSION_STATUS.COMPLETED, applied: true, disposition: "committed" };
-  }
-  await storage.updateSessionFinalizationStatus(sessionId, FINAL_STATUS.CERTIFIED, OUTPUT_STATUS.DELIVERED, null);
-  await storage.updateSessionStatus(sessionId, SESSION_STATUS.COMPLETED, phaseIndex);
-  return { status: SESSION_STATUS.COMPLETED, applied: true, disposition: "legacy_committed" };
+  const _r = await v2RouteTerminal(sessionId, "certified", null, null, undefined, phaseIndex);
+  if (_r.skipped) return { status: SESSION_STATUS.FAILED, applied: false, disposition: _r.disposition, skipped: true };
+  if (_r.lockedIdempotent) return { status: SESSION_STATUS.COMPLETED, applied: false, disposition: "already_locked", lockedIdempotent: true };
+  return {
+    status: _sessionStatusForPublicationState(_r.publicationState ?? "failed"),
+    applied: true,
+    disposition: "committed",
+  };
 }
 
 /** Output is present and usable but certification was blocked or downgraded. */
 export async function degradeSession(sessionId: number, phaseIndex: number, reason: string): Promise<TerminalTransitionResult> {
-  if (isTerminalOutcomeV2Enabled()) {
-    const _r = await v2RouteTerminal(sessionId, "advisory", reason);
-    if (_r.skipped) return { status: SESSION_STATUS.FAILED, applied: false, disposition: _r.disposition, skipped: true };
-    if (_r.lockedIdempotent) return { status: SESSION_STATUS.COMPLETED_WITH_ERRORS, applied: false, disposition: "already_locked", lockedIdempotent: true };
-    return { status: SESSION_STATUS.COMPLETED_WITH_ERRORS, applied: true, disposition: "committed" };
-  }
-  await storage.updateSessionFinalizationStatus(sessionId, FINAL_STATUS.DEGRADED, OUTPUT_STATUS.DEGRADED, reason);
-  await storage.updateSessionStatus(sessionId, SESSION_STATUS.COMPLETED_WITH_ERRORS, phaseIndex);
-  return { status: SESSION_STATUS.COMPLETED_WITH_ERRORS, applied: true, disposition: "legacy_committed" };
+  const _r = await v2RouteTerminal(sessionId, "advisory", reason, null, undefined, phaseIndex);
+  if (_r.skipped) return { status: SESSION_STATUS.FAILED, applied: false, disposition: _r.disposition, skipped: true };
+  if (_r.lockedIdempotent) return { status: SESSION_STATUS.COMPLETED_WITH_ERRORS, applied: false, disposition: "already_locked", lockedIdempotent: true };
+  return {
+    status: _sessionStatusForPublicationState(_r.publicationState ?? "failed"),
+    applied: true,
+    disposition: "committed",
+  };
 }
 
 /** Hard integrity violation — no deliverable will be produced. */
@@ -255,44 +280,53 @@ export async function hardlockSession(
   reason: string,
   reviewable: boolean = false,
 ): Promise<TerminalTransitionResult> {
-  if (isTerminalOutcomeV2Enabled()) {
-    // Hardlock collapses to V2 "failed" — terminal, public-safe envelope.
-    const _r = await v2RouteTerminal(sessionId, "failed", reason);
-    if (_r.skipped) return { status: SESSION_STATUS.FAILED, applied: false, disposition: _r.disposition, skipped: true };
-    const _target = reviewable ? SESSION_STATUS.HARDLOCKED_REVIEWABLE : SESSION_STATUS.HARDLOCKED;
-    if (_r.lockedIdempotent) return { status: _target, applied: false, disposition: "already_locked", lockedIdempotent: true };
-    return { status: _target, applied: true, disposition: "committed" };
-  }
-  await storage.updateSessionFinalizationStatus(sessionId, FINAL_STATUS.HARDLOCKED, OUTPUT_STATUS.HARDLOCKED, reason);
+  // A hardlock is a governance refusal, not an infrastructure failure. Both
+  // reviewability variants therefore seal an empty-body withheld receipt; the
+  // terminal class preserves whether the refusal is reviewable.
+  const publicationState = "withheld";
+  const terminalClass = reviewable ? "hardlocked_reviewable" : "hardlocked";
+  const _r = await v2RouteTerminal(
+    sessionId,
+    publicationState,
+    reason,
+    null,
+    terminalClass,
+    phaseIndex,
+  );
+  if (_r.skipped) return { status: SESSION_STATUS.FAILED, applied: false, disposition: _r.disposition, skipped: true };
   const target = reviewable ? SESSION_STATUS.HARDLOCKED_REVIEWABLE : SESSION_STATUS.HARDLOCKED;
-  await storage.updateSessionStatus(sessionId, target, phaseIndex);
-  return { status: target, applied: true, disposition: "legacy_committed" };
+  if (_r.lockedIdempotent) return { status: target, applied: false, disposition: "already_locked", lockedIdempotent: true };
+  return { status: target, applied: true, disposition: "committed" };
 }
 
 /** Deliberate ADES enforcement withhold — distinct from a failure. */
 export async function withholdSession(sessionId: number, phaseIndex: number, reason: string): Promise<TerminalTransitionResult> {
-  if (isTerminalOutcomeV2Enabled()) {
-    const _r = await v2RouteTerminal(sessionId, "withheld", reason);
-    if (_r.skipped) return { status: SESSION_STATUS.FAILED, applied: false, disposition: _r.disposition, skipped: true };
-    if (_r.lockedIdempotent) return { status: SESSION_STATUS.KNOWLEDGE_GAP, applied: false, disposition: "already_locked", lockedIdempotent: true };
-    return { status: SESSION_STATUS.KNOWLEDGE_GAP, applied: true, disposition: "committed" };
-  }
-  await storage.updateSessionFinalizationStatus(sessionId, FINAL_STATUS.KNOWLEDGE_GAP, OUTPUT_STATUS.WITHHELD, reason);
-  await storage.updateSessionStatus(sessionId, SESSION_STATUS.KNOWLEDGE_GAP, phaseIndex);
-  return { status: SESSION_STATUS.KNOWLEDGE_GAP, applied: true, disposition: "legacy_committed" };
+  const _r = await v2RouteTerminal(
+    sessionId,
+    "withheld",
+    reason,
+    null,
+    "knowledge_gap",
+    phaseIndex,
+  );
+  if (_r.skipped) return { status: SESSION_STATUS.FAILED, applied: false, disposition: _r.disposition, skipped: true };
+  if (_r.lockedIdempotent) return { status: SESSION_STATUS.KNOWLEDGE_GAP, applied: false, disposition: "already_locked", lockedIdempotent: true };
+  return { status: SESSION_STATUS.KNOWLEDGE_GAP, applied: true, disposition: "committed" };
 }
 
 /** Infrastructure-level / unexpected error path. */
 export async function failSession(sessionId: number, phaseIndex: number, reason: string): Promise<TerminalTransitionResult> {
-  if (isTerminalOutcomeV2Enabled()) {
-    const _r = await v2RouteTerminal(sessionId, "failed", reason);
-    if (_r.skipped) return { status: SESSION_STATUS.FAILED, applied: false, disposition: _r.disposition, skipped: true };
-    if (_r.lockedIdempotent) return { status: SESSION_STATUS.FAILED, applied: false, disposition: "already_locked", lockedIdempotent: true };
-    return { status: SESSION_STATUS.FAILED, applied: true, disposition: "committed" };
-  }
-  await storage.updateSessionFinalizationStatus(sessionId, FINAL_STATUS.FAILED, OUTPUT_STATUS.FAILED, reason);
-  await storage.updateSessionStatus(sessionId, SESSION_STATUS.FAILED, phaseIndex);
-  return { status: SESSION_STATUS.FAILED, applied: true, disposition: "legacy_committed" };
+  const _r = await v2RouteTerminal(
+    sessionId,
+    "failed",
+    reason,
+    null,
+    "failed",
+    phaseIndex,
+  );
+  if (_r.skipped) return { status: SESSION_STATUS.FAILED, applied: false, disposition: _r.disposition, skipped: true };
+  if (_r.lockedIdempotent) return { status: SESSION_STATUS.FAILED, applied: false, disposition: "already_locked", lockedIdempotent: true };
+  return { status: SESSION_STATUS.FAILED, applied: true, disposition: "committed" };
 }
 
 // ─── Task #1358 — Explicit failed-state transition helpers ────────────────────
@@ -357,13 +391,17 @@ export async function markSessionFailedRecoverable(
     `[STATE-TRANSITION] Session ${sessionId}: marking failed_recoverable — class=${ev.errorClass} phase=${ev.errorPhase ?? "?"} reason=${ev.reason}`,
   );
   // Route through V2 with FAILED_RECOVERABLE reason code (distinct from RUNTIME_FAILURE).
-  if (isTerminalOutcomeV2Enabled()) {
-    const _r = await v2RouteTerminal(sessionId, "failed", `[RECOVERABLE] ${reason}`, "FAILED_RECOVERABLE");
-    if (_r.skipped) return { status: SESSION_STATUS.FAILED, applied: false, disposition: _r.disposition, skipped: true };
-    if (_r.lockedIdempotent) return { status: SESSION_STATUS.FAILED, applied: false, disposition: "already_locked", lockedIdempotent: true };
-    return { status: SESSION_STATUS.FAILED, applied: true, disposition: "committed" };
-  }
-  return failSession(sessionId, phaseIndex, `[RECOVERABLE] ${reason}`);
+  const _r = await v2RouteTerminal(
+    sessionId,
+    "failed",
+    `[RECOVERABLE] ${reason}`,
+    "FAILED_RECOVERABLE",
+    "failed",
+    phaseIndex,
+  );
+  if (_r.skipped) return { status: SESSION_STATUS.FAILED, applied: false, disposition: _r.disposition, skipped: true };
+  if (_r.lockedIdempotent) return { status: SESSION_STATUS.FAILED, applied: false, disposition: "already_locked", lockedIdempotent: true };
+  return { status: SESSION_STATUS.FAILED, applied: true, disposition: "committed" };
 }
 
 export async function markSessionFailedTerminal(
@@ -391,13 +429,17 @@ export async function markSessionFailedTerminal(
     `[STATE-TRANSITION] Session ${sessionId}: marking failed_terminal — class=${ev.errorClass} phase=${ev.errorPhase ?? "?"} reason=${ev.reason}`,
   );
   // Route through V2 with FAILED_TERMINAL reason code (distinct from RUNTIME_FAILURE).
-  if (isTerminalOutcomeV2Enabled()) {
-    const _r = await v2RouteTerminal(sessionId, "failed", `[TERMINAL] ${reason}`, "FAILED_TERMINAL");
-    if (_r.skipped) return { status: SESSION_STATUS.FAILED, applied: false, disposition: _r.disposition, skipped: true };
-    if (_r.lockedIdempotent) return { status: SESSION_STATUS.FAILED, applied: false, disposition: "already_locked", lockedIdempotent: true };
-    return { status: SESSION_STATUS.FAILED, applied: true, disposition: "committed" };
-  }
-  return failSession(sessionId, phaseIndex, `[TERMINAL] ${reason}`);
+  const _r = await v2RouteTerminal(
+    sessionId,
+    "failed",
+    `[TERMINAL] ${reason}`,
+    "FAILED_TERMINAL",
+    "failed",
+    phaseIndex,
+  );
+  if (_r.skipped) return { status: SESSION_STATUS.FAILED, applied: false, disposition: _r.disposition, skipped: true };
+  if (_r.lockedIdempotent) return { status: SESSION_STATUS.FAILED, applied: false, disposition: "already_locked", lockedIdempotent: true };
+  return { status: SESSION_STATUS.FAILED, applied: true, disposition: "committed" };
 }
 
 /**

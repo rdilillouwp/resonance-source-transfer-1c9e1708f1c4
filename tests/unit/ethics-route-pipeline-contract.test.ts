@@ -27,6 +27,7 @@
 //     This anchors the exact P3/P4 regression seam.
 
 import { describe, it, expect, vi, beforeEach } from "vitest";
+import { committedTerminalTruthReceipt } from "./terminal-truth-write-receipt-fixture";
 
 // ────────────────────────────────────────────────────────────────────────────
 // Storage mock — hoisted before any import that resolves to storage.
@@ -48,7 +49,8 @@ vi.mock("../../server/storage", () => ({
       publicationState: "failed",
       publicationReasonCode: "RUNTIME_FAILURE",
     }),
-    persistTerminalTruthAtomic: vi.fn().mockResolvedValue(undefined),
+    persistTerminalTruthAtomic: vi.fn(async (payload: Record<string, unknown>) =>
+      committedTerminalTruthReceipt(payload)),
     updateSessionSynthesizedOutput: vi.fn().mockResolvedValue(undefined),
     updateSessionWithholdTransactional: vi.fn().mockResolvedValue(undefined),
     createAuditLogIfAbsent: vi.fn().mockResolvedValue(true),

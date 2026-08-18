@@ -27,20 +27,17 @@ export const SESSION_STATUS = {
   RUNNING: "running",
   FINALIZING: "finalizing",
   AWAITING_CLARIFICATION: "awaiting_clarification",
+  // Recoverable parked state. Execution may continue only after the explicit
+  // resume CAS transitions the row back to in_progress.
+  INTERRUPTED: "interrupted",
   // terminal — once a row is in any of these the status MUST NOT change
   // (except an admin override for support cases)
   COMPLETED: "completed",
   COMPLETED_WITH_ERRORS: "completed_with_errors",
-  // Task #751 baseline-missing-at-completion variant. Distinct from
-  // "completed_with_errors" (which is a finalization-gate degradation): plain
-  // "degraded" is produced when a "completed" write is rejected by the
-  // baseline-on-complete invariant in storage.ts.
-  DEGRADED: "degraded",
   HARDLOCKED: "hardlocked",
   HARDLOCKED_REVIEWABLE: "hardlocked_reviewable",
   KNOWLEDGE_GAP: "knowledge_gap",
   FAILED: "failed",
-  INTERRUPTED: "interrupted",
 } as const;
 
 export type SessionStatus = typeof SESSION_STATUS[keyof typeof SESSION_STATUS];
@@ -50,17 +47,16 @@ export const NON_TERMINAL_SESSION_STATUSES: ReadonlySet<SessionStatus> = new Set
   SESSION_STATUS.RUNNING,
   SESSION_STATUS.FINALIZING,
   SESSION_STATUS.AWAITING_CLARIFICATION,
+  SESSION_STATUS.INTERRUPTED,
 ]);
 
 export const TERMINAL_SESSION_STATUSES: ReadonlySet<SessionStatus> = new Set([
   SESSION_STATUS.COMPLETED,
   SESSION_STATUS.COMPLETED_WITH_ERRORS,
-  SESSION_STATUS.DEGRADED,
   SESSION_STATUS.HARDLOCKED,
   SESSION_STATUS.HARDLOCKED_REVIEWABLE,
   SESSION_STATUS.KNOWLEDGE_GAP,
   SESSION_STATUS.FAILED,
-  SESSION_STATUS.INTERRUPTED,
 ]);
 
 export function isTerminalSessionStatus(s: string): s is SessionStatus {
@@ -145,11 +141,6 @@ export const CANONICAL_TERMINAL_COMBINATIONS: ReadonlyArray<CanonicalCombination
     outputStatuses: [OUTPUT_STATUS.DEGRADED, OUTPUT_STATUS.DELIVERED],
   },
   {
-    status: SESSION_STATUS.DEGRADED,
-    finalStatus: FINAL_STATUS.DEGRADED,
-    outputStatuses: [OUTPUT_STATUS.DEGRADED],
-  },
-  {
     status: SESSION_STATUS.HARDLOCKED,
     finalStatus: FINAL_STATUS.HARDLOCKED,
     outputStatuses: [OUTPUT_STATUS.HARDLOCKED],
@@ -191,10 +182,9 @@ const PUBLICATION_STATE_ALLOWED_FOR_STATUS: Readonly<
 > = {
   completed:               ["certified"],
   completed_with_errors:   ["advisory"],
-  degraded:                ["advisory"],
   failed:                  ["failed"],
-  hardlocked:              ["withheld", "failed"],
-  hardlocked_reviewable:   ["withheld", "advisory"],
+  hardlocked:              ["withheld"],
+  hardlocked_reviewable:   ["withheld"],
   knowledge_gap:           ["withheld"],
 };
 
@@ -208,22 +198,22 @@ export function isCanonicalCombination(
     return { valid: false, reason: "session.status is null" };
   }
 
-  // Non-terminal rows are not constrained by the combination matrix; they
-  // legitimately have null finalStatus / outputStatus while a run is in flight.
-  if (NON_TERMINAL_SESSION_STATUSES.has(status as SessionStatus)) {
+  // INTERRUPTED is recoverable but parked: it does not go through the
+  // finalization gate, so it must not carry any finalization or publication
+  // verdict. Keep this check before the generic non-terminal branch.
+  if (status === SESSION_STATUS.INTERRUPTED) {
+    if (finalStatus != null || outputStatus != null || publicationState != null) {
+      return {
+        valid: false,
+        reason: `status='interrupted' requires finalStatus=null, outputStatus=null, and publicationState=null, got finalStatus='${finalStatus ?? "null"}', outputStatus='${outputStatus ?? "null"}', publicationState='${publicationState ?? "null"}'`,
+      };
+    }
     return { valid: true };
   }
 
-  // INTERRUPTED rows do not go through the finalization gate, so finalStatus
-  // and outputStatus MUST both be null. Anything else is semantically invalid:
-  // a finalization verdict on a watchdog-interrupted run was never produced.
-  if (status === SESSION_STATUS.INTERRUPTED) {
-    if (finalStatus != null || outputStatus != null) {
-      return {
-        valid: false,
-        reason: `status='interrupted' requires finalStatus=null and outputStatus=null, got finalStatus='${finalStatus ?? "null"}', outputStatus='${outputStatus ?? "null"}'`,
-      };
-    }
+  // Other non-terminal rows are not constrained by the combination matrix;
+  // they legitimately have null finalStatus / outputStatus while in flight.
+  if (NON_TERMINAL_SESSION_STATUSES.has(status as SessionStatus)) {
     return { valid: true };
   }
 
@@ -279,7 +269,6 @@ export const SESSION_STATUS_TRANSITIONS: Readonly<Record<SessionStatus, Readonly
     SESSION_STATUS.AWAITING_CLARIFICATION,
     SESSION_STATUS.COMPLETED,
     SESSION_STATUS.COMPLETED_WITH_ERRORS,
-    SESSION_STATUS.DEGRADED,
     SESSION_STATUS.HARDLOCKED,
     SESSION_STATUS.HARDLOCKED_REVIEWABLE,
     SESSION_STATUS.KNOWLEDGE_GAP,
@@ -292,7 +281,6 @@ export const SESSION_STATUS_TRANSITIONS: Readonly<Record<SessionStatus, Readonly
     SESSION_STATUS.AWAITING_CLARIFICATION,
     SESSION_STATUS.COMPLETED,
     SESSION_STATUS.COMPLETED_WITH_ERRORS,
-    SESSION_STATUS.DEGRADED,
     SESSION_STATUS.HARDLOCKED,
     SESSION_STATUS.HARDLOCKED_REVIEWABLE,
     SESSION_STATUS.KNOWLEDGE_GAP,
@@ -302,7 +290,6 @@ export const SESSION_STATUS_TRANSITIONS: Readonly<Record<SessionStatus, Readonly
   finalizing: [
     SESSION_STATUS.COMPLETED,
     SESSION_STATUS.COMPLETED_WITH_ERRORS,
-    SESSION_STATUS.DEGRADED,
     SESSION_STATUS.HARDLOCKED,
     SESSION_STATUS.HARDLOCKED_REVIEWABLE,
     SESSION_STATUS.KNOWLEDGE_GAP,
@@ -314,15 +301,15 @@ export const SESSION_STATUS_TRANSITIONS: Readonly<Record<SessionStatus, Readonly
     SESSION_STATUS.FAILED,
     SESSION_STATUS.INTERRUPTED,
   ],
-  // terminal states are immutable (admin override is handled out-of-band)
+  // Recoverable parked state: only the explicit resume claim may reopen it.
+  interrupted: [SESSION_STATUS.IN_PROGRESS],
+  // Terminal states are immutable (admin override is handled out-of-band).
   completed: [],
   completed_with_errors: [],
-  degraded: [],
   hardlocked: [],
   hardlocked_reviewable: [],
   knowledge_gap: [],
   failed: [],
-  interrupted: [],
 };
 
 export interface TransitionCheck {
@@ -351,11 +338,11 @@ export function isLegalSessionTransition(from: string, to: string): TransitionCh
 // publicationState and outputStatus so that all runtime translation paths
 // derive from a single authority rather than independently re-deriving it.
 //
-// WHY advisory maps to {delivered, degraded} — BOTH are legal:
+// WHY advisory maps to {delivered, degraded} — BOTH are legal output values:
 //   status=completed_with_errors → finalStatus=degraded, outputStatus=delivered
 //     (output IS delivered; trust degraded due to a non-critical enforcement gate)
-//   status=degraded → finalStatus=degraded, outputStatus=degraded
-//     (delivery itself was degraded by a storage invariant rejection at completion)
+//   A degraded delivery still uses session status=completed_with_errors; plain
+//   session.status='degraded' is a legacy anomaly and is never canonical.
 //
 // WHY withheld maps to {withheld, hardlocked, failed}:
 //   knowledge_gap  → outputStatus=withheld     (deliberate ADES withhold)

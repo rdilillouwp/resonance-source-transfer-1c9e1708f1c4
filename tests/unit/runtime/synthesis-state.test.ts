@@ -45,6 +45,23 @@ function sessionWith(ai: Record<string, unknown>) {
   };
 }
 
+function completedSynthesisBody(): string {
+  const core = [
+    "## Recommendation",
+    "My recommendation is to use the verified result for this test prompt because the synthesis completed with all required receipts.",
+    "## Reasoning",
+    "The conclusion follows from the supplied facts, separates assumptions from evidence, and keeps the decision reversible until the final checkpoint.",
+    "## Reversal threshold",
+    "The recommendation would change if the completion receipts or underlying evidence were shown to be invalid.",
+    "## Primary risk",
+    "The primary risk is treating an unverified completion marker as substantive output, which this fixture explicitly avoids.",
+  ].join("\n\n");
+  const filler = " The completed synthesis remains focused on the test prompt and provides enough concrete reasoning for the public output contract.";
+  let body = core;
+  while (body.length < 900) body += filler;
+  return body.slice(0, 900);
+}
+
 // ── hasTrustedSynthesisStarted ─────────────────────────────────────────────────
 
 describe("hasTrustedSynthesisStarted", () => {
@@ -284,13 +301,14 @@ describe("synthesisStatus downgrade in publication decision", () => {
     // Full sextuple present: hasTrustedCompletedSynthesis = true.
     // Inject a substantive candidate so the decision reaches Step 2.
     const ai = fullAi();
+    const body = completedSynthesisBody();
     const evidence = buildTerminalDecisionEvidenceFromSession(sessionWith(ai), {
       extraCandidates: [
         {
           artifactId: "synthesis:main",
           source: "synthesis",
-          body: "A".repeat(400),
-          bodyLength: 400,
+          body,
+          bodyLength: body.length,
           semanticClass: "advisory",
           deliveryEligible: true,
           exclusionReason: null,

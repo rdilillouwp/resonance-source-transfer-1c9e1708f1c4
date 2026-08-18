@@ -13,13 +13,13 @@
  *  - Emits structured audit events for every outcome.
  */
 
-import { writeCanonicalTerminalStatus } from "./four-layer-contract";
-import {
-  persistTerminalOutcome,
-  buildFailureEnvelopeOutcome,
-} from "./terminal-outcome";
 import { evaluateTerminalizationEligibility } from "./terminalization-eligibility";
 import type { AdaptiveIntelligenceShape } from "@shared/adaptive-intelligence-shape";
+import {
+  isSuccessfulTerminalTruthWriteReceipt,
+  parseTerminalTruthWriteReceipt,
+} from "@shared/terminal-write-receipt";
+import { createHash } from "node:crypto";
 
 export type TerminalClosureReason =
   | "phase_loop_safety_net"
@@ -29,6 +29,7 @@ export type TerminalClosureReason =
   | "finalize_session_catch"
   | "fast_fail_gate"
   | "provider_abandon"
+  | "user_requested_stop"
   | "synthesis_crash"
   // Task #1610: fallback when writeCanonicalTerminalStatus itself throws inside a catch block
   // (phase-controller.ts phase-gate advisory/reentry/cap-exhausted paths).
@@ -41,13 +42,29 @@ export type TerminalClosureReason =
 export type ClosureAttempt = "primary" | "failure_envelope";
 
 export interface MinimalTerminalClosureStorage {
-  getSession(id: number): Promise<{ status?: string | null; publicationState?: string | null; adaptiveIntelligence?: unknown } | null | undefined>;
+  getSession(id: number): Promise<{
+    status?: string | null;
+    publicationState?: string | null;
+    terminalDecisionId?: string | null;
+    terminalDecisionBodySha256?: string | null;
+    adaptiveIntelligence?: unknown;
+  } | null | undefined>;
   createAuditLog(entry: { sessionId: number; action: string; details?: Record<string, unknown> | null }): Promise<unknown>;
   updateSessionStatus(id: number, status: string, phaseIndex?: number): Promise<unknown>;
   // Task #1661: Optional — when present, used instead of updateSessionStatus in V1 failure
   // paths to ensure publication_state = COALESCE(publication_state, 'failed') is written.
   // The real storage always provides this. Injected test storages must provide it too.
   markSessionFailedWithRetry?(sessionId: number, phaseIndex: number, errorMessage?: string): Promise<unknown>;
+  persistNonDeliveryTerminalDecision?(args: {
+    sessionId: number;
+    publicationState: "failed" | "withheld";
+    terminalClass?: "failed" | "knowledge_gap" | "hardlocked" | "hardlocked_reviewable";
+    failureReason: string | null;
+    publicationReasonCode?: string;
+    source: string;
+    currentPhaseIndex?: number;
+    standardError?: string;
+  }): Promise<unknown>;
 }
 
 export interface EnsureCanonicalTerminalClosureInput {
@@ -86,6 +103,33 @@ export interface EnsureCanonicalTerminalClosureResult {
    * expected skips must still alert on infrastructure failures.
    */
   infrastructureFailure?: boolean;
+}
+
+export interface TerminalWriteReceiptLike {
+  disposition?: unknown;
+  committed?: unknown;
+  skipped?: unknown;
+  conflict?: unknown;
+}
+
+const EMPTY_BODY_SHA256 = createHash("sha256").update("", "utf8").digest("hex");
+
+/**
+ * Normalize the narrow receipt shape used by terminal writers. Legacy writers
+ * returned a status string, so an unknown receipt must be verified by a
+ * durable re-read; it must never be interpreted as success by itself.
+ */
+export function interpretTerminalWriteReceipt(value: unknown): "committed" | "skipped" | "conflict" | "unknown" {
+  if (!value || typeof value !== "object") return "unknown";
+  const receipt = value as TerminalWriteReceiptLike;
+  if (receipt.conflict === true || receipt.disposition === "conflict") return "conflict";
+  if (receipt.skipped === true || receipt.disposition === "skipped") return "skipped";
+  if (
+    receipt.committed === true ||
+    receipt.disposition === "committed" ||
+    receipt.disposition === "already_committed_same_decision"
+  ) return "committed";
+  return "unknown";
 }
 
 const TERMINAL_STATUSES_WITH_EXPECTED_PUBLICATION = new Set([
@@ -261,7 +305,7 @@ export async function ensureCanonicalTerminalClosure(
           providerExhausted:
             _tcAi.primaryProviderUnavailable === true ||
             reason === "provider_abandon",
-          userCancelled: false,
+          userCancelled: input.reason === "user_requested_stop",
           hardSafetyBlocked:
             _tcAi.hardSafetyBlock === true ||
             _tcAi.safetyHardBlock === true,
@@ -286,21 +330,57 @@ export async function ensureCanonicalTerminalClosure(
       }
     }
 
-    // V2 permanent path: sole terminal writer via writeCanonicalTerminalStatus.
-    await writeCanonicalTerminalStatus({
+    if (!storageImpl.persistNonDeliveryTerminalDecision) {
+      throw new Error(
+        "canonical non-delivery terminal writer is unavailable on injected storage",
+      );
+    }
+    const writeReceipt = await storageImpl.persistNonDeliveryTerminalDecision({
       sessionId,
-      reason: "infrastructure_failure",
-      inputs: {
-        hasDeliverable: false,
-        hardWithheld: false,
-        certificationBlocked: false,
-        infrastructureFailed: true,
-      },
-      storage: storageImpl as {
-        updateSessionStatus: (id: number, status: string, phaseIndex: number) => Promise<unknown>;
-      },
-      phaseIndex,
+      publicationState: "failed",
+      terminalClass: "failed",
+      publicationReasonCode: "RUNTIME_FAILURE",
+      failureReason: errorMessage,
+      source: `terminal-closure.${source}`,
+      ...(phaseIndex >= 0 ? { currentPhaseIndex: phaseIndex } : {}),
+      standardError: errorMessage,
     });
+
+    const parsedReceipt = parseTerminalTruthWriteReceipt(writeReceipt);
+    if (
+      !parsedReceipt ||
+      !isSuccessfulTerminalTruthWriteReceipt(parsedReceipt) ||
+      parsedReceipt.sessionId !== sessionId ||
+      parsedReceipt.selectedBodySha256 !== EMPTY_BODY_SHA256
+    ) {
+      const receiptDisposition = interpretTerminalWriteReceipt(writeReceipt);
+      await auditLog("TERMINAL_CLOSURE_GUARANTEE_SKIPPED", {
+        sessionId, source, reason, skipReason: `terminal_write_${receiptDisposition}`,
+      });
+      return { skipped: true, skipReason: `terminal_write_${receiptDisposition}`, persisted: false, attempted: true };
+    }
+    const committedSession = await storageImpl.getSession(sessionId);
+    if (
+      committedSession?.status !== "failed" ||
+      committedSession.publicationState !== "failed" ||
+      committedSession.terminalDecisionId !== parsedReceipt.canonicalPublicationDecisionId ||
+      committedSession.terminalDecisionBodySha256 !== parsedReceipt.selectedBodySha256
+    ) {
+      await auditLog("TERMINAL_CLOSURE_GUARANTEE_SKIPPED", {
+        sessionId,
+        source,
+        reason,
+        skipReason: "terminal_write_not_durably_observed",
+        receiptDisposition: parsedReceipt.disposition,
+        receiptDecisionId: parsedReceipt.canonicalPublicationDecisionId,
+        receiptBodySha256: parsedReceipt.selectedBodySha256,
+        observedDecisionId: committedSession?.terminalDecisionId ?? null,
+        observedBodySha256: committedSession?.terminalDecisionBodySha256 ?? null,
+        observedStatus: committedSession?.status ?? null,
+        observedPublicationState: committedSession?.publicationState ?? null,
+      });
+      return { skipped: true, skipReason: "terminal_write_not_durably_observed", persisted: false, attempted: true };
+    }
 
     await auditLog("TERMINAL_CLOSURE_GUARANTEE_APPLIED", {
       sessionId,
@@ -376,9 +456,9 @@ export async function ensureCanonicalTerminalClosure(
         }
       }
 
-      // V2 permanent path: sole terminal writer via persistTerminalOutcome.
-      // providerExhausted=true makes the terminalization eligibility check pass
-      // (step 1 fires) so this never blocks closure.
+      // Retry the same deterministic non-delivery decision. The storage helper
+      // seals the same empty body and tuple, so a prior successful commit is an
+      // idempotent same-decision receipt and a competing decision is a conflict.
       {
         const _tcEligResult = evaluateTerminalizationEligibility({
           sessionId,
@@ -390,7 +470,7 @@ export async function ensureCanonicalTerminalClosure(
           synthesisRequired: false,
           synthesisState: "not_scheduled",
           providerExhausted: true,
-          userCancelled: false,
+          userCancelled: input.reason === "user_requested_stop",
           hardSafetyBlocked: false,
         });
         if (!_tcEligResult.eligible) {
@@ -407,18 +487,57 @@ export async function ensureCanonicalTerminalClosure(
           );
         }
       }
-      const fullStorage = await import("../../storage");
-      const envelope = buildFailureEnvelopeOutcome({
+      if (!storageImpl.persistNonDeliveryTerminalDecision) {
+        throw new Error(
+          "canonical non-delivery terminal writer is unavailable on injected storage",
+        );
+      }
+      const envelopeReceipt = await storageImpl.persistNonDeliveryTerminalDecision({
         sessionId,
-        errorMessage: errorMessage.slice(0, 500),
-        errorClass: "TerminalClosureGuaranteeEnvelope",
+        publicationState: "failed",
+        terminalClass: "failed",
+        publicationReasonCode: "RUNTIME_FAILURE",
+        failureReason: errorMessage,
+        source: `terminal-closure.${source}`,
+        ...(phaseIndex >= 0 ? { currentPhaseIndex: phaseIndex } : {}),
+        standardError: errorMessage,
       });
-      await persistTerminalOutcome(fullStorage.storage as never, envelope, {
-        // Thread the watchdog claim ID through so persistTerminalOutcome
-        // uses it as an inherited claim rather than calling tryClaimFinalization
-        // (which would fail because the watchdog still holds the claim).
-        watchdogClaimId: input.watchdogClaimId,
-      });
+
+      const parsedEnvelopeReceipt = parseTerminalTruthWriteReceipt(envelopeReceipt);
+      if (
+        !parsedEnvelopeReceipt ||
+        !isSuccessfulTerminalTruthWriteReceipt(parsedEnvelopeReceipt) ||
+        parsedEnvelopeReceipt.sessionId !== sessionId ||
+        parsedEnvelopeReceipt.selectedBodySha256 !== EMPTY_BODY_SHA256
+      ) {
+        const envelopeDisposition = interpretTerminalWriteReceipt(envelopeReceipt);
+        await auditLog("TERMINAL_CLOSURE_GUARANTEE_SKIPPED", {
+          sessionId, source, reason, skipReason: `failure_envelope_${envelopeDisposition}`,
+        });
+        return { skipped: true, skipReason: `failure_envelope_${envelopeDisposition}`, persisted: false, attempted: true };
+      }
+      const envelopeSession = await storageImpl.getSession(sessionId);
+      if (
+        envelopeSession?.status !== "failed" ||
+        envelopeSession.publicationState !== "failed" ||
+        envelopeSession.terminalDecisionId !== parsedEnvelopeReceipt.canonicalPublicationDecisionId ||
+        envelopeSession.terminalDecisionBodySha256 !== parsedEnvelopeReceipt.selectedBodySha256
+      ) {
+        await auditLog("TERMINAL_CLOSURE_GUARANTEE_SKIPPED", {
+          sessionId,
+          source,
+          reason,
+          skipReason: "failure_envelope_not_durably_observed",
+          receiptDisposition: parsedEnvelopeReceipt.disposition,
+          receiptDecisionId: parsedEnvelopeReceipt.canonicalPublicationDecisionId,
+          receiptBodySha256: parsedEnvelopeReceipt.selectedBodySha256,
+          observedDecisionId: envelopeSession?.terminalDecisionId ?? null,
+          observedBodySha256: envelopeSession?.terminalDecisionBodySha256 ?? null,
+          observedStatus: envelopeSession?.status ?? null,
+          observedPublicationState: envelopeSession?.publicationState ?? null,
+        });
+        return { skipped: true, skipReason: "failure_envelope_not_durably_observed", persisted: false, attempted: true };
+      }
 
       await auditLog("TERMINAL_CLOSURE_GUARANTEE_APPLIED", {
         sessionId,

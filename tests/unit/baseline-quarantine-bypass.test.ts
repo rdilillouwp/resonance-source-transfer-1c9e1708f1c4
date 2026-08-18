@@ -2,7 +2,7 @@
 // Task #1066 — UNIT tests for the baseline-quarantine V2 bypass helper.
 //
 // These tests pin the strict-AND precondition spelled out in the helper's
-// module docblock:  V2 flag ON  +  V2 lock marker  +  V2 publicationState.
+// module docblock: canonical authority + V2 lock marker + publicationState.
 //
 // Anything weaker (publicationState alone, lock-marker alone, etc.) MUST
 // return false. This guards against regressions where a future contributor
@@ -54,19 +54,19 @@ describe("hasPersistedV2TerminalOutcome — strict-AND precondition", () => {
         }),
       ).toBe(true);
     });
-  });
 
-  describe("the bypass MUST NOT fire (returns false)", () => {
-    it("V2 flag OFF blocks the bypass even when lock + state are present", () => {
+    it("ignores a stale flag-off request because canonical delivery cannot be disabled", () => {
       __setTerminalOutcomeV2FlagForTests(false);
       expect(
         hasPersistedV2TerminalOutcome({
           publicationState: "certified",
           adaptiveIntelligence: validV2Marker,
         }),
-      ).toBe(false);
+      ).toBe(true);
     });
+  });
 
+  describe("the bypass MUST NOT fire (returns false)", () => {
     it("publicationState alone (no lock marker) does NOT bypass", () => {
       // This is the central non-regression: a legacy row may have
       // publication_state set without ever having gone through the V2

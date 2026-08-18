@@ -1,16 +1,17 @@
 import { db, retryQuery } from "./db";
+import { REASONING_ESCALATION_EXTRA_CREDIT_COST } from "@shared/constants";
 import { compareRecoveryCode } from "./lib/auth/recovery-codes";
 import { normalizeLoopBound } from "./lib/util/normalize-loop-bound";
 import { stripInternalCritique, containsInternalArtifacts, sanitizeProtocolOutput } from "./lib/output-sanitizer";
 import { cleanOutputTail } from "./lib/runtime/output-tail-cleanup";
 import { featureFlags as __ff } from "./lib/runtime/feature-flags";
 import { 
-  protocols, sessions, phaseExecutions, auditLogs, feedback, ipBans, inviteCodes, userSessions, appSettings, logSessions, symbolExtractions, generatedAssets, outputBundles, adminAuthAttempts, emergentFunctions, emergentStressRuns, 
+  protocols, sessions, sessionInputs, phaseExecutions, phaseDispositions, auditLogs, feedback, ipBans, inviteCodes, userSessions, appSettings, logSessions, symbolExtractions, generatedAssets, outputBundles, adminAuthAttempts, emergentFunctions, emergentStressRuns,
   organizations, apiKeys, apiProtocolTiers, entitlements, apiCreditsLedger, parseRuns, parsePhaseEvents, apiBillingEvents, apiAccessRequests, paypalCustomers, paypalWebhookEvents, paypalCaptureAttempts,
   billingOrganizations, billingApiKeys, protocolTiers, billingEvents, creditsLedger,
   creditPacks,
   personalizedInvites,
-  type InsertProtocol, type Protocol, type Session, type InsertSession, type PhaseExecution, type AuditLog, type InsertFeedback, type Feedback, type IpBan, type InviteCode, type UserSession, type LogSession, type InsertLogSession, type SymbolExtraction, type InsertSymbolExtraction, type GeneratedAsset, type InsertGeneratedAsset, type OutputBundleRecord, type InsertOutputBundle, type AdminAuthAttempt, type EmergentFunction, type InsertEmergentFunction, type EmergentStressRun, type InsertEmergentStressRun, 
+  type InsertProtocol, type Protocol, type Session, type InsertSession, type PhaseExecution, type PhaseDisposition, type AuditLog, type InsertFeedback, type Feedback, type IpBan, type InviteCode, type UserSession, type LogSession, type InsertLogSession, type SymbolExtraction, type InsertSymbolExtraction, type GeneratedAsset, type InsertGeneratedAsset, type OutputBundleRecord, type InsertOutputBundle, type AdminAuthAttempt, type EmergentFunction, type InsertEmergentFunction, type EmergentStressRun, type InsertEmergentStressRun,
   type Organization, type InsertOrganization, type ApiKey, type InsertApiKey, type ApiProtocolTier, type InsertApiProtocolTier, type Entitlement, type InsertEntitlement, type ApiCreditsLedgerEntry, type InsertApiCreditsLedger, type ParseRun, type InsertParseRun, type ParsePhaseEvent, type InsertParsePhaseEvent, type ApiBillingEvent, type InsertApiBillingEvent, type ApiAccessRequest, type InsertApiAccessRequest, type PaypalCustomer, type InsertPaypalCustomer, type PaypalWebhookEvent, type InsertPaypalWebhookEvent, type PaypalCaptureAttempt, type InsertPaypalCaptureAttempt,
   type BillingOrganization, type InsertBillingOrg, type BillingApiKey, type ProtocolTier, type BillingEvent, type InsertBillingEvent, type CreditsLedgerEntry,
   type PersonalizedInvite, type InsertPersonalizedInvite,
@@ -142,7 +143,7 @@ import {
   mapColumnToCanonicalPublicationState,
 } from "@shared/terminal-outcome";
 import { PROTECTED_TERMINAL_STATUSES, NON_TERMINAL_TARGETS, validateCompletionInvariants } from "./lib/runtime/session-state-guards";
-import { TERMINAL_GUARD_STATUS_SET, PROTECTED_TERMINAL_STATUS_SET } from "./lib/runtime/status-taxonomy";
+import { TERMINAL_GUARD_STATUS_SET, PROTECTED_TERMINAL_STATUS_SET, type TerminalStatus } from "./lib/runtime/status-taxonomy";
 import { emitTerminalStateTransition, isTerminalStatusForAudit } from "./lib/runtime/terminal-state-transition-audit";
 import { isTerminalOutcomeV2Enabled } from "./lib/runtime/terminal-outcome/feature-flag";
 import { normalizeSynthValidationStateTuple, isPublicationTupleContradictory } from "./lib/runtime/terminal-outcome/publication-tuple-integrity";
@@ -150,11 +151,19 @@ import { checkExecutionCoverageOverwrite, checkV1MirrorLegacyWriter } from "./li
 import type { MergedCapabilityDocument } from "./lib/runtime/merged-capability-document";
 import { SessionExecutionFenceLostError } from "./lib/runtime/execution-generation-fence";
 import {
+  derivePlanInapplicablePhaseIds,
+  legacyPhaseEvidenceMatchesScope,
+} from "./lib/runtime/terminalization-eligibility";
+import {
   deriveTerminalAssessmentFromSession,
   type TerminalAssessmentSourceRow,
 } from "./lib/runtime/terminal-assessment-helpers";
 import type { AdaptiveIntelligenceShape } from "@shared/adaptive-intelligence-shape";
 import { evaluateSessionLiveness, getLatestSessionLiveness, SESSION_LIVENESS_ACTIONS } from "@shared/session-liveness";
+import {
+  isSuccessfulTerminalTruthWriteReceipt,
+  type TerminalTruthWriteReceipt,
+} from "@shared/terminal-write-receipt";
 
 /**
  * Performance Sweep Phase 2 (Task #1187, Step 2) — narrow allow-list.
@@ -344,6 +353,19 @@ export interface PublicationStateWriteReceipt {
   synthValidationState: string;
 }
 
+/**
+ * An updateSessionStatus compare-and-set that matched no row.  Carrying the
+ * observed row lets the structured wrapper report the durable state without
+ * ever mistaking a concurrent writer's identical target status for its own
+ * successful write.
+ */
+class SessionStatusUpdateConflict extends Error {
+  constructor(readonly observedSession: Session) {
+    super(`Session ${observedSession.id} status update did not commit`);
+    this.name = "SessionStatusUpdateConflict";
+  }
+}
+
 export interface DeletionSummary {
   sessionId: number;
   preview: boolean;
@@ -458,6 +480,66 @@ export interface RefreshFinalizationLeaseOwnedResult {
   heartbeatSequence?: number | null;
 }
 
+/** Every terminal disposition a planned phase can hold in the durable ledger. */
+export type PhaseDispositionValue =
+  | "passed"
+  | "degraded"
+  | "timed_out"
+  | "failed"
+  | "blocked"
+  | "skipped"
+  | "inapplicable"
+  | "cancelled";
+
+export interface PhaseDispositionScope {
+  sessionId: number;
+  planId: string;
+  planRevision: number;
+  routeExecutionGeneration: number;
+}
+
+export interface PersistPhaseDispositionParams extends PhaseDispositionScope {
+  phaseId: string;
+  disposition: PhaseDispositionValue;
+  source: string;
+  reason?: string | null;
+  details?: Record<string, unknown> | null;
+  phaseExecutionId?: number | null;
+  attemptId?: string | null;
+  attemptOrdinal?: number | null;
+}
+
+export type PersistPhaseDispositionResult =
+  | { status: "committed" | "already_committed"; disposition: PhaseDisposition }
+  | { status: "stale_generation"; expectedGeneration: number; actualGeneration: number | null }
+  | { status: "stale_plan"; expectedPlanId: string; actualPlanId: string | null; expectedPlanRevision: number; actualPlanRevision: number | null }
+  | { status: "attempt_conflict"; canonical: PhaseDisposition };
+
+export interface ReconcilePhaseDispositionsParams extends PhaseDispositionScope {
+  plannedPhases: ReadonlyArray<{
+    phaseId: string;
+    eligibility?: "required" | "optional" | "inapplicable" | string;
+    prerequisitePhaseIds?: readonly string[];
+  }>;
+}
+
+export type ReconcilePhaseDispositionsResult =
+  | {
+      status: "reconciled";
+      dispositions: PhaseDisposition[];
+      importedFromPriorPlan: number;
+      importedFromAudit: number;
+      importedFromExecutions: number;
+      declaredInapplicable: number;
+    }
+  | Exclude<PersistPhaseDispositionResult, { status: "committed" | "already_committed" | "attempt_conflict" }>;
+
+export type CanonicalSessionInputReceipt =
+  | { disposition: "found"; input: string; inputSha256: string; receiptValidated: true }
+  | { disposition: "missing"; receiptValidated: false }
+  | { disposition: "invalid_receipt"; receiptValidated: false; reason: string }
+  | { disposition: "error"; receiptValidated: false; reason: string };
+
 export interface IStorage {
   getProtocols(): Promise<Protocol[]>;
   getProtocol(id: number): Promise<Protocol | undefined>;
@@ -489,6 +571,7 @@ export interface IStorage {
    * scanning in the ghost watchdog.
    */
   recordSessionInput(sessionId: number, prompt: string, details: Record<string, unknown>): Promise<void>;
+  getCanonicalSessionInput(sessionId: number): Promise<CanonicalSessionInputReceipt>;
   atomicFinalizeSession(id: number, phaseIndex: number, finalPhaseRoute?: string[]): Promise<{ success: boolean; session: Session; reason?: string }>;
   /**
    * BUG-006: Atomic finalization claim gate.
@@ -613,7 +696,8 @@ export interface IStorage {
     field: string,
     value: unknown,
   ): Promise<boolean>;
-  restoreSessionCredits(sessionId: number): Promise<boolean>;
+  restoreSessionCredits(sessionId: number, reason?: string, options?: { requireZeroPassedWork?: boolean }): Promise<boolean>;
+  reconcilePublicRunDebitReceipts(options?: { expireUnboundBefore?: Date }): Promise<{ examined: number; refunded: number; cancelled: number; errors: number }>;
   markSessionFailedWithRetry(sessionId: number, phaseIndex: number, errorMessage?: string, maxRetries?: number): Promise<boolean>;
   // Task #1611: batch-repair null publication_state on terminal sessions.
   repairNullPublicationStates(repairs: Array<{ id: number; targetPublicationState: string }>): Promise<number>;
@@ -621,6 +705,9 @@ export interface IStorage {
   createPhaseExecution(execution: Omit<PhaseExecution, "id" | "createdAt" | "updatedAt">): Promise<PhaseExecution>;
   updatePhaseExecution(id: number, status: string, retries: number, externalConstraintRetries?: number, stepHash?: string, stepHashTimestamp?: string, phaseInputHash?: string, phaseOutputHash?: string, proofVersion?: number, providerUsed?: string, infrastructureRetries?: number, coherenceScore?: number, semanticVerdict?: string, terminalAttemptStatus?: "canonical" | "superseded" | null, capturedGeneration?: number): Promise<PhaseExecution>;
   getPhaseExecutions(sessionId: number): Promise<PhaseExecution[]>;
+  persistPhaseDisposition(params: PersistPhaseDispositionParams): Promise<PersistPhaseDispositionResult>;
+  getPhaseDispositionsForPlan(scope: PhaseDispositionScope): Promise<PhaseDisposition[]>;
+  reconcilePhaseDispositionsForPlan(params: ReconcilePhaseDispositionsParams): Promise<ReconcilePhaseDispositionsResult>;
 
   getAuditLogs(sessionId?: number, limit?: number): Promise<AuditLog[]>;
   getAuditLogsBatch(sessionIds: number[], sinceMinutes?: number): Promise<Map<number, AuditLog[]>>;
@@ -763,7 +850,10 @@ export interface IStorage {
   // When userSessions.reservedRunBalance is non-null (normal path), only the
   // token is claimed — prepareNewRun already deducted the balance. When null
   // (bypass path), this method deducts the balance atomically before claiming.
-  atomicClaimSessionToken(token: string, accountId: number, amount: number): Promise<{ ok: boolean; reason?: string }>;
+  atomicClaimSessionToken(token: string, accountId: number, amount: number, expectedSessionCount?: number): Promise<{ ok: boolean; reason?: string; claimId?: string }>;
+  atomicClaimInviteRun(token: string, inviteCodeId: number, amount: number, expectedSessionCount?: number): Promise<{ ok: boolean; reason?: string; claimId?: string }>;
+  bindPublicRunDebit(claimId: string, binding: { sessionId?: number; comparisonGroupId?: string; expectedSessionCount?: number }): Promise<boolean>;
+  cancelPublicRunDebit(claimId: string, reason: string): Promise<boolean>;
 
   listCreditPacks(): Promise<import("@shared/schema").CreditPack[]>;
   getCreditPack(id: number): Promise<import("@shared/schema").CreditPack | undefined>;
@@ -926,13 +1016,29 @@ export interface IStorage {
     recommendationPosition?: string | null;
     advisoryRecoveryTriggered?: boolean | null;
     publicationRecoveryTriggered?: boolean | null;
-    /** CPA-V1: present when this write was issued through persistCanonicalPublicationDecision.
-     *  Absent for legacy writes. Detected by the enforcement guard in the implementation. */
-    canonicalPublicationDecisionId?: string;
-    /** CPA-V1: explicit exception for historical/resumed sessions only.
-     *  New-session terminal writes must not use this path. */
-    canonicalPublicationCompatibility?: "legacy_or_resumed_session";
-  }): Promise<void>;
+    /** Stable identity of the decision attempting the write. Required for every state. */
+    canonicalPublicationDecisionId: string;
+    /** SHA-256 of exact public bytes; no-body terminal decisions hash the empty string. */
+    selectedBodySha256: string;
+    terminalCommitSource?: string;
+    /** Optional diagnostic fields that must commit only with the winning tuple. */
+    currentPhaseIndex?: number;
+    standardError?: string;
+  }): Promise<TerminalTruthWriteReceipt>;
+  /**
+   * Canonical empty-body closure for failure/withhold/hardlock outcomes.
+   * This API cannot publish answer bytes or create certified/advisory tuples.
+   */
+  persistNonDeliveryTerminalDecision(args: {
+    sessionId: number;
+    publicationState: "withheld" | "failed";
+    terminalClass?: "failed" | "knowledge_gap" | "hardlocked" | "hardlocked_reviewable";
+    failureReason: string | null;
+    publicationReasonCode?: string;
+    source: string;
+    currentPhaseIndex?: number;
+    standardError?: string;
+  }): Promise<TerminalTruthWriteReceipt>;
   /**
    * Task #924 — persist the canonical TerminalAssessment on a session row.
    * Best-effort: callers must not block request flow on this; the /status
@@ -1764,6 +1870,7 @@ export interface IStorage {
   getRetryablePaypalCaptureAttempts(limit?: number): Promise<PaypalCaptureAttempt[]>;
   getAdminPaypalCaptureAttempts(status?: string, limit?: number): Promise<PaypalCaptureAttempt[]>;
   countPaypalCaptureAttemptsByStatus(status: string): Promise<number>;
+  quarantineUnverifiablePaypalCaptureAttempts(limit?: number): Promise<number>;
   resetPaypalCaptureAttemptToRetryable(id: number): Promise<PaypalCaptureAttempt>;
 }
 
@@ -1866,15 +1973,55 @@ export class DatabaseStorage implements IStorage {
     // never publicly addressable without a verifiable ID. Replaces the boot-time
     // backfill that ran every restart in server/index.ts.
     const verificationId = randomBytes(16).toString("hex"); // 32-char hex
-    const [created] = await db.insert(sessions).values({
-      ...session,
-      status: "in_progress",
-      currentPhaseIndex: 0,
-      executionMode: session.executionMode || "user",
-      executionVersion: session.executionVersion || "governor-v1",
-      protocolVersion: session.protocolVersion || "1.1",
-      verificationId,
-    }).returning();
+    const created = await db.transaction(async (tx) => {
+      if (session.publicRunClaimId) {
+        const ownerLock = await tx.execute(sql`
+          SELECT id FROM user_sessions WHERE id = ${session.userSessionId} FOR UPDATE
+        `);
+        if (ownerLock.rows.length !== 1) {
+          throw new Error(`[PUBLIC_RUN_SESSION_OWNER_INVALID] claim=${session.publicRunClaimId}`);
+        }
+        const claimResult = await tx.execute(sql`
+          SELECT d.user_session_id, d.status, d.expected_session_count,
+                 d.binding_complete,
+                 (SELECT count(*)::int FROM sessions s WHERE s.public_run_claim_id = d.claim_id) AS member_count
+          FROM public_run_debits d
+          WHERE d.claim_id = ${session.publicRunClaimId}
+          FOR UPDATE
+        `);
+        const claim = claimResult.rows[0] as {
+          user_session_id: number;
+          status: string;
+          expected_session_count: number | null;
+          binding_complete: boolean;
+          member_count: number;
+        } | undefined;
+        const expected = Number(claim?.expected_session_count);
+        const isGroupShape = expected > 1 && typeof session.comparisonGroupId === "string" && session.comparisonGroupId.length > 0;
+        const isSingleShape = expected === 1 && session.comparisonGroupId == null;
+        if (
+          !claim
+          || claim.status !== "claimed"
+          || claim.binding_complete
+          || Number(claim.user_session_id) !== Number(session.userSessionId)
+          || !Number.isSafeInteger(expected)
+          || Number(claim.member_count) >= expected
+          || (!isGroupShape && !isSingleShape)
+        ) {
+          throw new Error(`[PUBLIC_RUN_SESSION_CLAIM_INVALID] claim=${session.publicRunClaimId}`);
+        }
+      }
+      const [inserted] = await tx.insert(sessions).values({
+        ...session,
+        status: "in_progress",
+        currentPhaseIndex: 0,
+        executionMode: session.executionMode || "user",
+        executionVersion: session.executionVersion || "governor-v1",
+        protocolVersion: session.protocolVersion || "1.1",
+        verificationId,
+      }).returning();
+      return inserted;
+    });
     db.insert(auditLogs).values({
       sessionId: created.id,
       action: "session_created",
@@ -1894,6 +2041,47 @@ export class DatabaseStorage implements IStorage {
     routeAudit: { details: Record<string, unknown> },
   ): Promise<Session> {
     return await db.transaction(async (tx) => {
+      if (session.publicRunClaimId) {
+        const ownerLock = await tx.execute(sql`
+          SELECT id FROM user_sessions WHERE id = ${session.userSessionId} FOR UPDATE
+        `);
+        if (ownerLock.rows.length !== 1) {
+          throw new Error(`[PUBLIC_RUN_SESSION_OWNER_INVALID] claim=${session.publicRunClaimId}`);
+        }
+        const claimResult = await tx.execute(sql`
+          SELECT d.user_session_id, d.status, d.expected_session_count,
+                 d.binding_complete,
+                 (SELECT count(*)::int FROM sessions s WHERE s.public_run_claim_id = d.claim_id) AS member_count
+          FROM public_run_debits d
+          WHERE d.claim_id = ${session.publicRunClaimId}
+          FOR UPDATE
+        `);
+        const claim = claimResult.rows[0] as {
+          user_session_id: number;
+          status: string;
+          expected_session_count: number | null;
+          binding_complete: boolean;
+          member_count: number;
+        } | undefined;
+        const expected = Number(claim?.expected_session_count);
+        const isGroupShape = expected > 1 && typeof session.comparisonGroupId === "string" && session.comparisonGroupId.length > 0;
+        const isSingleShape = expected === 1 && session.comparisonGroupId == null;
+        if (
+          !claim
+          || claim.status !== "claimed"
+          || claim.binding_complete
+          || Number(claim.user_session_id) !== Number(session.userSessionId)
+          || !Number.isSafeInteger(expected)
+          || Number(claim.member_count) >= expected
+          || (!isGroupShape && !isSingleShape)
+        ) {
+          throw new Error(`[PUBLIC_RUN_SESSION_CLAIM_INVALID] claim=${session.publicRunClaimId}`);
+        }
+      }
+      const canonicalPrompt = inputAudit.prompt.slice(0, 100_000);
+      const canonicalPromptSha256 = createHash("sha256")
+        .update(canonicalPrompt, "utf8")
+        .digest("hex");
       // Task #751: atomic verificationId + has_user_input flag set inside the
       // same transaction as the session_input audit row.
       const verificationId = randomBytes(16).toString("hex");
@@ -1917,8 +2105,15 @@ export class DatabaseStorage implements IStorage {
       await tx.insert(auditLogs).values({
         sessionId: created.id,
         action: "session_input",
-        prompt: inputAudit.prompt,
+        prompt: canonicalPrompt,
         details: inputAudit.details,
+      });
+
+      await tx.insert(sessionInputs).values({
+        sessionId: created.id,
+        inputText: canonicalPrompt,
+        inputSha256: canonicalPromptSha256,
+        receiptVersion: "session-input-v1",
       });
 
       await tx.insert(auditLogs).values({
@@ -1998,285 +2193,80 @@ export class DatabaseStorage implements IStorage {
     return realCurrent;
   }
 
-  async updateSessionStatus(id: number, status: string, phaseIndex?: number, adminOverride: boolean = false, expectedStatus?: string): Promise<Session> {
-    if (TERMINAL_GUARD_STATUS_SET.has(status as any) && !adminOverride) {
-      await this.assertCpaDirectTerminalWriteAllowed(id, "storage.updateSessionStatus");
+  async updateSessionStatus(
+    id: number,
+    status: string,
+    phaseIndex?: number,
+    adminOverride: boolean = false,
+    expectedStatus?: string,
+  ): Promise<Session> {
+    // P0 single-writer boundary: this generic mutator is non-terminal only.
+    // There is deliberately no adminOverride escape hatch. Migrations repair
+    // historical rows with migration SQL; live terminal state always commits
+    // through persistTerminalTruthAtomic with a durable decision/body receipt.
+    if (TERMINAL_GUARD_STATUS_SET.has(status as never) || status === "degraded") {
+      const message =
+        `[STORAGE-GUARD][P0] updateSessionStatus(${id}) cannot write terminal or noncanonical ` +
+        `status '${status}'. Use persistTerminalTruthAtomic via the canonical terminal outcome.`;
+      await this.createAuditLog({
+        sessionId: id,
+        action: "terminal_write_rejected",
+        details: { writer: "updateSessionStatus", attemptedStatus: status, adminOverride },
+      }).catch(() => {});
+      throw new Error(message);
     }
-    // Task #1610 — Terminal write guard (HARD enforcement).
-    // When V2 terminal persistence is active, no live runtime path should call
-    // updateSessionStatus with a terminal status directly. The canonical path is
-    // writeCanonicalTerminalStatus → persistCanonicalTerminalState → persistTerminalTruthAtomic
-    // (which never calls updateSessionStatus).
-    // Allowed bypass: adminOverride=true — restricted to migration scripts, test fixtures,
-    // session-state-transitions.ts V2-off paths, and legacy-fallback.ts callers
-    // explicitly gated on !isTerminalOutcomeV2Enabled().
-    // Live runtime code MUST NOT pass adminOverride=true. Route through
-    // ensureCanonicalTerminalClosure() or writeCanonicalTerminalStatus() instead.
-    // Source of truth: server/lib/runtime/status-taxonomy.ts — Tasks #1639, #1645.
-    if (TERMINAL_GUARD_STATUS_SET.has(status as any) && !adminOverride) {
-      let _v2GuardOn = false;
-      try {
-        // Lazy require to avoid circular dependency at module load time
-        // eslint-disable-next-line @typescript-eslint/no-var-requires
-        _v2GuardOn = require("./lib/runtime/terminal-outcome/feature-flag").isTerminalOutcomeV2Enabled();
-      } catch (err: unknown) {
-        console.warn('[STORAGE] non-fatal operation failed:', err instanceof Error ? err.message : String(err));
-        _v2GuardOn = false;
-      }
-      if (_v2GuardOn) {
-        // Task #1610 — HARD enforcement gate.
-        //
-        // When V2 terminal persistence is active, updateSessionStatus MUST NOT be
-        // called with a terminal status from live runtime code. The canonical path
-        // is writeCanonicalTerminalStatus → persistCanonicalTerminalState
-        // → persistTerminalTruthAtomic (which never goes through updateSessionStatus).
-        //
-        // Allowlisted bypass: pass adminOverride=true. Allowlist is restricted to:
-        //   - Migration scripts and one-time repair scripts (db/migrations/, scripts/)
-        //   - Test fixtures (tests/)
-        //   - Legacy V2-off fallback files (terminal-outcome/legacy-fallback.ts)
-        //   - session-state-transitions.ts (gated on !isTerminalOutcomeV2Enabled())
-        //
-        // Live runtime code MUST NOT pass adminOverride=true. If you are adding
-        // a new terminal write, route it through ensureCanonicalTerminalClosure()
-        // or writeCanonicalTerminalStatus() instead. Task #1610.
-        const _guardMsg =
-          `[STORAGE-GUARD][P0] updateSessionStatus(id=${id}, status="${status}") called without canonical V2 terminal writer ` +
-          `(adminOverride=false, TERMINAL_OUTCOME_V2=on). ` +
-          `Every terminal write must route through writeCanonicalTerminalStatus → persistTerminalTruthAtomic. ` +
-          `This write is being rejected to prevent publication_state=null. Task #1610.`;
-        console.error(_guardMsg);
-        // Environment-sensitive enforcement:
-        //   - In production: log P0 + refuse the write (return without updating DB) to
-        //     avoid cascading failures from unexpected runtime callers while still surfacing the bug.
-        //   - In development/test: throw hard so the bypass surfaces immediately in CI.
-        if (process.env.NODE_ENV === "production") {
-          // Task #2319: the write is refused, but the caller must see the
-          // session's REAL current row — not a fabricated object shaped like
-          // the rejected target status. See handleRejectedTerminalWrite() for
-          // the audit-log + real-row-refetch logic (extracted so it can be
-          // exercised directly by tests independent of the V2-flag
-          // detection above, which requires a lazy `require()` that does not
-          // resolve reliably under the test runner's module loader).
-          return this.handleRejectedTerminalWrite(id, status);
-        }
-        throw new Error(_guardMsg);
-      }
-    }
+
     return retryQuery(async () => {
-      // Single source of truth: tests/contracts/canonical-state-machine.test.ts pins this.
-      // Task #834: completed_with_errors is semantically a terminal status (per the
-      // canonical-combination matrix in shared/session-state-machine.ts) but is not
-      // in PROTECTED_TERMINAL_STATUSES because it MAY be overwritten (e.g. by a
-      // subsequent "failed"). We still need to auto-fill finalStatus/outputStatus
-      // for it, otherwise assertCanonicalCombination below rejects the write.
-      // Task #844 covers the same concern by routing already-degraded sessions
-      // through degradeSession(), which relies on the auto-fill below.
-      // TERMINAL_GUARD_STATUS_SET includes completed_with_errors — see status-taxonomy.ts.
-      // Task #834, #1645: completed_with_errors is intentionally excluded from
-      // PROTECTED_TERMINAL_STATUS_SET (can be overwritten by failed) but IS in
-      // TERMINAL_GUARD_STATUS_SET, making this expression equivalent to the former
-      // `PROTECTED_TERMINAL_STATUSES.has(status) || status === "completed_with_errors"`.
-      const isTerminalTransition = TERMINAL_GUARD_STATUS_SET.has(status as any);
-
-      let terminalFields: Record<string, unknown> = {};
-      if (isTerminalTransition) {
-        const statusToFinalization: Record<string, { outputStatus: string; finalStatus: string; failureReason: string }> = {
-          "failed": { outputStatus: "failed", finalStatus: "failed", failureReason: "Session failed" },
-          // Task #834: completed_with_errors auto-fill. Without this, direct
-          // callers in routes.ts (5 sites: partial-synth-on-abort, partial-synth-on-timeout,
-          // coreFailed loop end, validator exhaustion route, validator exhaustion safety)
-          // were rejected by the canonical combination matrix because they only set
-          // status. Auto-filling here mirrors the pattern used for "failed"/"hardlocked"
-          // and resolves the "stuck in finalizing" symptom observed in session 9908.
-          "completed_with_errors": { outputStatus: "degraded", finalStatus: "degraded", failureReason: "Session completed with errors" },
-          "hardlocked": { outputStatus: "hardlocked", finalStatus: "hardlocked", failureReason: "Session hardlocked due to integrity violation" },
-          "hardlocked_reviewable": { outputStatus: "hardlocked", finalStatus: "hardlocked", failureReason: "Session hardlocked (reviewable)" },
-          // knowledge_gap is a deliberate ADES enforcement withhold — NOT a failure.
-          // outputStatus="withheld" and finalStatus="knowledge_gap" are the canonical values.
-          // The "failed" defaults here were a bug that the dual-layer guard (updateSessionFinalizationStatus)
-          // now prevents the ADES path from exercising, but direct callers of updateSessionStatus("knowledge_gap")
-          // would have gotten wrong semantics. Fixed to match knowledge_gap intent.
-          "knowledge_gap": { outputStatus: "withheld", finalStatus: "knowledge_gap", failureReason: "Output withheld: input did not contain sufficient context for a verifiable answer" },
-        };
-        const mapping = statusToFinalization[status];
-        if (mapping) {
-          const [existingSession] = await db.select().from(sessions).where(eq(sessions.id, id));
-          terminalFields = {
-            outputStatus: existingSession?.outputStatus || mapping.outputStatus,
-            finalStatus: existingSession?.finalStatus || mapping.finalStatus,
-            failureReason: existingSession?.failureReason || mapping.failureReason,
-          };
-        }
-
-        if (status === "completed") {
-          const [currentForCheck] = await db.select().from(sessions).where(eq(sessions.id, id));
-          if (!currentForCheck?.synthesizedOutput || currentForCheck.synthesizedOutput.trim().length === 0) {
-            console.error(`[STORAGE] Blocked completion with empty synthesizedOutput for session ${id} — forcing failed`);
-            terminalFields = {
-              outputStatus: "failed",
-              finalStatus: "failed",
-              failureReason: "Blocked: attempted completion with empty synthesizedOutput",
-            };
-            status = "failed";
-          } else if ((!currentForCheck.standardOutput || currentForCheck.standardOutput.trim().length === 0) && currentForCheck.finalStatus !== "hardlocked") {
-            // Task #751: enforce baseline-on-complete invariant. Flip to "degraded"
-            // with explicit reason so the comparison panel does not silently
-            // disappear and so the DB CHECK constraint
-            // (sessions_completed_requires_standard_output) is never violated.
-            console.error(`[STORAGE] Blocked completion with empty standardOutput for session ${id} — flipping to degraded (baseline_missing_at_completion)`);
-            terminalFields = {
-              outputStatus: "degraded",
-              finalStatus: "degraded",
-              failureReason: "baseline_missing_at_completion",
-            };
-            status = "degraded";
-          } else {
-            terminalFields = {
-              // Task #602: canonical outputStatus vocabulary is "delivered" (not "certified")
-              outputStatus: currentForCheck.outputStatus || "delivered",
-              finalStatus: currentForCheck.finalStatus || "certified",
-              failureReason: currentForCheck.failureReason || null,
-            };
-          }
-        }
+      const [current] = await db.select().from(sessions).where(eq(sessions.id, id));
+      if (!current) throw new Error(`Session ${id} not found during status update`);
+      if (expectedStatus && current.status !== expectedStatus) {
+        throw new SessionStatusUpdateConflict(current);
       }
-
-      const setFields = {
-        status,
-        updatedAt: new Date(),
-        ...(phaseIndex !== undefined ? { currentPhaseIndex: phaseIndex } : {}),
-        ...terminalFields,
-      };
-
-      // Task #1052 step 8: completion invariant guard. The "completed" branch
-      // above already demotes empty-baseline writes to degraded/failed, but
-      // the "completed_with_errors" path historically wrote without ever
-      // checking standardOutput. Cross-check the snapshot we are about to
-      // persist using the shared invariant helper so a missing baseline
-      // raises loudly rather than landing in the database. Throw rather
-      // than silently demote: callers that legitimately have no baseline
-      // should be using "degraded"/"failed" directly.
-      if (status === "completed" || status === "completed_with_errors") {
-        const [snapshotForInvariants] = await db
-          .select({
-            standardOutput: sessions.standardOutput,
-            synthesizedOutput: sessions.synthesizedOutput,
-          })
-          .from(sessions)
-          .where(eq(sessions.id, id));
-        const violations = validateCompletionInvariants({
-          status,
-          standardOutput: snapshotForInvariants?.standardOutput ?? null,
-          synthesizedOutput: snapshotForInvariants?.synthesizedOutput ?? null,
-        });
-        if (violations.length > 0) {
-          const detail = violations.map((v) => `${v.field}: ${v.reason}`).join("; ");
+      if (TERMINAL_GUARD_STATUS_SET.has(current.status as never)) {
+        throw new Error(
+          `[STORAGE-GUARD][P0] terminal session ${id} cannot be reopened through updateSessionStatus`,
+        );
+      }
+      if (!adminOverride) {
+        const transition = isLegalSessionTransition(current.status, status);
+        if (!transition.legal) {
           throw new Error(
-            `[STORAGE][updateSessionStatus(${id})] completion invariant violation for target '${status}': ${detail}`,
+            `[CANONICAL-STATE-MACHINE][updateSessionStatus(${id})] illegal transition: ${transition.reason}`,
           );
         }
       }
 
-      // Task #760: persistence-layer guard. Reject any forbidden combination
-      // before the row is written. Non-terminal targets are allowed to leave
-      // finalStatus/outputStatus null and are not constrained by the matrix.
-      const tfAll = terminalFields as { finalStatus?: string | null; outputStatus?: string | null };
-      assertCanonicalCombination(`updateSessionStatus(${id})`, status, tfAll.finalStatus ?? null, tfAll.outputStatus ?? null);
-
-      // Task #760: also enforce the transition graph. Read the current row's
-      // status (if not already loaded) and reject any edge that is not in the
-      // canonical SESSION_STATUS_TRANSITIONS map. adminOverride bypasses this
-      // check so support tooling can still move stuck rows. The CAS guards
-      // below remain in place as a defense-in-depth.
-      if (!adminOverride) {
-        const [currentForTx] = await db.select({ status: sessions.status }).from(sessions).where(eq(sessions.id, id));
-        if (currentForTx) {
-          const t = isLegalSessionTransition(currentForTx.status, status);
-          if (!t.legal) {
-            throw new Error(`[CANONICAL-STATE-MACHINE][updateSessionStatus(${id})] illegal transition: ${t.reason}`);
-          }
-        }
-      }
-
-      if (expectedStatus) {
-        const [updated] = await db.update(sessions)
-          .set(setFields)
-          .where(and(
+      const where = expectedStatus
+        ? and(eq(sessions.id, id), eq(sessions.status, expectedStatus))
+        : and(
             eq(sessions.id, id),
-            eq(sessions.status, expectedStatus)
-          ))
-          .returning();
-
-        if (!updated) {
-          const [current] = await db.select().from(sessions).where(eq(sessions.id, id));
-          if (current) {
-            console.warn(`[STORAGE] CAS conflict: expected '${expectedStatus}' but found '${current.status}' for session ${id} (target: '${status}')`);
-            return current;
-          }
-          throw new Error(`Session ${id} not found during CAS status update`);
-        }
-        return updated;
-      }
-
-      if (!adminOverride && NON_TERMINAL_TARGETS.has(status)) {
-        const [updated] = await db.update(sessions)
-          .set(setFields)
-          .where(and(
-            eq(sessions.id, id),
-            sql`${sessions.status} NOT IN (${PROTECTED_TERMINAL_SQL_LIST})`
-          ))
-          .returning();
-
-        if (!updated) {
-          const [current] = await db.select().from(sessions).where(eq(sessions.id, id));
-          if (current) {
-            throw new Error(
-              `[STORAGE] ILLEGAL_TRANSITION: Blocked status transition ${current.status} → ${status} for session ${id} ` +
-              `(atomic guard — terminal state is immutable). ` +
-              `Re-initiating a terminal session is forbidden; aborting execution.`,
-            );
-          }
-          throw new Error(`Session ${id} not found during atomic status update`);
-        }
-        return updated;
-      }
-
-      // Guard: "failed" must not overwrite a deliberate terminal state (knowledge_gap, completed,
-      // hardlocked). A delivery-gate failure must never downgrade a deliberate ADES withhold
-      // (knowledge_gap) to an execution failure (failed) — they are semantically distinct:
-      // knowledge_gap = intentional enforcement; failed = unexpected execution error.
-      if (!adminOverride && status === "failed") {
-        const [updated] = await db.update(sessions)
-          .set(setFields)
-          .where(and(
-            eq(sessions.id, id),
-            sql`${sessions.status} NOT IN (${PROTECTED_TERMINAL_SQL_LIST_NO_FAILED})`
-          ))
-          .returning();
-
-        if (!updated) {
-          const [current] = await db.select().from(sessions).where(eq(sessions.id, id));
-          if (current) {
-            console.warn(`[STORAGE] Blocked failed transition: current status '${current.status}' is a protected terminal state. Will not overwrite for session ${id}.`);
-            return current;
-          }
-          throw new Error(`Session ${id} not found during terminal-guard status update`);
-        }
-        return updated;
-      }
-
-      const [updated] = await db.update(sessions)
-        .set(setFields)
-        .where(eq(sessions.id, id))
+            sql`${sessions.status} NOT IN (${PROTECTED_TERMINAL_SQL_LIST})`,
+          );
+      const [updated] = await db
+        .update(sessions)
+        .set({
+          status,
+          updatedAt: new Date(),
+          ...(phaseIndex !== undefined ? { currentPhaseIndex: phaseIndex } : {}),
+        })
+        .where(where)
         .returning();
-      // Task #1186 (T002): publish a coarse session-change event so SSE
-      // subscribers can refresh their cache without polling. Best-effort,
-      // non-blocking — failures here MUST NOT affect the storage write.
+      if (!updated) {
+        const [observed] = await db.select().from(sessions).where(eq(sessions.id, id));
+        if (observed) {
+          throw new SessionStatusUpdateConflict(observed);
+        }
+        throw new Error(`Session ${id} not found during status update commit`);
+      }
       try {
         const { publishSessionChange } = await import("./lib/runtime/session-events");
         publishSessionChange(updated.id, updated.status, updated.currentPhaseIndex);
-      } catch (err: unknown) { console.warn('[STORAGE] publish observability write failed (non-fatal):', err instanceof Error ? err.message : String(err)); }
+      } catch (error: unknown) {
+        console.warn(
+          "[STORAGE] publish observability write failed (non-fatal):",
+          error instanceof Error ? error.message : String(error),
+        );
+      }
       return updated;
     }, 3, `updateSessionStatus(${id}, ${status})`);
   }
@@ -2309,11 +2299,19 @@ export class DatabaseStorage implements IStorage {
     if (isProtected) {
       return { updated: false, session: current, reason: "protected_terminal" };
     }
-    const updated = await this.updateSessionStatus(id, status, phaseIndex, false, expectedStatus);
-    if (updated.status !== status) {
-      return { updated: false, session: updated, reason: "guard_blocked" };
+    try {
+      const updated = await this.updateSessionStatus(id, status, phaseIndex, false, expectedStatus);
+      return { updated: true, session: updated };
+    } catch (error: unknown) {
+      if (error instanceof SessionStatusUpdateConflict) {
+        return {
+          updated: false,
+          session: error.observedSession,
+          reason: expectedStatus ? "expected_status_mismatch" : "guard_blocked",
+        };
+      }
+      throw error;
     }
-    return { updated: true, session: updated };
   }
 
   async recordSessionInput(sessionId: number, prompt: string, details: Record<string, unknown>): Promise<void> {
@@ -2323,7 +2321,28 @@ export class DatabaseStorage implements IStorage {
       console.warn(`[recordSessionInput] Session ${sessionId}: prompt length ${prompt.length} exceeds ${MAX_INPUT_CHARS} — truncating (defense-in-depth)`);
       safePrompt = prompt.slice(0, MAX_INPUT_CHARS);
     }
+    const inputSha256 = createHash("sha256").update(safePrompt, "utf8").digest("hex");
     await db.transaction(async (tx) => {
+      await tx.insert(sessionInputs).values({
+        sessionId,
+        inputText: safePrompt,
+        inputSha256,
+        receiptVersion: "session-input-v1",
+      }).onConflictDoNothing({ target: sessionInputs.sessionId });
+
+      const [canonical] = await tx
+        .select()
+        .from(sessionInputs)
+        .where(eq(sessionInputs.sessionId, sessionId));
+      if (!canonical) {
+        throw new Error(`[recordSessionInput] Session ${sessionId}: canonical input receipt missing after insert`);
+      }
+      if (canonical.inputSha256 !== inputSha256 || canonical.inputText !== safePrompt) {
+        throw new Error(
+          `[recordSessionInput] Session ${sessionId}: immutable canonical input conflict ` +
+          `(existing=${canonical.inputSha256}, attempted=${inputSha256})`,
+        );
+      }
       await tx.update(sessions)
         .set({ hasUserInput: true, updatedAt: new Date() })
         .where(eq(sessions.id, sessionId));
@@ -2336,306 +2355,228 @@ export class DatabaseStorage implements IStorage {
     });
   }
 
-  async atomicFinalizeSession(id: number, phaseIndex: number, finalPhaseRoute?: string[]): Promise<{ success: boolean; session: Session; reason?: string }> {
-    const [current] = await db.select().from(sessions).where(eq(sessions.id, id));
-    if (!current) {
-      throw new Error(`Session ${id} not found during atomic finalization`);
-    }
-
-    await this.assertCpaDirectTerminalWriteAllowed(id, "atomicFinalizeSession");
-
-    if (current.status !== "finalizing") {
-      return { success: false, session: current, reason: `Session status is '${current.status}', not 'finalizing'` };
-    }
-
-    // Task #1648 — capture pre-write state from the current row (already read above).
-    const _afs_prevStatus = (current.status as string | null | undefined) ?? null;
-    const _afs_prevPubState = ((current as { publicationState?: string | null }).publicationState as string | null | undefined) ?? null;
-
-    const _afterAtomicTerminalCommit = async (
-      targetStatus: string,
-      publicationState: string | null,
-      source: string,
-    ): Promise<void> => {
-      try {
-        const { afterCanonicalTerminalCommit } = await import(
-          "./lib/runtime/terminal-commit-effects"
-        );
-        await afterCanonicalTerminalCommit(this, {
-          sessionId: id,
-          source,
-          targetStatus,
-          publicationState,
-        });
-      } catch (error) {
-        console.warn(
-          `[ATOMIC-FINALIZE] Session ${id}: post-commit execution fence effects failed (terminal row already committed):`,
-          error instanceof Error ? error.message : String(error),
-        );
+  async getCanonicalSessionInput(sessionId: number): Promise<CanonicalSessionInputReceipt> {
+    try {
+      const [receipt] = await db
+        .select()
+        .from(sessionInputs)
+        .where(eq(sessionInputs.sessionId, sessionId));
+      if (!receipt) return { disposition: "missing", receiptValidated: false };
+      const actualSha256 = createHash("sha256")
+        .update(receipt.inputText, "utf8")
+        .digest("hex");
+      if (actualSha256 !== receipt.inputSha256) {
+        return {
+          disposition: "invalid_receipt",
+          receiptValidated: false,
+          reason: `input hash mismatch expected=${receipt.inputSha256} actual=${actualSha256}`,
+        };
       }
-    };
-
-    if (!current.synthesizedOutput || current.synthesizedOutput.trim().length === 0) {
-      const [_failedWrite] = await db.update(sessions)
-        .set({
-          status: "failed",
-          outputStatus: "failed",
-          finalStatus: "failed",
-          // publicationState must accompany every terminal-status write —
-          // the sessions_terminal_publication_state_not_null DB constraint
-          // (migration 0057) rejects a terminal row with a NULL
-          // publication_state, and "failed" is the only value the canonical
-          // matrix allows to pair with status="failed".
-          publicationState: "failed",
-          failureReason: "synthesizedOutput is NULL or empty at finalization",
-          routeExecutionGeneration: sql`${sessions.routeExecutionGeneration} + 1`,
-          updatedAt: new Date(),
-        })
-        .where(and(eq(sessions.id, id), eq(sessions.status, "finalizing")))
-        .returning();
-      if (!_failedWrite) {
-        const [refreshed] = await db.select().from(sessions).where(eq(sessions.id, id));
-        if (!refreshed) {
-          throw new Error(`Session ${id} disappeared while resolving atomic failure ownership loss`);
-        }
-        return { success: false, session: refreshed, reason: "Atomic failure update lost finalization ownership" };
+      if (receipt.inputText.trim().length === 0) {
+        return {
+          disposition: "invalid_receipt",
+          receiptValidated: false,
+          reason: "canonical input is empty",
+        };
       }
-      // Task #1648 — emit terminal transition for synthesized-output-missing failure.
-      emitTerminalStateTransition(this, {
-        sessionId: id,
-        previousStatus: _afs_prevStatus,
-        nextStatus: "failed",
-        previousPublicationState: _afs_prevPubState,
-        nextPublicationState: _afs_prevPubState ?? "failed",
-        writerPath: "finalization.atomic.synthesized_output_missing",
-        sourceSubsystem: "finalization",
-        closureReason: "synthesizedOutput_null_or_empty",
-        publicationReasonCode: null,
-        v2Enabled: isTerminalOutcomeV2Enabled(),
-        terminalStateLocked: isTerminalStatusForAudit(_afs_prevStatus),
-        watchdogInvolved: false,
-        repairInvolved: false,
-        orchestrationCapInvolved: false,
-        timestamp: new Date().toISOString(),
-      });
-      await _afterAtomicTerminalCommit(
-        "failed",
-        "failed",
-        "storage.atomicFinalizeSession.synthesized_output_missing",
-      );
-      const [failedSession] = await db.select().from(sessions).where(eq(sessions.id, id));
-      if (!failedSession) {
-        throw new Error(`Session ${id} disappeared after atomic synthesized-output failure commit`);
-      }
-      return { success: false, session: failedSession, reason: "synthesizedOutput is NULL or empty" };
+      return {
+        disposition: "found",
+        input: receipt.inputText,
+        inputSha256: receipt.inputSha256,
+        receiptValidated: true,
+      };
+    } catch (error) {
+      return {
+        disposition: "error",
+        receiptValidated: false,
+        reason: error instanceof Error ? error.message : String(error),
+      };
     }
-
-    // Task #751: enforce baseline-on-complete invariant. If standardOutput is
-    // missing and the session is not hardlocked, downgrade to "degraded" with
-    // an explicit reason instead of writing an invalid 'completed' row that
-    // would fail the sessions_completed_requires_standard_output CHECK
-    // constraint at the DB level.
-    if ((!current.standardOutput || current.standardOutput.trim().length === 0) && current.finalStatus !== "hardlocked") {
-      const [_degradedWrite] = await db.update(sessions)
-        .set({
-          status: "degraded",
-          outputStatus: "degraded",
-          finalStatus: "degraded",
-          failureReason: "baseline_missing_at_completion",
-          currentPhaseIndex: phaseIndex,
-          ...(finalPhaseRoute && finalPhaseRoute.length > 0 ? { phaseRoute: finalPhaseRoute } : {}),
-          routeExecutionGeneration: sql`${sessions.routeExecutionGeneration} + 1`,
-          updatedAt: new Date(),
-        })
-        .where(and(eq(sessions.id, id), eq(sessions.status, "finalizing")))
-        .returning();
-      if (!_degradedWrite) {
-        const [refreshed] = await db.select().from(sessions).where(eq(sessions.id, id));
-        if (!refreshed) {
-          throw new Error(`Session ${id} disappeared while resolving atomic degraded ownership loss`);
-        }
-        return { success: false, session: refreshed, reason: "Atomic degraded update lost finalization ownership" };
-      }
-      // Task #1648 — emit terminal transition for baseline-missing downgrade.
-      emitTerminalStateTransition(this, {
-        sessionId: id,
-        previousStatus: _afs_prevStatus,
-        nextStatus: "degraded",
-        previousPublicationState: _afs_prevPubState,
-        nextPublicationState: _afs_prevPubState ?? "advisory",
-        writerPath: "finalization.atomic.baseline_missing",
-        sourceSubsystem: "finalization",
-        closureReason: "baseline_missing_at_completion",
-        publicationReasonCode: null,
-        v2Enabled: isTerminalOutcomeV2Enabled(),
-        terminalStateLocked: isTerminalStatusForAudit(_afs_prevStatus),
-        watchdogInvolved: false,
-        repairInvolved: false,
-        orchestrationCapInvolved: false,
-        timestamp: new Date().toISOString(),
-      });
-      await _afterAtomicTerminalCommit(
-        "degraded",
-        _afs_prevPubState ?? "advisory",
-        "storage.atomicFinalizeSession.baseline_missing",
-      );
-      const [degraded] = await db.select().from(sessions).where(eq(sessions.id, id));
-      if (!degraded) {
-        throw new Error(`Session ${id} disappeared after atomic baseline-missing commit`);
-      }
-      return { success: false, session: degraded, reason: "baseline_missing_at_completion" };
-    }
-
-    // Write-time invariant check: passedExecCount must not exceed finalPhaseRoute.length.
-    // If violated, it means route adaptation added phases that were not captured in
-    // finalPhaseRoute — log the violation before writing so it can be investigated.
-    if (finalPhaseRoute && finalPhaseRoute.length > 0) {
-      const passedExecRows = await db
-        .select({ id: phaseExecutions.id })
-        .from(phaseExecutions)
-        .where(and(eq(phaseExecutions.sessionId, id), sql`${phaseExecutions.status} IN ('passed', 'degraded')`));
-      const passedExecCount = passedExecRows.length;
-      if (passedExecCount > finalPhaseRoute.length) {
-        console.error(
-          `[ATOMIC-FINALIZE][INVARIANT] Session ${id}: passedExecCount=${passedExecCount} (passed+degraded) exceeds finalPhaseRoute.length=${finalPhaseRoute.length} at write time — route is stale`
-        );
-        await db.insert(auditLogs).values({
-          sessionId: id,
-          action: "phase_route_invariant_violation",
-          details: {
-            passedExecCount,
-            finalPhaseRouteLength: finalPhaseRoute.length,
-            violationDetectedAt: "atomicFinalizeSession",
-          },
-        }).catch((auditErr: unknown) => {
-          console.error(
-            `[storage] createAuditLog failed for action="phase_route_invariant_violation" sessionId=${id}:`,
-            auditErr instanceof Error ? auditErr.message : String(auditErr),
-          );
-        });
-      }
-    }
-
-    // Write status update atomically with the final phaseRoute so sessions.phaseRoute
-    // is always the canonical source for routePhaseCount after finalization.
-    //
-    // Task #1018: PRESERVE the canonical (finalStatus, outputStatus) tuple
-    // when an upstream writer (e.g. the canonical publication-state resolver
-    // at phase-controller.ts certified-delivery branch) has already stamped
-    // publication_state. The previous hardcoded (certified, delivered) write
-    // silently upgraded a (degraded, delivered) advisory row produced under
-    // ADVISORY_TRUST_DEGRADED — see sessions 10931 / 10932. The pure helper
-    // derives the tuple from publication_state when set, falls back to any
-    // existing finalStatus/outputStatus on the row, and only defaults to
-    // (certified, delivered) for a clean first-write with no prior canonical
-    // decision.
-    const { derivePreservedCanonicalTuple } = await import("./lib/runtime/canonical-tuple-preservation");
-    const rawPreservedTuple = derivePreservedCanonicalTuple({
-      finalStatus: current.finalStatus ?? null,
-      outputStatus: current.outputStatus ?? null,
-      publicationState: (current as { publicationState?: string | null }).publicationState ?? null,
-      publicationReasonCode: (current as { publicationReasonCode?: string | null }).publicationReasonCode ?? null,
-    });
-    if (rawPreservedTuple.source !== "default_certified_delivered") {
-      console.log(
-        `[ATOMIC-FINALIZE][TASK1018] Session ${id}: preserved canonical tuple ` +
-          `status=${rawPreservedTuple.status} finalStatus=${rawPreservedTuple.finalStatus} outputStatus=${rawPreservedTuple.outputStatus} ` +
-          `(rule=${rawPreservedTuple.source}, prior=${current.status}/${current.finalStatus ?? "null"}/${current.outputStatus ?? "null"}, ` +
-          `publication_state=${(current as { publicationState?: string | null }).publicationState ?? "null"})`,
-      );
-    }
-    // Task #2321: derivePreservedCanonicalTuple's "invariant_breach_no_state"
-    // rule returns (finalStatus="failed", outputStatus="withheld"), which is
-    // matrix-inconsistent with CANONICAL_TERMINAL_COMBINATIONS (that helper's
-    // own return value is pinned by a Task #2273 regression test and is
-    // intentionally left unchanged — see the comment at its call site).
-    // assertCanonicalCombination would throw on that combination and abort
-    // the finalize transaction with an unhandled exception instead of
-    // landing the session in a safe terminal state. Substitute the one
-    // matrix-valid tuple for finalStatus="failed" here, at the sole call
-    // site that turns this rule into a DB write.
-    const preservedTuple = rawPreservedTuple.source === "invariant_breach_no_state"
-      ? {
-          ...rawPreservedTuple,
-          status: "failed" as const,
-          finalStatus: "failed" as const,
-          outputStatus: "failed" as const,
-          publicationState: "failed" as const,
-        }
-      : rawPreservedTuple;
-    assertCanonicalCombination(
-      `atomicFinalizeSession(${id})`,
-      preservedTuple.status,
-      preservedTuple.finalStatus,
-      preservedTuple.outputStatus,
-    );
-
-    const [updated] = await db.update(sessions)
-      .set(finalPhaseRoute && finalPhaseRoute.length > 0 ? {
-        status: preservedTuple.status,
-        currentPhaseIndex: phaseIndex,
-        outputStatus: preservedTuple.outputStatus,
-        finalStatus: preservedTuple.finalStatus,
-        // Must accompany every terminal-status write (sessions_terminal_
-        // publication_state_not_null, migration 0057). preservedTuple's
-        // publicationState is derived from the same canonical matrix as
-        // `status`, so on rows that already carry a valid publication_state
-        // this is a no-op rewrite of the same value; on rows with a NULL
-        // publication_state (preserved_existing_tuple / invariant-breach
-        // fallback) this is the fix that satisfies the constraint.
-        publicationState: preservedTuple.publicationState,
-        phaseRoute: finalPhaseRoute,
-        routeExecutionGeneration: sql`${sessions.routeExecutionGeneration} + 1`,
-        updatedAt: new Date(),
-      } : {
-        status: preservedTuple.status,
-        currentPhaseIndex: phaseIndex,
-        outputStatus: preservedTuple.outputStatus,
-        finalStatus: preservedTuple.finalStatus,
-        publicationState: preservedTuple.publicationState,
-        routeExecutionGeneration: sql`${sessions.routeExecutionGeneration} + 1`,
-        updatedAt: new Date(),
-      })
-      .where(and(
-        eq(sessions.id, id),
-        eq(sessions.status, "finalizing"),
-      ))
-      .returning();
-
-    if (updated) {
-      // Task #1648 — emit terminal transition for successful atomic finalization.
-      emitTerminalStateTransition(this, {
-        sessionId: id,
-        previousStatus: _afs_prevStatus,
-        nextStatus: updated.status,
-        previousPublicationState: _afs_prevPubState,
-        nextPublicationState: ((updated as { publicationState?: string | null }).publicationState as string | null | undefined) ?? _afs_prevPubState ?? null,
-        writerPath: "finalization.atomic.success",
-        sourceSubsystem: "finalization",
-        closureReason: null,
-        publicationReasonCode: ((updated as { publicationReasonCode?: string | null }).publicationReasonCode as string | null | undefined) ?? null,
-        v2Enabled: isTerminalOutcomeV2Enabled(),
-        terminalStateLocked: isTerminalStatusForAudit(_afs_prevStatus),
-        watchdogInvolved: false,
-        repairInvolved: false,
-        orchestrationCapInvolved: false,
-        timestamp: new Date().toISOString(),
-      });
-      await _afterAtomicTerminalCommit(
-        updated.status,
-        ((updated as { publicationState?: string | null }).publicationState as string | null | undefined) ?? null,
-        "storage.atomicFinalizeSession.success",
-      );
-      return { success: true, session: updated };
-    }
-
-    const [refreshed] = await db.select().from(sessions).where(eq(sessions.id, id));
-    if (!refreshed) {
-      throw new Error(`Session ${id} disappeared while resolving atomic finalization CAS loss`);
-    }
-    return { success: false, session: refreshed, reason: "Atomic update failed — status may have changed concurrently" };
   }
 
+  async persistNonDeliveryTerminalDecision(args: {
+    sessionId: number;
+    publicationState: "withheld" | "failed";
+    terminalClass?: "failed" | "knowledge_gap" | "hardlocked" | "hardlocked_reviewable";
+    failureReason: string | null;
+    publicationReasonCode?: string;
+    source: string;
+    currentPhaseIndex?: number;
+    standardError?: string;
+  }): Promise<TerminalTruthWriteReceipt> {
+    // Storage may close a non-delivery outcome for infrastructure recovery,
+    // but it may never select or publish answer bytes. Positive publication
+    // must pass canonical candidate arbitration and the common precommit gate.
+    const exactBody = "";
+    const selectedBodySha256 = createHash("sha256").update(exactBody, "utf8").digest("hex");
+    const terminalClass = args.terminalClass ??
+      (args.publicationState === "withheld" ? "knowledge_gap" : "failed");
+    if (terminalClass === "failed" && args.publicationState !== "failed") {
+      throw new Error(
+        `[STORAGE-GUARD][P0] ${terminalClass} requires publicationState='failed'`,
+      );
+    }
+    if (
+      (
+        terminalClass === "knowledge_gap" ||
+        terminalClass === "hardlocked" ||
+        terminalClass === "hardlocked_reviewable"
+      ) &&
+      args.publicationState !== "withheld"
+    ) {
+      throw new Error(
+        `[STORAGE-GUARD][P0] ${terminalClass} requires publicationState='withheld'`,
+      );
+    }
+    const tuple = terminalClass === "knowledge_gap"
+      ? {
+          targetStatus: "knowledge_gap",
+          finalStatus: "knowledge_gap",
+          outputStatus: "withheld",
+          publicationReasonCode: "WITHHELD_OTHER",
+          synthValidationState: "WITHHELD",
+        }
+      : terminalClass === "hardlocked_reviewable"
+        ? {
+            targetStatus: "hardlocked_reviewable",
+            finalStatus: "hardlocked",
+            outputStatus: "hardlocked",
+            publicationReasonCode: "WITHHELD_VALIDATOR_BLOCKING",
+            synthValidationState: "WITHHELD",
+          }
+        : terminalClass === "hardlocked"
+          ? {
+              targetStatus: "hardlocked",
+              finalStatus: "hardlocked",
+              outputStatus: "hardlocked",
+              publicationReasonCode: "WITHHELD_VALIDATOR_BLOCKING",
+              synthValidationState: "WITHHELD",
+            }
+          : {
+              targetStatus: "failed",
+              finalStatus: "failed",
+              outputStatus: "failed",
+              publicationReasonCode: "RUNTIME_FAILURE",
+              synthValidationState: "FAILED",
+            };
+    const effectivePublicationReasonCode =
+      args.publicationReasonCode ?? tuple.publicationReasonCode;
+    const decisionDigest = createHash("sha256")
+      .update(JSON.stringify([
+        "storage-terminal-decision-v1",
+        args.sessionId,
+        args.source,
+        args.publicationState,
+        terminalClass,
+        tuple.targetStatus,
+        tuple.finalStatus,
+        tuple.outputStatus,
+        effectivePublicationReasonCode,
+        args.failureReason,
+        selectedBodySha256,
+      ]))
+      .digest("hex");
+    const canonicalPublicationDecisionId =
+      `terminal-${args.sessionId}-${decisionDigest.slice(0, 40)}`;
+    const publicBody = null;
+
+    return this.persistTerminalTruthAtomic({
+      sessionId: args.sessionId,
+      publicationState: args.publicationState,
+      publicationReasonCode: effectivePublicationReasonCode,
+      synthValidationState: tuple.synthValidationState,
+      advisoryReason: null,
+      withholdReason:
+        args.publicationState === "withheld" ? (args.failureReason ?? "withheld") : null,
+      finalAnswer: publicBody,
+      finalStatus: tuple.finalStatus,
+      outputStatus: tuple.outputStatus,
+      failureReason: args.failureReason,
+      targetStatus: tuple.targetStatus,
+      mirror: {
+        publicationState: args.publicationState,
+        publicationReasonCode: effectivePublicationReasonCode,
+        synthValidationState: tuple.synthValidationState,
+        finalPublicAnswer: publicBody,
+        finalPublicAnswerSha256: selectedBodySha256,
+        selectedBodySha256,
+        canonicalPublicationDecisionId,
+        terminalOutcome: {
+          publicationState: args.publicationState,
+          finalAnswer: publicBody,
+          proofHash: selectedBodySha256,
+        },
+        publicResponse: {
+          finalAnswer: publicBody,
+          outputStatus: tuple.outputStatus,
+        },
+      },
+      synthesizedOutputMode:
+        "preserve_and_mark_stale",
+      canonicalPublicationDecisionId,
+      selectedBodySha256,
+      terminalCommitSource: args.source,
+      currentPhaseIndex: args.currentPhaseIndex,
+      standardError: args.standardError,
+    });
+  }
+
+  async atomicFinalizeSession(
+    id: number,
+    phaseIndex: number,
+    finalPhaseRoute?: string[],
+  ): Promise<{ success: boolean; session: Session; reason?: string }> {
+    const [current] = await db.select().from(sessions).where(eq(sessions.id, id));
+    if (!current) throw new Error(`Session ${id} not found during atomic finalization`);
+    if (TERMINAL_GUARD_STATUS_SET.has(current.status as never)) {
+      return {
+        success: false,
+        session: current,
+        reason: "session already has a canonical terminal status",
+      };
+    }
+    if (current.status !== "finalizing") {
+      return {
+        success: false,
+        session: current,
+        reason: `Session status is '${current.status}', not 'finalizing'`,
+      };
+    }
+
+    const synth = current.synthesizedOutput?.trim() ? current.synthesizedOutput : null;
+    if (synth) {
+      return {
+        success: false,
+        session: current,
+        reason:
+          "positive finalization is not a storage decision; route through canonical publication authority",
+      };
+    }
+
+    void phaseIndex;
+    void finalPhaseRoute;
+    const failureReason = "synthesizedOutput is NULL or empty at finalization";
+
+    const receipt = await this.persistNonDeliveryTerminalDecision({
+      sessionId: id,
+      publicationState: "failed",
+      failureReason,
+      source: "storage.atomicFinalizeSession",
+    });
+    const [after] = await db.select().from(sessions).where(eq(sessions.id, id));
+    if (!after) throw new Error(`Session ${id} disappeared after atomic finalization`);
+    if (receipt.disposition === "conflict") {
+      return {
+        success: false,
+        session: after,
+        reason: `terminal decision conflict: ${receipt.conflictReason}`,
+      };
+    }
+    return {
+      success: true,
+      session: after,
+    };
+  }
   // BUG-006: Atomic finalization claim gate — REGULAR PATH ONLY.
   // Claims finalization for a session that has NOT yet been claimed (finalization_claimed_at IS NULL).
   // The terminal-status guard is in the UPDATE predicate (no TOCTOU race).
@@ -3292,215 +3233,333 @@ export class DatabaseStorage implements IStorage {
     return (rows.rows?.length ?? 0) > 0;
   }
 
-  async restoreSessionCredits(sessionId: number): Promise<boolean> {
-    return retryQuery(async () => {
-      const [session] = await db.select().from(sessions).where(eq(sessions.id, sessionId));
-      if (!session) return false;
+  async restoreSessionCredits(
+    sessionId: number,
+    reason: string = "terminal_non_delivery",
+    options: { requireZeroPassedWork?: boolean } = {},
+  ): Promise<boolean> {
+    return retryQuery(async () => db.transaction(async (tx) => {
+      const ownerHintResult = await tx.execute(sql`
+        SELECT d.user_session_id
+        FROM sessions s
+        JOIN public_run_debits d ON d.claim_id = s.public_run_claim_id
+        WHERE s.id = ${sessionId}
+      `);
+      const ownerHint = Number((ownerHintResult.rows[0] as { user_session_id?: number } | undefined)?.user_session_id);
+      if (!Number.isSafeInteger(ownerHint) || ownerHint <= 0) return false;
+      const ownerLock = await tx.execute(sql`
+        SELECT id FROM user_sessions WHERE id = ${ownerHint} FOR UPDATE
+      `);
+      if (ownerLock.rows.length !== 1) return false;
+      const debitResult = await tx.execute(sql`
+        SELECT d.claim_id, d.user_session_id, d.source, d.account_id,
+               d.invite_code_id, d.amount, d.status, d.session_id,
+               d.comparison_group_id, d.expected_session_count,
+               d.binding_complete
+        FROM sessions s
+        JOIN public_run_debits d
+          ON d.claim_id = s.public_run_claim_id
+        WHERE s.id = ${sessionId}
+        FOR UPDATE OF d
+      `);
+      const debit = debitResult.rows[0] as {
+        claim_id: string;
+        user_session_id: number;
+        source: string;
+        account_id: number | null;
+        invite_code_id: number | null;
+        amount: number;
+        status: string;
+        session_id: number | null;
+        comparison_group_id: string | null;
+        expected_session_count: number | null;
+        binding_complete: boolean;
+      } | undefined;
+      if (
+        !debit
+        || debit.status !== "claimed"
+        || !debit.binding_complete
+        || Number(debit.user_session_id) !== ownerHint
+      ) return false;
 
-      let restored = false;
-      if (session.userSessionId) {
-        const [tokenRow] = await db.select().from(userSessions).where(
-          sql`id = ${session.userSessionId} AND has_run = true AND is_admin = false`
-        );
-        if (tokenRow) {
-          const wasMarked = await this.tryUnmarkSessionTokenUsed(tokenRow.sessionToken);
-          if (wasMarked && tokenRow.inviteCodeId) {
-            await this.decrementInviteCodeUseCount(tokenRow.inviteCodeId);
-          }
-          console.log(`[credit-restore] Restored token ${tokenRow.id} for session ${sessionId} (by userSessionId)`);
-          restored = true;
-        }
+      const sessionRows = debit.comparison_group_id
+        ? await tx.execute(sql`
+            SELECT s.id, s.user_session_id, s.status, s.publication_state,
+                   s.public_run_claim_id,
+                   EXISTS (
+                     SELECT 1 FROM publication_records pub
+                     WHERE pub.session_id = s.id AND pub.is_active = TRUE
+                       AND pub.publication_state IN ('certified', 'advisory')
+                   ) AS has_active_positive_publication
+            FROM sessions s
+            WHERE s.comparison_group_id = ${debit.comparison_group_id}
+            ORDER BY id
+            FOR UPDATE
+          `)
+        : await tx.execute(sql`
+            SELECT s.id, s.user_session_id, s.status, s.publication_state,
+                   s.public_run_claim_id,
+                   EXISTS (
+                     SELECT 1 FROM publication_records pub
+                     WHERE pub.session_id = s.id AND pub.is_active = TRUE
+                       AND pub.publication_state IN ('certified', 'advisory')
+                   ) AS has_active_positive_publication
+            FROM sessions s
+            WHERE s.id = ${debit.session_id}
+            FOR UPDATE
+          `);
+      const boundSessions = sessionRows.rows as Array<{
+        id: number;
+        user_session_id: number | null;
+        status: string;
+        publication_state: string | null;
+        public_run_claim_id: string | null;
+        has_active_positive_publication: boolean;
+      }>;
+      const expectedCount = debit.comparison_group_id ? Number(debit.expected_session_count) : 1;
+      const refundableStatuses = new Set([
+        "failed", "knowledge_gap", "hardlocked", "hardlocked_reviewable",
+      ]);
+      if (
+        boundSessions.length !== expectedCount
+        || boundSessions.some((session) =>
+          Number(session.user_session_id) !== Number(debit.user_session_id)
+          || session.public_run_claim_id !== debit.claim_id
+          || !refundableStatuses.has(session.status)
+          || session.publication_state === "certified"
+          || session.publication_state === "advisory"
+          || session.has_active_positive_publication
+        )
+      ) return false;
+
+      if (options.requireZeroPassedWork) {
+        const memberIds = boundSessions.map((session) => session.id);
+        const passed = await tx.execute(sql`
+          SELECT 1
+          WHERE EXISTS (
+            SELECT 1 FROM phase_dispositions pd
+            WHERE pd.session_id IN (${sql.join(memberIds.map((id) => sql`${id}`), sql`, `)})
+              AND pd.is_canonical = TRUE
+              AND pd.disposition = 'passed'
+          )
+          OR EXISTS (
+            SELECT 1 FROM phase_executions pe
+            WHERE pe.session_id IN (${sql.join(memberIds.map((id) => sql`${id}`), sql`, `)})
+              AND pe.status = 'passed'
+          )
+          LIMIT 1
+        `);
+        if (passed.rows.length > 0) return false;
       }
-      if (!restored && session.inviteCodeId) {
-        const fallbackRows = await db.select().from(userSessions).where(
-          sql`invite_code_id = ${session.inviteCodeId} AND has_run = true AND is_admin = false`
-        );
-        const mostRecent = fallbackRows
-          .sort((a, b) => ((b.createdAt?.getTime?.() ?? 0) - (a.createdAt?.getTime?.() ?? 0)))
-          [0];
-        if (mostRecent) {
-          const wasMarked = await this.tryUnmarkSessionTokenUsed(mostRecent.sessionToken);
-          if (wasMarked && mostRecent.inviteCodeId) {
-            await this.decrementInviteCodeUseCount(mostRecent.inviteCodeId);
-          }
-          console.log(`[credit-restore] Restored token ${mostRecent.id} for session ${sessionId} (by inviteCodeId fallback)`);
-          restored = true;
+
+      const amount = Number(debit.amount);
+      const refunded = await tx.execute(sql`
+        UPDATE public_run_debits
+        SET status = 'refunded', refunded_at = CURRENT_TIMESTAMP, refund_reason = ${reason},
+            updated_at = CURRENT_TIMESTAMP
+        WHERE claim_id = ${debit.claim_id} AND status = 'claimed' AND binding_complete = TRUE
+        RETURNING claim_id
+      `);
+      if (refunded.rows.length !== 1) return false;
+
+      if (debit.source === "account" && debit.account_id != null) {
+        const restored = await tx.execute(sql`
+          UPDATE accounts
+          SET run_balance = run_balance + ${amount}, updated_at = CURRENT_TIMESTAMP
+          WHERE id = ${debit.account_id}
+          RETURNING id
+        `);
+        if (restored.rows.length !== 1) {
+          throw new Error(`[SESSION_CREDIT_REFUND_ACCOUNT_MISSING] session=${sessionId}`);
         }
+      } else if (debit.source === "invite" && debit.invite_code_id != null) {
+        const restored = await tx.execute(sql`
+          UPDATE invite_codes
+          SET use_count = use_count - ${amount}
+          WHERE id = ${debit.invite_code_id} AND use_count >= ${amount}
+          RETURNING id
+        `);
+        if (restored.rows.length !== 1) {
+          throw new Error(`[SESSION_CREDIT_REFUND_INVITE_DRIFT] session=${sessionId}`);
+        }
+      } else {
+        throw new Error(`[SESSION_CREDIT_REFUND_SOURCE_INVALID] session=${sessionId}`);
       }
-      return restored;
-    }, 3, `restoreSessionCredits(${sessionId})`);
+
+      // Only clear the token if this claim is still active. A newer run may
+      // already own has_run under a different claim; refunding this debit must
+      // never unmark or otherwise mutate that run.
+      await tx.execute(sql`
+        UPDATE user_sessions
+        SET has_run = FALSE, reserved_run_balance = NULL, active_run_claim_id = NULL
+        WHERE id = ${debit.user_session_id} AND active_run_claim_id = ${debit.claim_id}
+      `);
+
+      const [receipt] = await tx.insert(auditLogs).values({
+        sessionId,
+        action: "session_credit_refund_committed",
+        details: {
+          receiptVersion: "public-run-debit-v1",
+          claimId: debit.claim_id,
+          logicalRun: debit.comparison_group_id ? "comparison_group" : "single_session",
+          comparisonGroupId: debit.comparison_group_id,
+          userSessionId: debit.user_session_id,
+          source: debit.source,
+          accountId: debit.account_id,
+          inviteCodeId: debit.invite_code_id,
+          amount,
+          reason,
+        },
+      }).onConflictDoNothing().returning({ id: auditLogs.id });
+      if (!receipt) throw new Error(`[SESSION_CREDIT_REFUND_AUDIT_CONFLICT] session=${sessionId}`);
+
+      console.log(
+        `[credit-restore] claim=${debit.claim_id} session=${sessionId} source=${debit.source} amount=${amount}`,
+      );
+      return true;
+    }), 3, `restoreSessionCredits(${sessionId})`);
   }
 
-  async markSessionFailedWithRetry(sessionId: number, phaseIndex: number, errorMessage?: string, maxRetries: number = 3): Promise<boolean> {
-    await this.assertCpaDirectTerminalWriteAllowed(sessionId, "storage.markSessionFailedWithRetry");
-    // Task #1073 — guard against undefined / NaN / negative bounds. Without
-    // this, an invalid `maxRetries` causes the loop to skip entirely and
-    // we silently return `false` from line 1590 with no recovery attempt
-    // and no audit trail. We require at least one attempt.
+  async reconcilePublicRunDebitReceipts(
+    options: { expireUnboundBefore?: Date } = {},
+  ): Promise<{ examined: number; refunded: number; cancelled: number; errors: number }> {
+    const expireBefore = options.expireUnboundBefore ?? new Date(Date.now() - 15 * 60_000);
+    const unbound = await db.execute(sql`
+      SELECT d.claim_id
+      FROM public_run_debits d
+      WHERE d.status IN ('reserved', 'claimed')
+        AND d.binding_complete = FALSE
+        AND d.created_at < ${expireBefore.toISOString()}
+        AND NOT EXISTS (
+          SELECT 1 FROM sessions s WHERE s.public_run_claim_id = d.claim_id
+        )
+      ORDER BY d.created_at, d.claim_id
+      LIMIT 500
+    `);
+    const refundable = await db.execute(sql`
+      SELECT d.claim_id, min(s.id)::int AS representative_session_id
+      FROM public_run_debits d
+      JOIN sessions s ON s.public_run_claim_id = d.claim_id
+      WHERE d.status = 'claimed' AND d.binding_complete = TRUE
+      GROUP BY d.claim_id, d.expected_session_count
+      HAVING count(*) = d.expected_session_count
+         AND bool_and(s.status IN ('failed', 'knowledge_gap', 'hardlocked', 'hardlocked_reviewable'))
+         AND bool_and(s.publication_state NOT IN ('certified', 'advisory'))
+         AND NOT EXISTS (
+           SELECT 1
+           FROM sessions member
+           JOIN publication_records pub
+             ON pub.session_id = member.id AND pub.is_active = TRUE
+           WHERE member.public_run_claim_id = d.claim_id
+             AND pub.publication_state IN ('certified', 'advisory')
+         )
+      ORDER BY min(s.id)
+      LIMIT 500
+    `);
+    let cancelled = 0;
+    let refunded = 0;
+    let errors = 0;
+    for (const raw of unbound.rows as unknown[]) {
+      const claimId = String((raw as { claim_id: string }).claim_id);
+      try {
+        if (await this.cancelPublicRunDebit(claimId, "stale_unbound_public_run_debit")) cancelled++;
+      } catch (err) {
+        errors++;
+        console.error(`[PUBLIC-RUN-DEBIT] Failed stale unbound cancellation claim=${claimId}:`, err);
+      }
+    }
+    for (const raw of refundable.rows as unknown[]) {
+      const sessionId = Number((raw as { representative_session_id: number }).representative_session_id);
+      try {
+        if (await this.restoreSessionCredits(sessionId, "reconciled_terminal_non_delivery")) refunded++;
+      } catch (err) {
+        errors++;
+        console.error(`[PUBLIC-RUN-DEBIT] Failed terminal refund reconciliation session=${sessionId}:`, err);
+      }
+    }
+    return { examined: unbound.rows.length + refundable.rows.length, refunded, cancelled, errors };
+  }
+
+  async markSessionFailedWithRetry(
+    sessionId: number,
+    phaseIndex: number,
+    errorMessage?: string,
+    maxRetries: number = 3,
+  ): Promise<boolean> {
     const bound = normalizeLoopBound(maxRetries, { safeMin: 1 });
     if (bound.wasNormalized) {
       console.warn(
-        `[markSessionFailedWithRetry-NORMALIZED] Session ${sessionId}: invalid maxRetries (type=${bound.originalType} value=${bound.originalSerialized}); using safe minimum ${bound.normalized}`,
+        `[markSessionFailedWithRetry-NORMALIZED] Session ${sessionId}: invalid maxRetries ` +
+        `(type=${bound.originalType} value=${bound.originalSerialized}); using ${bound.normalized}`,
       );
     }
-    const effectiveMaxRetries = bound.normalized;
-
-    // Task #1648 — capture pre-write state once before any retry attempt.
-    let _msfwr_prevStatus: string | null = null;
-    let _msfwr_prevPubState: string | null = null;
-    try {
-      const _msfwr_session = await this.getSession(sessionId);
-      _msfwr_prevStatus = (_msfwr_session?.status as string | null | undefined) ?? null;
-      _msfwr_prevPubState = (_msfwr_session?.publicationState as string | null | undefined) ?? null;
-    } catch (err: unknown) {
-      console.warn('[STORAGE] non-fatal operation failed:', err instanceof Error ? err.message : String(err));
-      // non-blocking — pre-state fields will be null in the audit event
-    }
-    const _msfwr_errorMsg = errorMessage ?? null;
-    const _msfwr_watchdog = typeof _msfwr_errorMsg === "string" && /watchdog/i.test(_msfwr_errorMsg);
-    const _msfwr_orchCap = typeof _msfwr_errorMsg === "string" && /orchestration/i.test(_msfwr_errorMsg);
-
-    // Task #1842 — Gap B: if the pre-read shows publication_state='certified',
-    // this infrastructure failure path must not write status='failed' at all.
-    // The COALESCE expression preserves 'certified' on the publication_state
-    // column, but the status/finalStatus/outputStatus columns would still be
-    // downgraded to 'failed' — producing an illegal certified+failed tuple.
-    // Guard against this by treating a certified session identically to the
-    // existing successful-terminal skip (return true, no write, no side effects).
-    if (_msfwr_prevPubState === "certified") {
-      console.log(
-        `[markSessionFailedWithRetry] Session ${sessionId}: skipped (publication_state is already 'certified'; refusing failure downgrade — certified state must not be overwritten by infrastructure failure path)`,
-      );
-      return true;
-    }
-
-    for (let attempt = 0; attempt < effectiveMaxRetries; attempt++) {
+    const failureReason = errorMessage || "Session failed";
+    for (let attempt = 0; attempt < bound.normalized; attempt++) {
       try {
-        const failureFields = {
-          status: "failed" as const,
-          updatedAt: sql`CURRENT_TIMESTAMP`,
-          outputStatus: "failed",
-          finalStatus: "failed",
-          failureReason: errorMessage || "Session failed",
-          // Fix 4 — STALE CERTIFIED PREVENTION.
-          // Previous: COALESCE(publication_state, 'failed') preserved any
-          // existing publication_state including 'certified', allowing
-          // certified+failed illegal tuples to be written when the watchdog
-          // fires on a session that was concurrently being finalized.
-          // New: always write 'failed'. The WHERE clause below (downgrade-
-          // protection) prevents this write entirely when the session is
-          // ALREADY in a successful terminal state with non-null publication_state,
-          // which is the only safe "preserve the certified value" scenario.
-          // Sessions in non-terminal states (running/in_progress/finalizing)
-          // with a stale publication_state=certified must have it cleared to
-          // 'failed' — certified cannot coexist with status=failed.
+        const receipt = await this.persistNonDeliveryTerminalDecision({
+          sessionId,
           publicationState: "failed",
+          failureReason,
+          source: "storage.markSessionFailedWithRetry",
           ...(phaseIndex >= 0 ? { currentPhaseIndex: phaseIndex } : {}),
           ...(errorMessage ? { standardError: errorMessage } : {}),
-        };
-
-        // Task #1675 downgrade-protection: if a concurrent canonical writer (finalization gate)
-        // already set a successful terminal status (completed/completed_with_errors/knowledge_gap/
-        // hardlocked/hardlocked_reviewable) WITH a non-null publication_state, this late
-        // infrastructure write must not overwrite the status fields and create an inconsistent
-        // terminal tuple (e.g. status=failed vs publication_state=certified). The COALESCE on
-        // publication_state already preserves the value; this WHERE clause prevents the status
-        // columns from being downgraded. Only skip when BOTH conditions hold: already in a
-        // successful terminal state AND publication_state is already set. If publication_state
-        // is still NULL the write proceeds so the session doesn't remain publication-orphaned.
-        // .returning({ id: sessions.id }) lets us detect the 0-row no-op (WHERE guard fired)
-        // so we can skip side-effect emissions that would produce misleading audit noise.
-        //
-        // Task #2361 — Phase-execution side-effect ordering fix:
-        // The session row must be claimed FIRST via this CAS-style UPDATE. Only if
-        // the claim succeeds (rows > 0) do we mark active phase executions failed.
-        // Failing phase executions before the session claim causes spurious phase
-        // failures when a concurrent canonical writer wins the session claim.
-        const _msfwr_updatedRows = await db.update(sessions)
-          .set({
-            ...failureFields,
-            // Direct failure fallback is still a terminal execution-fence
-            // commit. Advancing the generation invalidates every worker that
-            // captured the prior generation, even when canonical V2 persistence
-            // itself was unavailable and this compatibility path had to run.
-            routeExecutionGeneration: sql`${sessions.routeExecutionGeneration} + 1`,
-          })
-          .where(and(
-            eq(sessions.id, sessionId),
-            sql`NOT (
-              status IN ('completed','completed_with_errors','knowledge_gap','hardlocked','hardlocked_reviewable')
-              AND publication_state IS NOT NULL
-            )`,
-          ))
-          .returning({ id: sessions.id, routeExecutionGeneration: sessions.routeExecutionGeneration });
-
-        if (_msfwr_updatedRows.length === 0) {
-          // The WHERE guard fired: the session is already in a successful terminal state with
-          // a non-null publication_state. No write occurred, so no state transition happened —
-          // suppress all side-effect emissions to avoid misleading audit/transition noise.
-          console.log(
-            `[markSessionFailedWithRetry] Session ${sessionId}: skipped (already in successful terminal state with non-null publication_state; no downgrade applied)`,
-          );
-          return true;
-        }
-
-        // Task #2361 — Phase-execution ordering: only mark phase executions
-        // failed AFTER the session row has been successfully claimed above.
-        // If the session claim returned 0 rows (guard fired above) we return
-        // early without touching phase executions, preventing spurious
-        // phase-execution failures when a concurrent canonical writer already
-        // owns the session.
-        await db.update(phaseExecutions)
-          .set({ status: "failed", updatedAt: sql`CURRENT_TIMESTAMP` })
-          .where(and(eq(phaseExecutions.sessionId, sessionId), sql`status IN ('executing','retrying','running')`));
-
-        // Task #1648 — emit terminal transition event fire-and-forget.
-        // nextPublicationState reflects COALESCE logic: preserve existing if set.
-        const _msfwr_nextPubState = _msfwr_prevPubState ?? "failed";
-        emitTerminalStateTransition(this, {
-          sessionId,
-          previousStatus: _msfwr_prevStatus,
-          nextStatus: "failed",
-          previousPublicationState: _msfwr_prevPubState,
-          nextPublicationState: _msfwr_nextPubState,
-          writerPath: "storage.markSessionFailedWithRetry",
-          sourceSubsystem: "infrastructure",
-          closureReason: _msfwr_errorMsg,
-          publicationReasonCode: null,
-          v2Enabled: isTerminalOutcomeV2Enabled(),
-          terminalStateLocked: isTerminalStatusForAudit(_msfwr_prevStatus),
-          watchdogInvolved: _msfwr_watchdog,
-          repairInvolved: false,
-          orchestrationCapInvolved: _msfwr_orchCap,
-          timestamp: new Date().toISOString(),
         });
-
-        try {
-          const { afterCanonicalTerminalCommit } = await import(
-            "./lib/runtime/terminal-commit-effects"
-          );
-          await afterCanonicalTerminalCommit(this, {
-            sessionId,
-            source: "storage.markSessionFailedWithRetry",
-            targetStatus: "failed",
-            publicationState: "failed",
-          });
-        } catch (terminalEffectError) {
+        const emptyBodySha256 = createHash("sha256").update("", "utf8").digest("hex");
+        if (
+          !isSuccessfulTerminalTruthWriteReceipt(receipt) ||
+          receipt.sessionId !== sessionId ||
+          receipt.selectedBodySha256 !== emptyBodySha256
+        ) {
           console.warn(
-            `[markSessionFailedWithRetry] Session ${sessionId}: post-commit execution fence effects failed (terminal row already committed):`,
-            terminalEffectError instanceof Error ? terminalEffectError.message : String(terminalEffectError),
+            `[markSessionFailedWithRetry] Session ${sessionId}: canonical terminal conflict ` +
+            `(${receipt.disposition === "conflict" ? receipt.conflictReason : "invalid_receipt_identity"}); ` +
+            `no phase mutation or success side effects emitted`,
           );
+          return false;
         }
 
+        const [durable] = await db.select({
+          status: sessions.status,
+          publicationState: sessions.publicationState,
+          terminalDecisionId: sessions.terminalDecisionId,
+          terminalDecisionBodySha256: sessions.terminalDecisionBodySha256,
+        }).from(sessions).where(eq(sessions.id, sessionId));
+        if (
+          durable?.status !== "failed" ||
+          durable.publicationState !== "failed" ||
+          durable.terminalDecisionId !== receipt.canonicalPublicationDecisionId ||
+          durable.terminalDecisionBodySha256 !== receipt.selectedBodySha256
+        ) {
+          console.warn(
+            `[markSessionFailedWithRetry] Session ${sessionId}: successful receipt did not match ` +
+            `the durable terminal tuple; no phase mutation or success side effects emitted`,
+          );
+          return false;
+        }
+
+        if (receipt.disposition === "committed") {
+          await db
+            .update(phaseExecutions)
+            .set({ status: "failed", updatedAt: sql`CURRENT_TIMESTAMP` })
+            .where(and(
+              eq(phaseExecutions.sessionId, sessionId),
+              sql`status IN ('executing','retrying','running')`,
+            ));
+        }
         return true;
-      } catch (err) {
-        console.error(`[markSessionFailedWithRetry] Session ${sessionId} attempt ${attempt + 1}/${effectiveMaxRetries} failed:`, err);
-        if (attempt < effectiveMaxRetries - 1) {
-          await new Promise(resolve => setTimeout(resolve, 500 * Math.pow(2, attempt)));
+      } catch (error) {
+        console.error(
+          `[markSessionFailedWithRetry] Session ${sessionId} attempt ${attempt + 1}/${bound.normalized} failed:`,
+          error,
+        );
+        if (attempt < bound.normalized - 1) {
+          await new Promise((resolve) => setTimeout(resolve, 500 * Math.pow(2, attempt)));
         }
       }
     }
-    console.error(`[CRITICAL] Failed to mark session ${sessionId} as failed after ${effectiveMaxRetries} attempts`);
+    console.error(
+      `[CRITICAL] Failed to mark session ${sessionId} as failed after ${bound.normalized} attempts`,
+    );
     return false;
   }
 
@@ -3512,116 +3571,31 @@ export class DatabaseStorage implements IStorage {
   async repairNullPublicationStates(
     repairs: Array<{ id: number; targetPublicationState: string }>,
   ): Promise<number> {
-    let repairedCount = 0;
-    for (const { id, targetPublicationState } of repairs) {
-      // Task #1648 — capture prev status before write; pub state guaranteed null by WHERE.
-      let _rnps_prevStatus: string | null = null;
-      try {
-        const _rnps_session = await this.getSession(id);
-        _rnps_prevStatus = (_rnps_session?.status as string | null | undefined) ?? null;
-        const _rnps_ai =
-          _rnps_session?.adaptiveIntelligence && typeof _rnps_session.adaptiveIntelligence === "object"
-            ? _rnps_session.adaptiveIntelligence as AdaptiveIntelligenceShape
-            : {};
-        const _rnps_cpaCompatibility =
-          _rnps_ai.canonicalPublicationCompatibility === "legacy_or_resumed_session" ||
-          _rnps_ai.cpaCompatibilityPath === "legacy_or_resumed_session";
-        if (__ff.canonicalPublicationAuthorityV1 && !_rnps_cpaCompatibility) {
-          console.warn(
-            `[repairNullPublicationStates] Session ${id}: skipped under CPA-V1; ` +
-            `new-session publicationState repair must flow through canonical publication authority.`,
-          );
-          continue;
-        }
-      } catch (err: unknown) {
-        console.warn('[STORAGE] non-fatal operation failed:', err instanceof Error ? err.message : String(err));
-        // non-blocking
-      }
-      try {
-        // Task #1842 — Gap C: validate the resulting tuple before writing so a
-        // session with a corrupted finalStatus/outputStatus cannot receive a
-        // publicationState that produces an illegal combination.
-        // We already fetched the session above to capture _rnps_prevStatus; reuse
-        // it here by re-fetching to also obtain finalStatus and outputStatus.
-        let _rnps_finalStatus: string | null = null;
-        let _rnps_outputStatus: string | null = null;
-        try {
-          const _rnps_fullSession = await this.getSession(id);
-          _rnps_finalStatus = (_rnps_fullSession?.finalStatus as string | null | undefined) ?? null;
-          _rnps_outputStatus = (_rnps_fullSession?.outputStatus as string | null | undefined) ?? null;
-        } catch (err: unknown) {
-          console.warn('[STORAGE] non-fatal operation failed:', err instanceof Error ? err.message : String(err));
-        }
-        const _rnps_tupleCheck = isCanonicalCombination(
-          _rnps_prevStatus,
-          _rnps_finalStatus,
-          _rnps_outputStatus,
-          targetPublicationState,
-        );
-        if (!_rnps_tupleCheck.valid) {
-          console.error(
-            `[repairNullPublicationStates] Session ${id}: skipped — resulting tuple (status='${_rnps_prevStatus}', finalStatus='${_rnps_finalStatus}', outputStatus='${_rnps_outputStatus}', publicationState='${targetPublicationState}') failed canonical validation: ${_rnps_tupleCheck.reason}`,
-          );
-          continue;
-        }
-        // Task #2227 (Step 1) — run the same publication-state invariant battery
-        // the legacy writer runs, so the repair side door cannot introduce an
-        // internally-inconsistent publication tuple. The current publication
-        // state is guaranteed null here (WHERE isNull below), so the terminal
-        // lock permits this faithful, status-derived reconstruction while still
-        // rejecting an unrecognized target label.
-        assertCanonicalPublicationStateTuple(
-          `repairNullPublicationStates(${id})`,
-          {
-            publicationState: targetPublicationState,
-            status: _rnps_prevStatus,
-            finalStatus: _rnps_finalStatus,
-            outputStatus: _rnps_outputStatus,
-          },
-        );
-        assertPublicationWriteAllowed({
-          context: `repairNullPublicationStates(${id})`,
-          sessionId: id,
-          currentStatus: _rnps_prevStatus,
-          currentPublicationState: null,
-          targetPublicationState,
-        });
-        const result = await db
-          .update(sessions)
-          .set({ publicationState: targetPublicationState, updatedAt: sql`CURRENT_TIMESTAMP` })
-          .where(and(eq(sessions.id, id), isNull(sessions.publicationState)))
-          .returning({ id: sessions.id });
-        if (result.length > 0) {
-          repairedCount++;
-          // Task #1648 — emit terminal transition event for each repaired session.
-          emitTerminalStateTransition(this, {
-            sessionId: id,
-            previousStatus: _rnps_prevStatus,
-            nextStatus: _rnps_prevStatus ?? "failed",
-            previousPublicationState: null,
-            nextPublicationState: targetPublicationState,
-            writerPath: "repair_scanner.repairNullPublicationStates",
-            sourceSubsystem: "repair_scanner",
-            closureReason: "null_publication_state_repair",
-            publicationReasonCode: null,
-            v2Enabled: isTerminalOutcomeV2Enabled(),
-            terminalStateLocked: isTerminalStatusForAudit(_rnps_prevStatus),
-            watchdogInvolved: false,
-            repairInvolved: true,
-            orchestrationCapInvolved: false,
-            timestamp: new Date().toISOString(),
-          });
-        }
-      } catch (err) {
-        console.warn(
-          `[repairNullPublicationStates] Session ${id} repair failed (non-critical):`,
-          err instanceof Error ? err.message : String(err),
-        );
-      }
+    // Migration 0103 validated the full terminal tuple + receipt constraint.
+    // Runtime repair is therefore diagnostic-only: mutating one column would
+    // bypass the canonical decision/body receipt and could manufacture an
+    // answer authority that never existed.
+    for (const repair of repairs) {
+      const row = await this.getSession(repair.id).catch(() => undefined);
+      if (!row || row.publicationState !== null) continue;
+      await this.createAuditLog({
+        sessionId: repair.id,
+        action: "terminal_receipt_invariant_violation_detected",
+        details: {
+          writer: "repairNullPublicationStates",
+          status: row.status,
+          requestedPublicationState: repair.targetPublicationState,
+          mutationApplied: false,
+          requiredAction: "operator_migration_or_canonical_reexecution",
+        },
+      }).catch(() => {});
+      console.error(
+        `[repairNullPublicationStates][P0] Session ${repair.id}: terminal publication state is null; ` +
+        `runtime mutation refused because only persistTerminalTruthAtomic may create terminal authority`,
+      );
     }
-    return repairedCount;
+    return 0;
   }
-
   async createPhaseExecution(execution: Omit<PhaseExecution, "id" | "createdAt" | "updatedAt">): Promise<PhaseExecution> {
     const [created] = await db.insert(phaseExecutions).values({
       ...execution,
@@ -3746,6 +3720,422 @@ export class DatabaseStorage implements IStorage {
     return await db.select().from(phaseExecutions)
       .where(eq(phaseExecutions.sessionId, sessionId))
       .orderBy(desc(phaseExecutions.createdAt));
+  }
+
+  /**
+   * Append one terminal attempt to the phase-disposition ledger and make it
+   * canonical for the exact (session, plan revision, generation, phase) scope.
+   *
+   * The sessions row is locked while the generation/plan fence is checked and
+   * the old canonical row is superseded. This makes duplicate calls idempotent,
+   * serializes competing attempts, and prevents a late worker from recording a
+   * disposition for a superseded route generation or execution plan.
+   */
+  async persistPhaseDisposition(
+    params: PersistPhaseDispositionParams,
+  ): Promise<PersistPhaseDispositionResult> {
+    const allowed: ReadonlySet<string> = new Set([
+      "passed", "degraded", "timed_out", "failed", "blocked",
+      "skipped", "inapplicable", "cancelled",
+    ]);
+    if (!allowed.has(params.disposition)) {
+      throw new Error(`[storage.persistPhaseDisposition] invalid disposition '${params.disposition}'`);
+    }
+    if (!params.planId.trim() || !params.phaseId.trim() || params.planRevision < 1) {
+      throw new Error("[storage.persistPhaseDisposition] planId, phaseId, and positive planRevision are required");
+    }
+
+    return db.transaction(async (tx: TransactionDB) => {
+      const fence = await tx.execute(sql`
+        SELECT
+          status AS "actualStatus",
+          route_execution_generation AS "actualGeneration",
+          adaptive_intelligence #>> '{executionPlan,planId}' AS "actualPlanId",
+          COALESCE(
+            (adaptive_intelligence #>> '{executionPlan,planRevision}')::integer,
+            CASE WHEN adaptive_intelligence #>> '{executionPlan,planId}' IS NOT NULL THEN 1 ELSE NULL END
+          ) AS "actualPlanRevision"
+        FROM sessions
+        WHERE id = ${params.sessionId}
+        FOR UPDATE
+      `);
+      const live = (fence.rows?.[0] ?? null) as {
+        actualStatus?: string | null;
+        actualGeneration?: number | string | null;
+        actualPlanId?: string | null;
+        actualPlanRevision?: number | string | null;
+      } | null;
+      const actualGeneration = live?.actualGeneration == null
+        ? null
+        : Number(live.actualGeneration);
+      if (live?.actualStatus && PROTECTED_TERMINAL_STATUS_SET.has(live.actualStatus as TerminalStatus)) {
+        return {
+          status: "stale_generation" as const,
+          expectedGeneration: params.routeExecutionGeneration,
+          actualGeneration: null,
+        };
+      }
+      if (actualGeneration !== params.routeExecutionGeneration) {
+        return {
+          status: "stale_generation" as const,
+          expectedGeneration: params.routeExecutionGeneration,
+          actualGeneration,
+        };
+      }
+
+      const actualPlanId = live?.actualPlanId ?? null;
+      const actualPlanRevision = live?.actualPlanRevision == null
+        ? null
+        : Number(live.actualPlanRevision);
+      if (actualPlanId !== params.planId || actualPlanRevision !== params.planRevision) {
+        return {
+          status: "stale_plan" as const,
+          expectedPlanId: params.planId,
+          actualPlanId,
+          expectedPlanRevision: params.planRevision,
+          actualPlanRevision,
+        };
+      }
+
+      let execution: PhaseExecution | undefined;
+      if (params.phaseExecutionId != null) {
+        [execution] = await tx.select().from(phaseExecutions)
+          .where(and(
+            eq(phaseExecutions.id, params.phaseExecutionId),
+            eq(phaseExecutions.sessionId, params.sessionId),
+            eq(phaseExecutions.phaseId, params.phaseId),
+          ))
+          .limit(1);
+      } else {
+        [execution] = await tx.select().from(phaseExecutions)
+          .where(and(
+            eq(phaseExecutions.sessionId, params.sessionId),
+            eq(phaseExecutions.phaseId, params.phaseId),
+          ))
+          .limit(1);
+      }
+
+      const attemptId = params.attemptId?.trim()
+        || execution?.phaseAttemptId?.trim()
+        || `${params.source}:${params.phaseId}:${params.disposition}`;
+      const scopePredicate = and(
+        eq(phaseDispositions.sessionId, params.sessionId),
+        eq(phaseDispositions.planId, params.planId),
+        eq(phaseDispositions.planRevision, params.planRevision),
+        eq(phaseDispositions.routeExecutionGeneration, params.routeExecutionGeneration),
+        eq(phaseDispositions.phaseId, params.phaseId),
+      );
+
+      const [existingAttempt] = await tx.select().from(phaseDispositions)
+        .where(and(scopePredicate, eq(phaseDispositions.attemptId, attemptId)))
+        .limit(1);
+      if (existingAttempt) {
+        if (existingAttempt.disposition === params.disposition) {
+          return { status: "already_committed" as const, disposition: existingAttempt };
+        }
+        const [canonical] = await tx.select().from(phaseDispositions)
+          .where(and(scopePredicate, eq(phaseDispositions.isCanonical, true)))
+          .limit(1);
+        return {
+          status: "attempt_conflict" as const,
+          canonical: canonical ?? existingAttempt,
+        };
+      }
+
+      const [canonical] = await tx.select().from(phaseDispositions)
+        .where(and(scopePredicate, eq(phaseDispositions.isCanonical, true)))
+        .limit(1);
+      const maxOrdinalRows = await tx.select({ maxOrdinal: sql<number>`COALESCE(MAX(${phaseDispositions.attemptOrdinal}), 0)` })
+        .from(phaseDispositions)
+        .where(scopePredicate);
+      const maxOrdinal = Number(maxOrdinalRows[0]?.maxOrdinal ?? 0);
+      const requestedOrdinal = params.attemptOrdinal == null
+        ? maxOrdinal + 1
+        : Math.trunc(params.attemptOrdinal);
+      if (requestedOrdinal < 1 || (canonical && requestedOrdinal <= canonical.attemptOrdinal)) {
+        return {
+          status: "attempt_conflict" as const,
+          canonical: canonical!,
+        };
+      }
+
+      if (canonical) {
+        await tx.update(phaseDispositions)
+          .set({ isCanonical: false, supersededAt: new Date() })
+          .where(eq(phaseDispositions.id, canonical.id));
+      }
+      const [created] = await tx.insert(phaseDispositions).values({
+        sessionId: params.sessionId,
+        planId: params.planId,
+        planRevision: params.planRevision,
+        routeExecutionGeneration: params.routeExecutionGeneration,
+        phaseId: params.phaseId,
+        phaseExecutionId: params.phaseExecutionId ?? execution?.id ?? null,
+        attemptId,
+        attemptOrdinal: requestedOrdinal,
+        disposition: params.disposition,
+        isCanonical: true,
+        source: params.source,
+        reason: params.reason ?? null,
+        details: params.details ?? null,
+      }).returning();
+      return { status: "committed" as const, disposition: created };
+    });
+  }
+
+  async getPhaseDispositionsForPlan(
+    scope: PhaseDispositionScope,
+  ): Promise<PhaseDisposition[]> {
+    return db.select().from(phaseDispositions)
+      .where(and(
+        eq(phaseDispositions.sessionId, scope.sessionId),
+        eq(phaseDispositions.planId, scope.planId),
+        eq(phaseDispositions.planRevision, scope.planRevision),
+        eq(phaseDispositions.routeExecutionGeneration, scope.routeExecutionGeneration),
+        eq(phaseDispositions.isCanonical, true),
+      ))
+      .orderBy(asc(phaseDispositions.id));
+  }
+
+  /**
+   * Backfill the current sealed-plan scope from every durable predecessor,
+   * then return the canonical ledger snapshot.  The audit fallback is an
+   * explicit uncapped DB query over terminal actions; it exists only to
+   * migrate pre-ledger sessions and can never lose early receipts to the
+   * getAuditLogs latest-N cap that caused session 45602.
+   */
+  async reconcilePhaseDispositionsForPlan(
+    params: ReconcilePhaseDispositionsParams,
+  ): Promise<ReconcilePhaseDispositionsResult> {
+    const live = await this.getSession(params.sessionId);
+    const actualGeneration = live?.routeExecutionGeneration ?? null;
+    if (actualGeneration !== params.routeExecutionGeneration) {
+      return {
+        status: "stale_generation",
+        expectedGeneration: params.routeExecutionGeneration,
+        actualGeneration,
+      };
+    }
+    const liveAI = (live?.adaptiveIntelligence ?? null) as Record<string, unknown> | null;
+    const livePlan = (liveAI?.executionPlan ?? null) as Record<string, unknown> | null;
+    const actualPlanId = typeof livePlan?.planId === "string" ? livePlan.planId : null;
+    const actualPlanRevision = typeof livePlan?.planRevision === "number"
+      ? livePlan.planRevision
+      : actualPlanId ? 1 : null;
+    if (actualPlanId !== params.planId || actualPlanRevision !== params.planRevision) {
+      return {
+        status: "stale_plan",
+        expectedPlanId: params.planId,
+        actualPlanId,
+        expectedPlanRevision: params.planRevision,
+        actualPlanRevision,
+      };
+    }
+
+    const plannedIds = [...new Set(params.plannedPhases.map((phase) => phase.phaseId.trim()).filter(Boolean))];
+    if (plannedIds.length === 0) {
+      return {
+        status: "reconciled",
+        dispositions: [],
+        importedFromPriorPlan: 0,
+        importedFromAudit: 0,
+        importedFromExecutions: 0,
+        declaredInapplicable: 0,
+      };
+    }
+
+    const alreadySettled = await this.getPhaseDispositionsForPlan(params);
+    const alreadySettledIds = new Set(alreadySettled.map((row) => row.phaseId));
+    if (plannedIds.every((phaseId) => alreadySettledIds.has(phaseId))) {
+      return {
+        status: "reconciled",
+        dispositions: alreadySettled,
+        importedFromPriorPlan: 0,
+        importedFromAudit: 0,
+        importedFromExecutions: 0,
+        declaredInapplicable: 0,
+      };
+    }
+
+    let importedFromPriorPlan = 0;
+    let importedFromAudit = 0;
+    let importedFromExecutions = 0;
+    let declaredInapplicable = 0;
+    const persist = async (
+      input: Omit<PersistPhaseDispositionParams, keyof PhaseDispositionScope>,
+    ): Promise<ReconcilePhaseDispositionsResult | null> => {
+      const result = await this.persistPhaseDisposition({ ...params, ...input });
+      if (result.status === "stale_generation" || result.status === "stale_plan") return result;
+      return null;
+    };
+
+    const priorPlanRows = await db.select().from(phaseDispositions)
+      .where(and(
+        eq(phaseDispositions.sessionId, params.sessionId),
+        eq(phaseDispositions.routeExecutionGeneration, params.routeExecutionGeneration),
+        eq(phaseDispositions.isCanonical, true),
+        inArray(phaseDispositions.phaseId, plannedIds),
+      ))
+      .orderBy(asc(phaseDispositions.id));
+    for (const row of priorPlanRows) {
+      if (
+        alreadySettledIds.has(row.phaseId) ||
+        (row.planId === params.planId && row.planRevision === params.planRevision)
+      ) continue;
+      const fenceLoss = await persist({
+        phaseId: row.phaseId,
+        disposition: row.disposition as PhaseDispositionValue,
+        source: "plan_revision_reconciliation",
+        reason: `copied from superseded plan ${row.planId}@${row.planRevision}`,
+        details: { predecessorDispositionId: row.id },
+        phaseExecutionId: row.phaseExecutionId,
+        attemptId: `plan-reconciliation:${row.id}`,
+      });
+      if (fenceLoss) return fenceLoss;
+      importedFromPriorPlan += 1;
+    }
+
+    const terminalAuditActions = [
+      "phase_passed", "phase_degraded", "phase_failed",
+      "phase_skipped_psych_irrelevant", "phase_skipped_irrelevant",
+      "phase_skipped_sufficiency", "route_contamination_blocked",
+      "phase_completion_signal", "phase_plan_amended", "terminal_exit_triggered",
+    ];
+    const legacyEvents = await db.select().from(auditLogs)
+      .where(and(
+        eq(auditLogs.sessionId, params.sessionId),
+        inArray(auditLogs.action, terminalAuditActions),
+      ))
+      .orderBy(asc(auditLogs.id));
+    for (const event of legacyEvents) {
+      const details = (event.details ?? null) as Record<string, unknown> | null;
+      const scopeMatches = legacyPhaseEvidenceMatchesScope(params, {
+        planId: details?.planId ?? details?.executionPlanId,
+        planRevision: details?.planRevision ?? details?.executionPlanRevision,
+        routeExecutionGeneration:
+          details?.routeExecutionGeneration ?? details?.capturedGeneration,
+      });
+      if (!scopeMatches) continue;
+      const aggregatePhaseIds = event.action === "phase_plan_amended"
+        ? details?.removedPhaseIds
+        : event.action === "terminal_exit_triggered"
+          ? details?.remainingPhasesSkipped
+          : null;
+      if (Array.isArray(aggregatePhaseIds)) {
+        for (const aggregatePhaseId of aggregatePhaseIds) {
+          if (
+            typeof aggregatePhaseId !== "string" ||
+            !plannedIds.includes(aggregatePhaseId) ||
+            alreadySettledIds.has(aggregatePhaseId)
+          ) continue;
+          const aggregateDisposition: PhaseDispositionValue = event.action === "phase_plan_amended"
+            ? "inapplicable"
+            : "skipped";
+          const fenceLoss = await persist({
+            phaseId: aggregatePhaseId,
+            disposition: aggregateDisposition,
+            source: "legacy_aggregate_skip_reconciliation",
+            reason: `uncapped aggregate phase disposition import (${event.action})`,
+            details: { auditLogId: event.id, auditAction: event.action },
+            attemptId: `legacy-audit:${event.id}:${aggregatePhaseId}`,
+          });
+          if (fenceLoss) return fenceLoss;
+          importedFromAudit += 1;
+        }
+        continue;
+      }
+      const phaseId = typeof details?.phaseId === "string" ? details.phaseId : null;
+      if (!phaseId || !plannedIds.includes(phaseId) || alreadySettledIds.has(phaseId)) continue;
+      let disposition: PhaseDispositionValue | null = null;
+      if (event.action === "phase_passed") disposition = "passed";
+      else if (event.action === "phase_degraded") disposition = "degraded";
+      else if (event.action === "phase_failed") disposition = "failed";
+      else if (event.action === "phase_skipped_psych_irrelevant" || event.action === "route_contamination_blocked") disposition = "inapplicable";
+      else if (event.action === "phase_skipped_irrelevant" || event.action === "phase_skipped_sufficiency") disposition = "skipped";
+      else if (event.action === "phase_completion_signal") {
+        const status = typeof details?.status === "string" ? details.status.toUpperCase() : "";
+        disposition = status === "PASS" ? "passed"
+          : status === "PARTIAL" ? "degraded"
+          : status === "BLOCKED" ? "blocked"
+          : status === "FAILED" ? "failed"
+          : null;
+      }
+      if (!disposition) continue;
+      const fenceLoss = await persist({
+        phaseId,
+        disposition,
+        source: "legacy_audit_reconciliation",
+        reason: `uncapped terminal audit import (${event.action})`,
+        details: { auditLogId: event.id, auditAction: event.action },
+        attemptId: `legacy-audit:${event.id}`,
+      });
+      if (fenceLoss) return fenceLoss;
+      importedFromAudit += 1;
+    }
+
+    const executions = await this.getPhaseExecutions(params.sessionId);
+    for (const execution of executions) {
+      if (
+        !legacyPhaseEvidenceMatchesScope(params, null) ||
+        alreadySettledIds.has(execution.phaseId) ||
+        !plannedIds.includes(execution.phaseId) ||
+        execution.terminalAttemptStatus !== "canonical"
+      ) continue;
+      const normalized = execution.status === "passed" ? "passed"
+        : execution.status === "degraded" ? "degraded"
+        : execution.status === "timed_out" ? "timed_out"
+        : execution.status === "failed" ? "failed"
+        : execution.status === "blocked" ? "blocked"
+        : execution.status === "cancelled" ? "cancelled"
+        : null;
+      if (!normalized) continue;
+      const fenceLoss = await persist({
+        phaseId: execution.phaseId,
+        disposition: normalized,
+        source: "canonical_phase_execution_reconciliation",
+        reason: "legacy mutable execution snapshot imported into scoped ledger",
+        details: { phaseExecutionStatus: execution.status },
+        phaseExecutionId: execution.id,
+        attemptId: `legacy-phase-execution:${execution.id}:${execution.status}`,
+      });
+      if (fenceLoss) return fenceLoss;
+      importedFromExecutions += 1;
+    }
+
+    const planInapplicablePhaseIds = derivePlanInapplicablePhaseIds(params.plannedPhases);
+    for (const planned of params.plannedPhases) {
+      const phaseId = planned.phaseId.trim();
+      if (!planInapplicablePhaseIds.has(phaseId)) continue;
+      const declaredDirectly = planned.eligibility === "inapplicable";
+      const fenceLoss = await persist({
+        phaseId,
+        disposition: "inapplicable",
+        source: declaredDirectly
+          ? "sealed_execution_plan"
+          : "sealed_execution_plan_prerequisite_cascade",
+        reason: declaredDirectly
+          ? "phase declared inapplicable by sealed plan"
+          : "all declared prerequisites are inapplicable in sealed plan",
+        details: declaredDirectly
+          ? null
+          : {
+              prerequisitePhaseIds: planned.prerequisitePhaseIds ?? [],
+              cascadeRule: "all_prerequisites_inapplicable",
+            },
+        attemptId: `sealed-plan-inapplicable:${params.planId}:${params.planRevision}:${phaseId}`,
+      });
+      if (fenceLoss) return fenceLoss;
+      declaredInapplicable += 1;
+    }
+
+    return {
+      status: "reconciled",
+      dispositions: await this.getPhaseDispositionsForPlan(params),
+      importedFromPriorPlan,
+      importedFromAudit,
+      importedFromExecutions,
+      declaredInapplicable,
+    };
   }
 
   async getAuditLogs(sessionId?: number, limit?: number): Promise<AuditLog[]> {
@@ -4335,16 +4725,14 @@ export class DatabaseStorage implements IStorage {
           continue;
         }
 
-        // Re-read under the transaction claim.  The UPDATE requires the row to
-        // remain in_progress and advances the execution generation in the same
-        // commit that writes terminal failure.  A late heartbeat cannot make a
-        // stale batch snapshot authoritative, and stale workers lose their lease.
-        const committed = await db.transaction(async (tx) => {
+        // Claim stale ownership with a NON-terminal transition. If this process
+        // dies after the claim, the normal finalization watchdog can recover the
+        // row. The actual terminal tuple is committed later by the receipt writer.
+        const claimed = await db.transaction(async (tx) => {
           const claimedRows = await tx.update(sessions)
             .set({
-              status: "failed",
+              status: "finalizing",
               standardError: "WATCHDOG_STUCK_SESSION",
-              publicationState: sql`COALESCE(publication_state, 'failed')`,
               routeExecutionGeneration: sql`${sessions.routeExecutionGeneration} + 1`,
               updatedAt: new Date(),
             })
@@ -4366,10 +4754,6 @@ export class DatabaseStorage implements IStorage {
                     gte(auditLogs.createdAt, new Date(nowMs - staleAfterMs)),
                   )),
               ),
-              sql`NOT (
-                status IN ('completed','completed_with_errors','knowledge_gap','hardlocked','hardlocked_reviewable')
-                AND publication_state IS NOT NULL
-              )`,
             ))
             .returning({ id: sessions.id });
 
@@ -4377,7 +4761,7 @@ export class DatabaseStorage implements IStorage {
 
           await tx.insert(auditLogs).values({
             sessionId: id,
-            action: "WATCHDOG_CANONICAL_FAILURE_CLOSURE",
+            action: "watchdog_terminal_claimed",
             details: {
               reason: "WATCHDOG_STUCK_SESSION",
               humanReason: liveness.reason,
@@ -4391,34 +4775,41 @@ export class DatabaseStorage implements IStorage {
             },
           });
 
-          await tx.update(phaseExecutions)
-            .set({ status: "failed", updatedAt: new Date() })
-            .where(and(
-              eq(phaseExecutions.sessionId, id),
-              sql`status IN ('executing','retrying','running')`,
-            ));
           return true;
         });
 
-        if (!committed) continue;
+        if (!claimed) continue;
 
-        try {
-          const { afterCanonicalTerminalCommit } = await import(
-            "./lib/runtime/terminal-commit-effects"
-          );
-          await afterCanonicalTerminalCommit(this, {
+        const terminalCommitted = await this.markSessionFailedWithRetry(
+          id,
+          live.currentPhaseIndex ?? -1,
+          "WATCHDOG_STUCK_SESSION",
+          1,
+        );
+        if (!terminalCommitted) {
+          await this.createAuditLog({
             sessionId: id,
-            source: "storage.cleanupStaleSessions",
-            targetStatus: "failed",
-            publicationState: "failed",
-            abortCode: "stuck_session_watchdog_escalation",
-          });
-        } catch (terminalEffectError) {
-          console.warn(
-            `[stale-cleanup] Session ${id}: post-commit execution-fence effects failed (terminal row already committed):`,
-            terminalEffectError instanceof Error ? terminalEffectError.message : String(terminalEffectError),
-          );
+            action: "watchdog_terminal_commit_rejected",
+            details: {
+              reason: "canonical_terminal_receipt_not_confirmed",
+              creditsRestored: false,
+              successAuditEmitted: false,
+            },
+          }).catch(() => {});
+          continue;
         }
+
+        await this.createAuditLog({
+          sessionId: id,
+          action: "WATCHDOG_CANONICAL_FAILURE_CLOSURE",
+          details: {
+            reason: "WATCHDOG_STUCK_SESSION",
+            humanReason: liveness.reason,
+            source: "cleanupStaleSessions",
+            priorStatus: "in_progress",
+            priorPublicationState: live.publicationState ?? null,
+          },
+        }).catch(() => {});
 
         await this.restoreSessionCredits(id).catch((creditErr: unknown) => {
           console.error(`[stale-cleanup] Failed to restore credits for session ${id}:`, creditErr instanceof Error ? creditErr.message : String(creditErr));
@@ -4465,9 +4856,17 @@ export class DatabaseStorage implements IStorage {
 
     let deletedCount = 0;
     for (const { id } of staleCodes) {
-      await this.deleteInviteCode(id);
-      deletedCount++;
-      console.log(`[invite-cleanup] Deleted fully-used single-use code ${id}`);
+      try {
+        await this.deleteInviteCode(id);
+        deletedCount++;
+        console.log(`[invite-cleanup] Deleted fully-used single-use code ${id}`);
+      } catch (err) {
+        if ((err as { code?: string })?.code === "INVITE_FINANCIAL_DELETE_FORBIDDEN") {
+          console.warn(`[invite-cleanup] Preserved invite ${id}: immutable public-run debit authority exists.`);
+          continue;
+        }
+        throw err;
+      }
     }
 
     return deletedCount;
@@ -4686,7 +5085,12 @@ export class DatabaseStorage implements IStorage {
 
       // Return existing un-run session so re-redeeming the same code yields the same token
       const [existingUnused] = await tx.select().from(userSessions)
-        .where(and(eq(userSessions.inviteCodeId, invite.id), eq(userSessions.hasRun, false), eq(userSessions.isAdmin, false)));
+        .where(and(
+          eq(userSessions.inviteCodeId, invite.id),
+          eq(userSessions.hasRun, false),
+          eq(userSessions.isAdmin, false),
+          sql`${userSessions.sessionToken} NOT LIKE 'revoked:%'`,
+        ));
 
       if (existingUnused) {
         return { token: existingUnused.sessionToken, remainingUses: invite.maxUses - invite.useCount };
@@ -4697,7 +5101,12 @@ export class DatabaseStorage implements IStorage {
       // A slot is available when started-runs + pending-sessions < maxUses.
       const [pendingRow] = await tx.select({ cnt: sql<number>`count(*)::int` })
         .from(userSessions)
-        .where(and(eq(userSessions.inviteCodeId, invite.id), eq(userSessions.hasRun, false), eq(userSessions.isAdmin, false)));
+        .where(and(
+          eq(userSessions.inviteCodeId, invite.id),
+          eq(userSessions.hasRun, false),
+          eq(userSessions.isAdmin, false),
+          sql`${userSessions.sessionToken} NOT LIKE 'revoked:%'`,
+        ));
       const pendingCount = pendingRow?.cnt ?? 0;
 
       if (invite.useCount + pendingCount >= invite.maxUses) {
@@ -4712,31 +5121,18 @@ export class DatabaseStorage implements IStorage {
   }
 
   async incrementInviteCodeUseCount(inviteCodeId: number, amount: number = 1): Promise<boolean> {
-    const result = await db.update(inviteCodes)
-      .set({ useCount: sql`${inviteCodes.useCount} + ${amount}` })
-      .where(and(
-        eq(inviteCodes.id, inviteCodeId),
-        sql`${inviteCodes.useCount} + ${amount} <= ${inviteCodes.maxUses}`
-      ))
-      .returning({ id: inviteCodes.id });
-    return result.length > 0;
+    void inviteCodeId; void amount;
+    throw new Error("[RAW_PUBLIC_RUN_CLAIM_RETIRED] Use atomicClaimInviteRun.");
   }
 
   async deductInviteCodeCredits(inviteCodeId: number, creditCost: number): Promise<boolean> {
-    const result = await db.update(inviteCodes)
-      .set({ useCount: sql`${inviteCodes.useCount} + ${creditCost}` })
-      .where(and(
-        eq(inviteCodes.id, inviteCodeId),
-        sql`${inviteCodes.useCount} + ${creditCost} <= ${inviteCodes.maxUses}`
-      ))
-      .returning({ id: inviteCodes.id });
-    return result.length > 0;
+    void inviteCodeId; void creditCost;
+    throw new Error("[RAW_PUBLIC_RUN_CLAIM_RETIRED] Use atomicClaimInviteRun.");
   }
 
   async restoreInviteCodeCredits(inviteCodeId: number, creditCost: number): Promise<void> {
-    await db.update(inviteCodes)
-      .set({ useCount: sql`GREATEST(${inviteCodes.useCount} - ${creditCost}, 0)` })
-      .where(eq(inviteCodes.id, inviteCodeId));
+    void inviteCodeId; void creditCost;
+    throw new Error("[RAW_PUBLIC_RUN_REFUND_RETIRED] Use restoreSessionCredits/cancelPublicRunDebit.");
   }
 
   // Task #2268: extraCreditCost restores the additional reasoning-escalation
@@ -4744,13 +5140,8 @@ export class DatabaseStorage implements IStorage {
   // call, so a session that was charged the escalation extra is never
   // under-refunded on failure.
   async restoreRunCredits(inviteCodeId: number, _sessionRunMode?: string | null, extraCreditCost: number = 0): Promise<void> {
-    const [invite] = await db.select({ creditGrant: inviteCodes.creditGrant }).from(inviteCodes).where(eq(inviteCodes.id, inviteCodeId));
-    if (!invite) return;
-    if ((invite.creditGrant ?? 0) > 0) {
-      await this.restoreInviteCodeCredits(inviteCodeId, 1 + extraCreditCost);
-    } else {
-      await this.decrementInviteCodeUseCount(inviteCodeId, 1 + extraCreditCost);
-    }
+    void inviteCodeId; void extraCreditCost;
+    throw new Error("[RAW_PUBLIC_RUN_REFUND_RETIRED] Use restoreSessionCredits/cancelPublicRunDebit.");
   }
 
   async getAccountRunBalance(accountId: number): Promise<number> {
@@ -4759,53 +5150,18 @@ export class DatabaseStorage implements IStorage {
   }
 
   async addAccountRunBalance(accountId: number, runs: number): Promise<void> {
-    await db.update(accounts)
-      .set({ runBalance: sql`${accounts.runBalance} + ${runs}`, updatedAt: sql`CURRENT_TIMESTAMP` })
-      .where(eq(accounts.id, accountId));
+    void accountId; void runs;
+    throw new Error("[RAW_PUBLIC_RUN_REFUND_RETIRED] Use restoreSessionCredits/cancelPublicRunDebit.");
   }
 
   async deductAccountRun(accountId: number, amount: number = 1): Promise<boolean> {
-    const result = await db.update(accounts)
-      .set({ runBalance: sql`${accounts.runBalance} - ${amount}`, updatedAt: sql`CURRENT_TIMESTAMP` })
-      .where(and(eq(accounts.id, accountId), gte(accounts.runBalance, amount)))
-      .returning({ id: accounts.id });
-    return result.length > 0;
+    void accountId; void amount;
+    throw new Error("[RAW_PUBLIC_RUN_CLAIM_RETIRED] Use atomicClaimSessionToken.");
   }
 
   async atomicReserveAccountRun(accountId: number, token: string, amount: number): Promise<{ ok: boolean; reason?: string; newBalance?: number }> {
-    // Atomic check-and-deduct: the `gte` WHERE clause makes the balance check
-    // and deduction a single SQL operation, closing the race window that exists
-    // when a separate SELECT (balance check) and UPDATE (deduction) are issued
-    // in distinct operations. Two concurrent callers on the same account can
-    // never both commit: PostgreSQL serializes row-level updates, so the second
-    // UPDATE returns 0 rows once the first has reduced the balance below the
-    // threshold. The token claim is included in the same transaction so the
-    // deduction is rolled back if the token was already claimed.
-    return db.transaction(async (tx) => {
-      const [deducted] = await tx.update(accounts)
-        .set({ runBalance: sql`${accounts.runBalance} - ${amount}`, updatedAt: sql`CURRENT_TIMESTAMP` })
-        .where(and(eq(accounts.id, accountId), gte(accounts.runBalance, amount)))
-        .returning({ newBalance: accounts.runBalance });
-      if (!deducted) {
-        return { ok: false, reason: "Insufficient run balance." };
-      }
-      // Claim the token within the same transaction. If a concurrent request
-      // already set hasRun=true for this token, the UPDATE returns 0 rows and
-      // we throw to trigger a ROLLBACK, which restores the deducted balance.
-      const [claimed] = await tx.update(userSessions)
-        .set({ hasRun: true })
-        .where(and(eq(userSessions.sessionToken, token), eq(userSessions.hasRun, false)))
-        .returning({ id: userSessions.id });
-      if (!claimed) {
-        throw Object.assign(new Error("TOKEN_ALREADY_CLAIMED"), { _resonanceCode: "TOKEN_ALREADY_CLAIMED" });
-      }
-      return { ok: true, newBalance: deducted.newBalance };
-    }).catch((err: unknown) => {
-      if (err instanceof Error && (err as { _resonanceCode?: string })._resonanceCode === "TOKEN_ALREADY_CLAIMED") {
-        return { ok: false, reason: "This access code has already been used for a run." };
-      }
-      throw err;
-    });
+    void accountId; void token; void amount;
+    throw new Error("[RAW_PUBLIC_RUN_CLAIM_RETIRED] Use prepareNewRun plus atomicClaimSessionToken.");
   }
 
   // Claim the session token for an account-based run at run-start.
@@ -4821,26 +5177,62 @@ export class DatabaseStorage implements IStorage {
   //   calling /api/public/prepare-new-run. This method deducts the balance and
   //   claims the token in the same transaction, preserving billing integrity.
   //
-  // IMPORTANT: This method must only be called for account-based sessions
-  // (runUserSession.accountId is set). Invite-code sessions still use
-  // tryMarkSessionTokenUsed + deductInviteCodeCredits / incrementInviteCodeUseCount
-  // at run-start because prepareNewRun is a preview-only call for those paths
-  // and does not perform deduction.
-  async atomicClaimSessionToken(token: string, accountId: number, amount: number): Promise<{ ok: boolean; reason?: string }> {
+  // IMPORTANT: This method is account-only. Invite-backed runs use the sibling
+  // atomicClaimInviteRun receipt writer; all legacy raw token/credit mutators
+  // are hard-retired below.
+  async atomicClaimSessionToken(token: string, accountId: number, amount: number, expectedSessionCount: number = 1): Promise<{ ok: boolean; reason?: string; claimId?: string }> {
+    if (!Number.isSafeInteger(amount) || amount <= 0 || !Number.isSafeInteger(expectedSessionCount) || expectedSessionCount <= 0) {
+      return { ok: false, reason: "Invalid logical-run member count." };
+    }
     return db.transaction(async (tx) => {
       // Lock the userSessions row to serialize concurrent run-start attempts
       // for the same token.
       const [session] = await tx.select({
+        id: userSessions.id,
+        accountId: userSessions.accountId,
         hasRun: userSessions.hasRun,
         reservedRunBalance: userSessions.reservedRunBalance,
+        activeRunClaimId: userSessions.activeRunClaimId,
       }).from(userSessions)
         .where(eq(userSessions.sessionToken, token))
         .for("update");
 
       if (!session) return { ok: false, reason: "Invalid session." };
+      if (Number(session.accountId) !== accountId) {
+        return { ok: false, reason: "Session account does not match debit authority." };
+      }
       if (session.hasRun) return { ok: false, reason: "This access code has already been used for a run." };
 
       if (session.reservedRunBalance !== null) {
+        if (!session.activeRunClaimId) {
+          return { ok: false, reason: "Reserved run is missing its durable debit claim." };
+        }
+        const claimResult = await tx.execute(sql`
+          SELECT claim_id, user_session_id, source, account_id, amount, status,
+                 expected_session_count
+          FROM public_run_debits
+          WHERE claim_id = ${session.activeRunClaimId}
+          FOR UPDATE
+        `);
+        const claim = claimResult.rows[0] as {
+          claim_id: string;
+          user_session_id: number;
+          source: string;
+          account_id: number | null;
+          amount: number;
+          status: string;
+          expected_session_count: number | null;
+        } | undefined;
+        if (
+          !claim
+          || Number(claim.user_session_id) !== session.id
+          || claim.source !== "account"
+          || Number(claim.account_id) !== accountId
+          || Number(claim.amount) !== session.reservedRunBalance
+          || claim.status !== "reserved"
+        ) {
+          return { ok: false, reason: "Reserved run debit claim does not match the account reservation." };
+        }
         // Normal path: prepareNewRun pre-deducted the account balance.
         // Validate that the reserved amount covers the actual run cost.
         // Escalation cost may differ between prepare and run if the client
@@ -4866,14 +5258,37 @@ export class DatabaseStorage implements IStorage {
             .where(and(eq(accounts.id, accountId), gte(accounts.runBalance, shortfall)))
             .returning({ newBalance: accounts.runBalance });
           if (!extra) return { ok: false, reason: "Insufficient run balance." };
+        } else if (shortfall < 0) {
+          // prepareNewRun reserved for a more expensive configuration than
+          // the one actually claimed. Return the exact surplus in this same
+          // transaction; clearing reservedRunBalance without this credit would
+          // silently retain quota for work that never ran.
+          const surplus = -shortfall;
+          const [returned] = await tx.update(accounts)
+            .set({ runBalance: sql`${accounts.runBalance} + ${surplus}`, updatedAt: sql`CURRENT_TIMESTAMP` })
+            .where(eq(accounts.id, accountId))
+            .returning({ id: accounts.id });
+          if (!returned) return { ok: false, reason: "Account not found." };
         }
         // Claim the token and clear the reservation.
         const [claimed] = await tx.update(userSessions)
-          .set({ hasRun: true, reservedRunBalance: null })
+          .set({ hasRun: true, reservedRunBalance: null, activeRunClaimId: session.activeRunClaimId })
           .where(and(eq(userSessions.sessionToken, token), eq(userSessions.hasRun, false)))
           .returning({ id: userSessions.id });
-        if (!claimed) return { ok: false, reason: "This access code has already been used for a run." };
-        return { ok: true };
+        if (!claimed) {
+          throw new Error(`[PUBLIC_RUN_TOKEN_CLAIM_CONFLICT] token=${token}`);
+        }
+        const claimedDebit = await tx.execute(sql`
+          UPDATE public_run_debits
+          SET amount = ${amount}, status = 'claimed', claimed_at = CURRENT_TIMESTAMP,
+              expected_session_count = ${expectedSessionCount}, updated_at = CURRENT_TIMESTAMP
+          WHERE claim_id = ${session.activeRunClaimId} AND status = 'reserved'
+          RETURNING claim_id
+        `);
+        if (claimedDebit.rows.length !== 1) {
+          throw new Error(`[PUBLIC_RUN_DEBIT_CLAIM_CONFLICT] claim=${session.activeRunClaimId}`);
+        }
+        return { ok: true, claimId: session.activeRunClaimId };
       }
 
       // Bypass path: prepareNewRun was not called. Deduct the account balance
@@ -4901,18 +5316,327 @@ export class DatabaseStorage implements IStorage {
 
       if (!deducted) return { ok: false, reason: "Insufficient run balance." };
 
+      const claimId = randomUUID();
+      await tx.execute(sql`
+        INSERT INTO public_run_debits (
+          claim_id, user_session_id, source, account_id, amount, status, claimed_at,
+          expected_session_count
+        ) VALUES (
+          ${claimId}, ${session.id}, 'account', ${accountId}, ${amount}, 'claimed', CURRENT_TIMESTAMP,
+          ${expectedSessionCount}
+        )
+      `);
       const [claimed] = await tx.update(userSessions)
-        .set({ hasRun: true, reservedRunBalance: null })
+        .set({ hasRun: true, reservedRunBalance: null, activeRunClaimId: claimId })
         .where(and(eq(userSessions.sessionToken, token), eq(userSessions.hasRun, false)))
         .returning({ id: userSessions.id });
 
-      if (!claimed) return { ok: false, reason: "This access code has already been used for a run." };
+      if (!claimed) {
+        throw new Error(`[PUBLIC_RUN_TOKEN_CLAIM_CONFLICT] token=${token}`);
+      }
 
-      return { ok: true };
+      return { ok: true, claimId };
+    });
+  }
+
+  async atomicClaimInviteRun(token: string, inviteCodeId: number, amount: number, expectedSessionCount: number = 1): Promise<{ ok: boolean; reason?: string; claimId?: string }> {
+    if (!Number.isSafeInteger(amount) || amount <= 0 || !Number.isSafeInteger(expectedSessionCount) || expectedSessionCount <= 0) {
+      return { ok: false, reason: "Invalid invite debit amount." };
+    }
+    return db.transaction(async (tx) => {
+      const sessionResult = await tx.execute(sql`
+        SELECT id, invite_code_id, has_run, active_run_claim_id
+        FROM user_sessions
+        WHERE session_token = ${token}
+        FOR UPDATE
+      `);
+      const session = sessionResult.rows[0] as { id: number; invite_code_id: number; has_run: boolean; active_run_claim_id: string | null } | undefined;
+      if (!session || Number(session.invite_code_id) !== inviteCodeId) {
+        return { ok: false, reason: "Invalid session or invite code." };
+      }
+      if (session.has_run) {
+        return { ok: false, reason: "This access code has already been used for a run." };
+      }
+      if (session.active_run_claim_id) {
+        const priorResult = await tx.execute(sql`
+          SELECT status FROM public_run_debits
+          WHERE claim_id = ${session.active_run_claim_id}
+          FOR UPDATE
+        `);
+        const priorStatus = (priorResult.rows[0] as { status: string } | undefined)?.status;
+        if (priorStatus !== "refunded") {
+          return { ok: false, reason: "A prior run debit is still active or requires reconciliation." };
+        }
+      }
+      const inviteResult = await tx.execute(sql`
+        SELECT id, use_count, max_uses
+        FROM invite_codes
+        WHERE id = ${inviteCodeId}
+        FOR UPDATE
+      `);
+      const invite = inviteResult.rows[0] as { id: number; use_count: number; max_uses: number } | undefined;
+      if (!invite || Number(invite.use_count) + amount > Number(invite.max_uses)) {
+        return { ok: false, reason: "This access code does not have enough remaining uses or credits." };
+      }
+      const claimId = randomUUID();
+      await tx.execute(sql`
+        UPDATE invite_codes
+        SET use_count = use_count + ${amount}
+        WHERE id = ${inviteCodeId}
+      `);
+      await tx.execute(sql`
+        INSERT INTO public_run_debits (
+          claim_id, user_session_id, source, invite_code_id, amount, status, claimed_at,
+          expected_session_count
+        ) VALUES (
+          ${claimId}, ${session.id}, 'invite', ${inviteCodeId}, ${amount}, 'claimed', CURRENT_TIMESTAMP,
+          ${expectedSessionCount}
+        )
+      `);
+      const claimed = await tx.execute(sql`
+        UPDATE user_sessions
+        SET has_run = TRUE, reserved_run_balance = NULL, active_run_claim_id = ${claimId}
+        WHERE id = ${session.id} AND has_run = FALSE
+        RETURNING id
+      `);
+      if (claimed.rows.length !== 1) {
+        throw new Error(`[PUBLIC_RUN_INVITE_CLAIM_CONFLICT] userSession=${session.id}`);
+      }
+      return { ok: true, claimId };
+    });
+  }
+
+  async bindPublicRunDebit(
+    claimId: string,
+    binding: { sessionId?: number; comparisonGroupId?: string; expectedSessionCount?: number },
+  ): Promise<boolean> {
+    const hasSession = Number.isSafeInteger(binding.sessionId) && Number(binding.sessionId) > 0;
+    const hasGroup = typeof binding.comparisonGroupId === "string" && binding.comparisonGroupId.trim().length > 0;
+    if (hasSession === hasGroup) return false;
+    return db.transaction(async (tx) => {
+      const ownerHintResult = await tx.execute(sql`
+        SELECT user_session_id FROM public_run_debits WHERE claim_id = ${claimId}
+      `);
+      const ownerHint = Number((ownerHintResult.rows[0] as { user_session_id?: number } | undefined)?.user_session_id);
+      if (!Number.isSafeInteger(ownerHint) || ownerHint <= 0) return false;
+      const ownerLock = await tx.execute(sql`
+        SELECT id FROM user_sessions WHERE id = ${ownerHint} FOR UPDATE
+      `);
+      if (ownerLock.rows.length !== 1) return false;
+      const debitResult = await tx.execute(sql`
+        SELECT claim_id, user_session_id, status, session_id, comparison_group_id,
+               expected_session_count, binding_complete
+        FROM public_run_debits
+        WHERE claim_id = ${claimId}
+        FOR UPDATE
+      `);
+      const debit = debitResult.rows[0] as {
+        user_session_id: number;
+        status: string;
+        session_id: number | null;
+        comparison_group_id: string | null;
+        expected_session_count: number | null;
+        binding_complete: boolean;
+      } | undefined;
+      if (!debit || debit.status !== "claimed" || Number(debit.user_session_id) !== ownerHint) return false;
+
+      if (debit.binding_complete) {
+        if (hasSession) {
+          const target = await tx.execute(sql`
+            SELECT user_session_id, comparison_group_id, public_run_claim_id
+            FROM sessions WHERE id = ${binding.sessionId} FOR UPDATE
+          `);
+          const row = target.rows[0] as {
+            user_session_id: number | null;
+            comparison_group_id: string | null;
+            public_run_claim_id: string | null;
+          } | undefined;
+          return Number(debit.session_id) === Number(binding.sessionId)
+            && debit.comparison_group_id == null
+            && Number(debit.expected_session_count) === 1
+            && row?.public_run_claim_id === claimId
+            && Number(row.user_session_id) === Number(debit.user_session_id)
+            && row.comparison_group_id == null;
+        }
+        const expected = Number(binding.expectedSessionCount);
+        const members = await tx.execute(sql`
+          SELECT user_session_id, public_run_claim_id
+          FROM sessions
+          WHERE comparison_group_id = ${binding.comparisonGroupId}
+          ORDER BY id
+          FOR UPDATE
+        `);
+        return debit.session_id == null
+          && debit.comparison_group_id === binding.comparisonGroupId
+          && Number(debit.expected_session_count) === expected
+          && members.rows.length === expected
+          && members.rows.every((member: unknown) => {
+            const row = member as { user_session_id: number | null; public_run_claim_id: string | null };
+            return row.public_run_claim_id === claimId
+              && Number(row.user_session_id) === Number(debit.user_session_id);
+          });
+      }
+      if (debit.session_id != null || debit.comparison_group_id != null) return false;
+
+      if (hasSession) {
+        const target = await tx.execute(sql`
+          SELECT id, user_session_id, comparison_group_id, public_run_claim_id
+          FROM sessions
+          WHERE id = ${binding.sessionId}
+          FOR UPDATE
+        `);
+        const row = target.rows[0] as { id: number; user_session_id: number | null; comparison_group_id: string | null; public_run_claim_id: string | null } | undefined;
+        if (
+          !row
+          || row.public_run_claim_id !== claimId
+          || Number(row.user_session_id) !== Number(debit.user_session_id)
+          || row.comparison_group_id != null
+        ) {
+          return false;
+        }
+        const bound = await tx.execute(sql`
+          UPDATE public_run_debits
+          SET session_id = ${binding.sessionId}, expected_session_count = 1,
+              binding_complete = TRUE, updated_at = CURRENT_TIMESTAMP
+          WHERE claim_id = ${claimId} AND status = 'claimed' AND binding_complete = FALSE
+          RETURNING claim_id
+        `);
+        return bound.rows.length === 1;
+      }
+
+      const expected = Number(binding.expectedSessionCount);
+      if (!Number.isSafeInteger(expected) || expected <= 0) return false;
+      const members = await tx.execute(sql`
+        SELECT id, user_session_id, public_run_claim_id
+        FROM sessions
+        WHERE comparison_group_id = ${binding.comparisonGroupId}
+        ORDER BY id
+        FOR UPDATE
+      `);
+      if (
+        members.rows.length !== expected
+        || members.rows.some((member: unknown) => {
+          const row = member as { user_session_id: number | null; public_run_claim_id: string | null };
+          return row.public_run_claim_id !== claimId
+            || Number(row.user_session_id) !== Number(debit.user_session_id);
+        })
+      ) return false;
+      const bound = await tx.execute(sql`
+        UPDATE public_run_debits
+        SET comparison_group_id = ${binding.comparisonGroupId},
+            expected_session_count = ${expected},
+            binding_complete = TRUE,
+            updated_at = CURRENT_TIMESTAMP
+        WHERE claim_id = ${claimId} AND status = 'claimed' AND binding_complete = FALSE
+        RETURNING claim_id
+      `);
+      return bound.rows.length === 1;
+    });
+  }
+
+  async cancelPublicRunDebit(claimId: string, reason: string): Promise<boolean> {
+    return db.transaction(async (tx) => {
+      const ownerHintResult = await tx.execute(sql`
+        SELECT user_session_id FROM public_run_debits WHERE claim_id = ${claimId}
+      `);
+      const ownerHint = Number((ownerHintResult.rows[0] as { user_session_id?: number } | undefined)?.user_session_id);
+      if (!Number.isSafeInteger(ownerHint) || ownerHint <= 0) return false;
+      const ownerLock = await tx.execute(sql`
+        SELECT id FROM user_sessions WHERE id = ${ownerHint} FOR UPDATE
+      `);
+      if (ownerLock.rows.length !== 1) return false;
+      const debitResult = await tx.execute(sql`
+        SELECT claim_id, user_session_id, source, account_id, invite_code_id, amount,
+               status, session_id, comparison_group_id, binding_complete
+        FROM public_run_debits
+        WHERE claim_id = ${claimId}
+        FOR UPDATE
+      `);
+      const debit = debitResult.rows[0] as {
+        user_session_id: number;
+        source: string;
+        account_id: number | null;
+        invite_code_id: number | null;
+        amount: number;
+        status: string;
+        session_id: number | null;
+        comparison_group_id: string | null;
+        binding_complete: boolean;
+      } | undefined;
+      if (
+        !debit
+        || Number(debit.user_session_id) !== ownerHint
+        || !["reserved", "claimed"].includes(debit.status)
+        || debit.session_id != null
+        || debit.comparison_group_id != null
+        || debit.binding_complete
+      ) return false;
+      const associatedResult = await tx.execute(sql`
+        SELECT s.id, s.user_session_id, s.status, s.publication_state,
+               s.public_run_claim_id,
+               EXISTS (
+                 SELECT 1 FROM publication_records pub
+                 WHERE pub.session_id = s.id AND pub.is_active = TRUE
+                   AND pub.publication_state IN ('certified', 'advisory')
+               ) AS has_active_positive_publication
+        FROM sessions s
+        WHERE s.public_run_claim_id = ${claimId}
+        ORDER BY id
+        FOR UPDATE
+      `);
+      const associated = associatedResult.rows as Array<{
+        id: number;
+        user_session_id: number | null;
+        status: string;
+        publication_state: string | null;
+        public_run_claim_id: string | null;
+        has_active_positive_publication: boolean;
+      }>;
+      const refundableStatuses = new Set([
+        "failed", "knowledge_gap", "hardlocked", "hardlocked_reviewable",
+      ]);
+      if (associated.some((session) =>
+        Number(session.user_session_id) !== Number(debit.user_session_id)
+        || session.public_run_claim_id !== claimId
+        || !refundableStatuses.has(session.status)
+        || session.publication_state === "certified"
+        || session.publication_state === "advisory"
+        || session.has_active_positive_publication
+      )) return false;
+      const amount = Number(debit.amount);
+      if (debit.source === "account" && debit.account_id != null) {
+        const restored = await tx.execute(sql`
+          UPDATE accounts SET run_balance = run_balance + ${amount}, updated_at = CURRENT_TIMESTAMP
+          WHERE id = ${debit.account_id} RETURNING id
+        `);
+        if (restored.rows.length !== 1) throw new Error(`[PUBLIC_RUN_CANCEL_ACCOUNT_MISSING] claim=${claimId}`);
+      } else if (debit.source === "invite" && debit.invite_code_id != null) {
+        const restored = await tx.execute(sql`
+          UPDATE invite_codes SET use_count = use_count - ${amount}
+          WHERE id = ${debit.invite_code_id} AND use_count >= ${amount}
+          RETURNING id
+        `);
+        if (restored.rows.length !== 1) throw new Error(`[PUBLIC_RUN_CANCEL_INVITE_DRIFT] claim=${claimId}`);
+      } else {
+        throw new Error(`[PUBLIC_RUN_CANCEL_SOURCE_INVALID] claim=${claimId}`);
+      }
+      await tx.execute(sql`
+        UPDATE public_run_debits
+        SET status = 'refunded', refunded_at = CURRENT_TIMESTAMP, refund_reason = ${reason},
+            updated_at = CURRENT_TIMESTAMP
+        WHERE claim_id = ${claimId}
+      `);
+      await tx.execute(sql`
+        UPDATE user_sessions
+        SET has_run = FALSE, reserved_run_balance = NULL, active_run_claim_id = NULL
+        WHERE id = ${debit.user_session_id} AND active_run_claim_id = ${claimId}
+      `);
+      return true;
     });
   }
 
   async validateSessionToken(token: string): Promise<boolean> {
+    if (token.startsWith("revoked:")) return false;
     const [row] = await db.select({ id: userSessions.id })
       .from(userSessions)
       .where(eq(userSessions.sessionToken, token));
@@ -4920,36 +5644,41 @@ export class DatabaseStorage implements IStorage {
   }
 
   async invalidateSessionToken(token: string): Promise<void> {
-    await db.delete(userSessions)
+    // Financial receipts retain a RESTRICT reference to the principal row.
+    // Revoke the credential in place instead of deleting immutable debit
+    // authority (or letting that FK turn logout into a silent no-op).
+    if (token.startsWith("revoked:")) return;
+    const [principal] = await db.select({ activeRunClaimId: userSessions.activeRunClaimId })
+      .from(userSessions)
+      .where(eq(userSessions.sessionToken, token));
+    if (principal?.activeRunClaimId) {
+      // Exact cancellation succeeds only for an unbound reservation/claim;
+      // bound live work and historical receipts are never inferred/refunded.
+      await this.cancelPublicRunDebit(principal.activeRunClaimId, "credential_revoked_before_session_bind");
+    }
+    await db.update(userSessions)
+      .set({ sessionToken: `revoked:${randomUUID()}`, isAdmin: false })
       .where(eq(userSessions.sessionToken, token));
   }
 
   async markSessionTokenUsed(token: string): Promise<void> {
-    await db.update(userSessions)
-      .set({ hasRun: true })
-      .where(eq(userSessions.sessionToken, token));
+    void token;
+    throw new Error("[RAW_PUBLIC_RUN_CLAIM_RETIRED] Use atomicClaimSessionToken/atomicClaimInviteRun.");
   }
 
   async tryMarkSessionTokenUsed(token: string): Promise<boolean> {
-    const result = await db.update(userSessions)
-      .set({ hasRun: true })
-      .where(and(eq(userSessions.sessionToken, token), eq(userSessions.hasRun, false)))
-      .returning({ id: userSessions.id });
-    return result.length > 0;
+    void token;
+    throw new Error("[RAW_PUBLIC_RUN_CLAIM_RETIRED] Use atomicClaimSessionToken/atomicClaimInviteRun.");
   }
 
   async unmarkSessionTokenUsed(token: string): Promise<void> {
-    await db.update(userSessions)
-      .set({ hasRun: false })
-      .where(eq(userSessions.sessionToken, token));
+    void token;
+    throw new Error("[RAW_PUBLIC_RUN_REFUND_RETIRED] Use restoreSessionCredits/cancelPublicRunDebit.");
   }
 
   async tryUnmarkSessionTokenUsed(token: string): Promise<boolean> {
-    const result = await db.update(userSessions)
-      .set({ hasRun: false })
-      .where(and(eq(userSessions.sessionToken, token), eq(userSessions.hasRun, true)))
-      .returning({ id: userSessions.id });
-    return result.length > 0;
+    void token;
+    throw new Error("[RAW_PUBLIC_RUN_REFUND_RETIRED] Use restoreSessionCredits/cancelPublicRunDebit.");
   }
 
   async hasActiveSessionForToken(token: string): Promise<boolean> {
@@ -4972,7 +5701,8 @@ export class DatabaseStorage implements IStorage {
   async prepareNewRun(token: string, requiredUses: number = 1, _runMode?: string, extraCreditCost: number = 0): Promise<{ ok: boolean; reason?: string; viewOnly?: boolean; creditBalance?: number; creditCost?: number; reasoningEscalationCost?: number }> {
     return await db.transaction(async (tx) => {
       const [userSession] = await tx.select().from(userSessions)
-        .where(eq(userSessions.sessionToken, token));
+        .where(eq(userSessions.sessionToken, token))
+        .for("update");
       if (!userSession) return { ok: false, reason: "Invalid session." };
       // userSession.isAdmin is a session-level flag that NEVER authorizes access to admin API routes.
       // Admin API access is exclusively gated by requireAdminToken/requireAdminAccount (account.role === "admin").
@@ -4980,10 +5710,75 @@ export class DatabaseStorage implements IStorage {
       // for admin-linked sessions. It does NOT grant elevated privileges on any API endpoint.
       if (userSession.isAdmin) return { ok: true };
 
+      if (userSession.activeRunClaimId) {
+        const activeDebitResult = await tx.execute(sql`
+          SELECT status, source, account_id, amount, session_id, comparison_group_id,
+                 expected_session_count, binding_complete
+          FROM public_run_debits
+          WHERE claim_id = ${userSession.activeRunClaimId}
+          FOR UPDATE
+        `);
+        const activeDebit = activeDebitResult.rows[0] as {
+          status: string;
+          source: string;
+          account_id: number | null;
+          amount: number;
+          session_id: number | null;
+          comparison_group_id: string | null;
+          expected_session_count: number | null;
+          binding_complete: boolean;
+        } | undefined;
+        if (!activeDebit) {
+          return { ok: false, reason: "Active run debit claim is missing; manual reconciliation is required." };
+        }
+        if (activeDebit.status === "reserved") {
+          if (
+            userSession.accountId
+            && activeDebit.source === "account"
+            && Number(activeDebit.account_id) === Number(userSession.accountId)
+            && userSession.reservedRunBalance !== null
+            && Number(activeDebit.amount) === Number(userSession.reservedRunBalance)
+            && Number(activeDebit.amount) === 1 + extraCreditCost
+          ) {
+            // Exact idempotent retry of a committed prepare. The debit remains
+            // reserved for atomicClaimSessionToken; no second deduction occurs.
+            return { ok: true };
+          }
+          return { ok: false, reason: "Reserved run debit authority does not match this session; manual reconciliation is required." };
+        }
+        if (activeDebit.status === "claimed" && !activeDebit.binding_complete) {
+          return { ok: false, reason: "A run debit is still being prepared or bound. Please retry shortly." };
+        }
+        if (activeDebit.status === "claimed") {
+          const boundSessions = activeDebit.comparison_group_id
+            ? await tx.execute(sql`
+                SELECT status FROM sessions
+                WHERE comparison_group_id = ${activeDebit.comparison_group_id}
+                FOR SHARE
+              `)
+            : await tx.execute(sql`
+                SELECT status FROM sessions
+                WHERE id = ${activeDebit.session_id}
+                FOR SHARE
+              `);
+          const expected = activeDebit.comparison_group_id ? Number(activeDebit.expected_session_count) : 1;
+          const terminalStatuses = new Set([
+            "failed", "completed", "completed_with_errors", "knowledge_gap",
+            "hardlocked", "hardlocked_reviewable", "cancelled",
+          ]);
+          if (
+            boundSessions.rows.length !== expected
+            || boundSessions.rows.some((row: unknown) => !terminalStatuses.has(String((row as { status: string }).status)))
+          ) {
+            return { ok: false, reason: "A prior run is still active or recoverable for this session." };
+          }
+        }
+      }
+
       const activeSessions = await tx.select({ id: sessions.id }).from(sessions)
         .where(and(
           eq(sessions.userSessionId, userSession.id),
-          sql`status IN ('in_progress', 'running', 'finalizing')`
+          sql`status NOT IN ('failed', 'completed', 'completed_with_errors', 'knowledge_gap', 'hardlocked', 'hardlocked_reviewable', 'cancelled')`
         ))
         .limit(1);
       if (activeSessions.length > 0) {
@@ -5000,8 +5795,10 @@ export class DatabaseStorage implements IStorage {
         // already carries a non-null reservedRunBalance, a prior prepareNewRun
         // call already deducted the account balance and we must not deduct again.
         const [lockedSession] = await tx.select({
+          id: userSessions.id,
           hasRun: userSessions.hasRun,
           reservedRunBalance: userSessions.reservedRunBalance,
+          activeRunClaimId: userSessions.activeRunClaimId,
         }).from(userSessions)
           .where(eq(userSessions.sessionToken, token))
           .for("update");
@@ -5012,6 +5809,9 @@ export class DatabaseStorage implements IStorage {
         // The balance was deducted in that call; do not deduct again. The
         // run-start atomicClaimSessionToken will consume the existing reservation.
         if (lockedSession.reservedRunBalance !== null) {
+          if (!lockedSession.activeRunClaimId) {
+            return { ok: false, reason: "Legacy account reservation has no exact debit receipt; manual reconciliation is required." };
+          }
           return { ok: true };
         }
 
@@ -5046,8 +5846,17 @@ export class DatabaseStorage implements IStorage {
         // "receipt" that proves prepareNewRun ran: when non-null, run-start only
         // claims the token and does not deduct again. When null (bypass case),
         // run-start performs the deduction itself to preserve billing integrity.
+        const claimId = randomUUID();
+        await tx.execute(sql`
+          INSERT INTO public_run_debits (
+            claim_id, user_session_id, source, account_id, amount, status
+          ) VALUES (
+            ${claimId}, ${lockedSession.id}, 'account', ${userSession.accountId},
+            ${requiredRunBalance}, 'reserved'
+          )
+        `);
         await tx.update(userSessions)
-          .set({ hasRun: false, reservedRunBalance: requiredRunBalance })
+          .set({ hasRun: false, reservedRunBalance: requiredRunBalance, activeRunClaimId: claimId })
           .where(eq(userSessions.sessionToken, token));
         return { ok: true, creditBalance: deducted.newBalance, creditCost: 1, ...(extraCreditCost > 0 ? { reasoningEscalationCost: extraCreditCost } : {}) };
       }
@@ -5079,7 +5888,7 @@ export class DatabaseStorage implements IStorage {
           };
         }
         await tx.update(userSessions)
-          .set({ hasRun: false })
+          .set({ hasRun: false, activeRunClaimId: null, reservedRunBalance: null })
           .where(eq(userSessions.sessionToken, token));
         return { ok: true, creditBalance: remaining, creditCost, ...(extraCreditCost > 0 ? { reasoningEscalationCost: extraCreditCost } : {}) };
       }
@@ -5103,18 +5912,15 @@ export class DatabaseStorage implements IStorage {
       }
 
       await tx.update(userSessions)
-        .set({ hasRun: false })
+        .set({ hasRun: false, activeRunClaimId: null, reservedRunBalance: null })
         .where(eq(userSessions.sessionToken, token));
       return { ok: true, creditBalance: remaining, creditCost, ...(extraCreditCost > 0 ? { reasoningEscalationCost: extraCreditCost } : {}) };
     });
   }
 
   async decrementInviteCodeUseCount(inviteCodeId: number, amount: number = 1): Promise<boolean> {
-    const result = await db.update(inviteCodes)
-      .set({ useCount: sql`GREATEST(${inviteCodes.useCount} - ${amount}, 0)` })
-      .where(and(eq(inviteCodes.id, inviteCodeId), gt(inviteCodes.useCount, 0)))
-      .returning({ id: inviteCodes.id });
-    return result.length > 0;
+    void inviteCodeId; void amount;
+    throw new Error("[RAW_PUBLIC_RUN_REFUND_RETIRED] Use restoreSessionCredits/cancelPublicRunDebit.");
   }
 
   async updateInviteCodeMaxUses(id: number, maxUses: number): Promise<InviteCode | null> {
@@ -5127,9 +5933,30 @@ export class DatabaseStorage implements IStorage {
   }
 
   async deleteInviteCode(id: number): Promise<void> {
-    await db.delete(personalizedInvites).where(eq(personalizedInvites.inviteCodeId, id));
-    await db.delete(userSessions).where(eq(userSessions.inviteCodeId, id));
-    await db.delete(inviteCodes).where(eq(inviteCodes.id, id));
+    await db.transaction(async (tx) => {
+      const locked = await tx.execute(sql`
+        SELECT id FROM invite_codes WHERE id = ${id} FOR UPDATE
+      `);
+      if (locked.rows.length === 0) return;
+      const immutable = await tx.execute(sql`
+        SELECT 1
+        FROM public_run_debits d
+        WHERE d.invite_code_id = ${id}
+           OR d.user_session_id IN (
+             SELECT us.id FROM user_sessions us WHERE us.invite_code_id = ${id}
+           )
+        LIMIT 1
+      `);
+      if (immutable.rows.length > 0) {
+        throw Object.assign(
+          new Error(`[INVITE_FINANCIAL_DELETE_FORBIDDEN] Invite ${id} has immutable public-run debit authority.`),
+          { code: "INVITE_FINANCIAL_DELETE_FORBIDDEN" },
+        );
+      }
+      await tx.delete(personalizedInvites).where(eq(personalizedInvites.inviteCodeId, id));
+      await tx.delete(userSessions).where(eq(userSessions.inviteCodeId, id));
+      await tx.delete(inviteCodes).where(eq(inviteCodes.id, id));
+    });
   }
 
   async createPersonalizedInvite(data: InsertPersonalizedInvite): Promise<PersonalizedInvite> {
@@ -5604,100 +6431,24 @@ export class DatabaseStorage implements IStorage {
     publicationReasonCode: string;
     r6OutcomeReason: string | null;
     synthValidationState: string;
-    // Task #933: master coherence reason enums (mutually exclusive with state).
     advisoryReason?: string | null;
     withholdReason?: string | null;
-    // C-3 defense-in-depth: when true, certified publication is forbidden.
     extractionFailed?: boolean;
   }): Promise<PublicationStateWriteReceipt> {
-    await this.assertCpaDirectTerminalWriteAllowed(sessionId, "storage.updateSessionPublicationState");
-    // Task #995: write-side enforcement of the strict 4-code withhold
-    // whitelist via the single shared `assertStrictWithholdCodeForWrite`
-    // helper from shared/decision-recovery-contract.ts. Legacy WITHHELD_*
-    // family is still admitted for backward-compat with pre-#995 rows;
-    // every NEW write of a non-WITHHELD_* code MUST be one of the four
-    // strict codes. Any other value is rejected so misrouted writes
-    // cannot regress the canonical contract.
-    if (fields.publicationState === "withheld" && fields.publicationReasonCode) {
-      const code = fields.publicationReasonCode;
-      if (!code.startsWith("WITHHELD_")) {
-        try {
-          assertStrictWithholdCodeForWrite(code);
-        } catch (e) {
-          throw new Error(
-            `[storage:updateSessionPublicationState] write rejected for session ${sessionId}: ${e instanceof Error ? e.message : String(e)}`,
-          );
-        }
-      }
-    }
-    // Fix 5 — SINGLE AUTHORITATIVE WRITER COVERAGE.
-    // assertCanonicalPublicationStateTuple enforces the publication_state
-    // invariant at this write site so it joins persistTerminalTruthAtomic
-    // (which enforces it via assertCanonicalCombination inside the tx) as
-    // a second covered write path. This gates on publicationState and
-    // publicationReasonCode; we do NOT add a DB pre-read here to avoid
-    // an extra round-trip — the status-level check is covered by the
-    // persistTerminalTruthAtomic path which is the atomic chokepoint.
-    // C-3: Pass extractionFailed flag so the assertion enforces the certified-forbidden
-    // invariant at this legacy write boundary as defense-in-depth.
-    assertCanonicalPublicationStateTuple(
-      `updateSessionPublicationState(${sessionId})`,
-      {
-        publicationState: fields.publicationState,
-        publicationReasonCode: fields.publicationReasonCode,
-        extractionFailed: fields.extractionFailed === true,
+    await this.createAuditLog({
+      sessionId,
+      action: "terminal_write_rejected",
+      details: {
+        writer: "updateSessionPublicationState",
+        attemptedPublicationState: fields.publicationState,
+        mutationApplied: false,
       },
+    }).catch(() => {});
+    throw new Error(
+      `[STORAGE-GUARD][P0] updateSessionPublicationState(${sessionId}) is retired. ` +
+      `Publication state may only commit inside persistTerminalTruthAtomic.`,
     );
-    // Task #2227 (Step 1) — terminal-lock guard for the legacy side-door writer.
-    // Single pre-read of (status, publicationState); the guard forbids this
-    // legacy path from re-labelling an already-committed terminal outcome
-    // (except idempotent same-state or pessimistic downgrade). The Task #1846
-    // certified-onto-failed check below reuses the same read (no extra query).
-    const [_preWriteRow] = await db
-      .select({ status: sessions.status, publicationState: sessions.publicationState })
-      .from(sessions)
-      .where(eq(sessions.id, sessionId));
-    assertPublicationWriteAllowed({
-      context: `updateSessionPublicationState(${sessionId})`,
-      sessionId,
-      currentStatus: _preWriteRow?.status ?? null,
-      currentPublicationState: _preWriteRow?.publicationState ?? null,
-      targetPublicationState: fields.publicationState,
-    });
-    // Task #1846 — guard against illegal (publicationState, status) combinations.
-    // "certified" requires a non-failed session status; writing certified onto a
-    // failed session would produce the exact forbidden tuple this contract forbids.
-    // We check here (before the write) so mis-routed calls throw rather than persist.
-    if (fields.publicationState === "certified") {
-      if (_preWriteRow && _preWriteRow.status === "failed") {
-        throw new Error(
-          `[storage:updateSessionPublicationState] ILLEGAL_TUPLE — session ${sessionId} has status=failed; ` +
-          `cannot write publicationState=certified (would produce forbidden certified+failed combination).`,
-        );
-      }
-    }
-    await db.update(sessions)
-      .set({
-        publicationState: fields.publicationState,
-        publicationReasonCode: fields.publicationReasonCode,
-        r6OutcomeReason: fields.r6OutcomeReason,
-        synthValidationState: fields.synthValidationState,
-        ...(fields.advisoryReason !== undefined ? { advisoryReason: fields.advisoryReason } : {}),
-        ...(fields.withholdReason !== undefined ? { withholdReason: fields.withholdReason } : {}),
-      })
-      .where(eq(sessions.id, sessionId));
-    // Task #1031: return a receipt of the values just written. The
-    // adaptiveIntelligence mirror writer requires this receipt so that no
-    // verdict mirror can ever be persisted without a successful column
-    // write that resolved to the same publication state.
-    return {
-      sessionId,
-      publicationState: fields.publicationState,
-      publicationReasonCode: fields.publicationReasonCode,
-      synthValidationState: fields.synthValidationState,
-    };
   }
-
   // ── Task #2215 — Additive capability composition single-column writer ──
   // Mirrors updateSessionWebGrounding: a direct, targeted single-column write
   // performed ONCE at finalization. Does NOT touch adaptiveIntelligence,
@@ -5753,27 +6504,64 @@ export class DatabaseStorage implements IStorage {
     recommendationPosition?: string | null;
     advisoryRecoveryTriggered?: boolean | null;
     publicationRecoveryTriggered?: boolean | null;
-    /** CPA-V1: identifies the canonical publication decision that authorized this write.
-     *  Absent for legacy writes. Enforcement guard warns when flag is ON and ID is absent. */
-    canonicalPublicationDecisionId?: string;
-    canonicalPublicationCompatibility?: "legacy_or_resumed_session";
-  }): Promise<void> {
+    /** Stable identity/hash of the exact terminal decision and public bytes. */
+    canonicalPublicationDecisionId: string;
+    selectedBodySha256: string;
+    terminalCommitSource?: string;
+    currentPhaseIndex?: number;
+    standardError?: string;
+  }): Promise<TerminalTruthWriteReceipt> {
     const ctx = `persistTerminalTruthAtomic(${payload.sessionId})`;
-    // CPA-V1 enforcement: new-session terminal writes require a canonical
-    // decision ID. Historical/resumed compatibility must be explicit and typed;
-    // there is no silent legacy fallback once the flag is active.
-    if (
-      __ff.canonicalPublicationAuthorityV1 &&
-      payload.publicationState !== "failed" &&
-      !payload.canonicalPublicationDecisionId &&
-      payload.canonicalPublicationCompatibility !== "legacy_or_resumed_session"
-    ) {
+    const decisionId = payload.canonicalPublicationDecisionId.trim();
+    if (!decisionId) {
+      throw new Error(`[storage:${ctx}] write rejected: canonicalPublicationDecisionId is required`);
+    }
+    if (!/^[0-9a-f]{64}$/.test(payload.selectedBodySha256)) {
+      throw new Error(`[storage:${ctx}] write rejected: selectedBodySha256 must be 64 lowercase hex chars`);
+    }
+    const exactPublicBody = payload.finalAnswer ?? "";
+    const isDeliverablePublication =
+      payload.publicationState === "certified" || payload.publicationState === "advisory";
+    if (isDeliverablePublication && exactPublicBody.trim().length === 0) {
+      throw new Error(`[storage:${ctx}] write rejected: deliverable publication requires exact public body bytes`);
+    }
+    if (!isDeliverablePublication && exactPublicBody.length > 0) {
       throw new Error(
-        `[CPA-V1][storage] blocked non-canonical terminal write for session ${payload.sessionId} ` +
-        `(no canonicalPublicationDecisionId). ` +
-        `publicationState=${payload.publicationState} finalStatus=${payload.finalStatus}. ` +
-        `Use canonicalPublicationCompatibility='legacy_or_resumed_session' only for explicit compatibility replay.`,
+        `[storage:${ctx}] write rejected: ${payload.publicationState} terminal decision cannot persist public answer bytes`,
       );
+    }
+    const actualBodySha256 = createHash("sha256").update(exactPublicBody, "utf8").digest("hex");
+    if (actualBodySha256 !== payload.selectedBodySha256) {
+      throw new Error(
+        `[storage:${ctx}] write rejected: selected body hash mismatch ` +
+        `(expected=${payload.selectedBodySha256}, actual=${actualBodySha256})`,
+      );
+    }
+    const expectedMirrorBody: string | null = isDeliverablePublication ? exactPublicBody : null;
+    const terminalOutcomeMirror = payload.mirror.terminalOutcome && typeof payload.mirror.terminalOutcome === "object"
+      ? payload.mirror.terminalOutcome as Record<string, unknown>
+      : null;
+    const publicResponseMirror = payload.mirror.publicResponse && typeof payload.mirror.publicResponse === "object"
+      ? payload.mirror.publicResponse as Record<string, unknown>
+      : null;
+    const mirroredBodies: Array<[string, unknown]> = [
+      ["finalPublicAnswer", payload.mirror.finalPublicAnswer],
+      ["terminalOutcome.finalAnswer", terminalOutcomeMirror?.finalAnswer],
+      ["publicResponse.finalAnswer", publicResponseMirror?.finalAnswer],
+    ];
+    for (const [field, value] of mirroredBodies) {
+      if (value !== undefined && value !== expectedMirrorBody) {
+        throw new Error(`[storage:${ctx}] write rejected: ${field} differs from exact selected body`);
+      }
+    }
+    for (const [field, value] of [
+      ["selectedBodySha256", payload.mirror.selectedBodySha256],
+      ["finalPublicAnswerSha256", payload.mirror.finalPublicAnswerSha256],
+      ["terminalOutcome.proofHash", terminalOutcomeMirror?.proofHash],
+    ] as Array<[string, unknown]>) {
+      if (value !== undefined && value !== null && value !== payload.selectedBodySha256) {
+        throw new Error(`[storage:${ctx}] write rejected: ${field} differs from selectedBodySha256`);
+      }
     }
 
     // Pre-tx validation — fail fast before opening a transaction.
@@ -5841,7 +6629,108 @@ export class DatabaseStorage implements IStorage {
     // that captured the prior generation before it can persist another phase,
     // heartbeat, completion signal, or coordinator update.
     const _terminalFenceAppliedAt = new Date().toISOString();
-    await db.transaction(async (tx) => {
+    const _terminalCommittedAt = new Date();
+    const writeReceipt = await db.transaction(async (tx): Promise<TerminalTruthWriteReceipt> => {
+      const [locked] = await tx
+        .select({
+          status: sessions.status,
+          finalStatus: sessions.finalStatus,
+          outputStatus: sessions.outputStatus,
+          publicationState: sessions.publicationState,
+          publicationReasonCode: sessions.publicationReasonCode,
+          terminalDecisionId: sessions.terminalDecisionId,
+          terminalDecisionBodySha256: sessions.terminalDecisionBodySha256,
+          terminalCommittedAt: sessions.terminalCommittedAt,
+          routeExecutionGeneration: sessions.routeExecutionGeneration,
+        })
+        .from(sessions)
+        .where(eq(sessions.id, payload.sessionId))
+        .for("update");
+      if (!locked) throw new Error(`[storage:${ctx}] session does not exist`);
+
+      if (locked.terminalDecisionId) {
+        const sameDecision = locked.terminalDecisionId === decisionId;
+        const sameHash = locked.terminalDecisionBodySha256 === payload.selectedBodySha256;
+        const sameTuple =
+          locked.status === payload.targetStatus &&
+          locked.finalStatus === payload.finalStatus &&
+          locked.outputStatus === payload.outputStatus &&
+          locked.publicationState === payload.publicationState &&
+          locked.publicationReasonCode === payload.publicationReasonCode;
+        if (sameDecision && sameHash && sameTuple) {
+          const [existingPublication] = await tx
+            .select()
+            .from(publicationRecords)
+            .where(and(
+              eq(publicationRecords.sessionId, payload.sessionId),
+              eq(publicationRecords.isActive, true),
+            ))
+            .limit(1);
+          const publicationIdentityValid = isDeliverablePublication
+            ? Boolean(
+              existingPublication &&
+              existingPublication.publicationId === decisionId &&
+              existingPublication.renderedBody === exactPublicBody &&
+              existingPublication.renderedBodyHash === payload.selectedBodySha256 &&
+              existingPublication.internalBodyHash === payload.selectedBodySha256 &&
+              existingPublication.publicationState === payload.publicationState
+            )
+            : !existingPublication;
+          if (!publicationIdentityValid) {
+            return {
+              disposition: "conflict",
+              committed: false,
+              sessionId: payload.sessionId,
+              canonicalPublicationDecisionId: decisionId,
+              selectedBodySha256: payload.selectedBodySha256,
+              conflictReason: "publication_record_differs",
+              existingCanonicalPublicationDecisionId: locked.terminalDecisionId,
+              existingSelectedBodySha256: locked.terminalDecisionBodySha256,
+            };
+          }
+          return {
+            disposition: "already_committed_same_decision",
+            committed: false,
+            sessionId: payload.sessionId,
+            canonicalPublicationDecisionId: decisionId,
+            selectedBodySha256: payload.selectedBodySha256,
+            terminalCommittedAt: (locked.terminalCommittedAt ?? _terminalCommittedAt).toISOString(),
+            routeExecutionGeneration: locked.routeExecutionGeneration,
+          };
+        }
+        return {
+          disposition: "conflict",
+          committed: false,
+          sessionId: payload.sessionId,
+          canonicalPublicationDecisionId: decisionId,
+          selectedBodySha256: payload.selectedBodySha256,
+          conflictReason: !sameDecision
+            ? "existing_decision_differs"
+            : !sameHash
+              ? "existing_body_hash_differs"
+              : "existing_decision_differs",
+          existingCanonicalPublicationDecisionId: locked.terminalDecisionId,
+          existingSelectedBodySha256: locked.terminalDecisionBodySha256,
+        };
+      }
+
+      const canonicalTerminalStatuses = new Set([
+        "failed", "completed", "completed_with_errors",
+        "knowledge_gap", "hardlocked", "hardlocked_reviewable",
+      ]);
+      if (canonicalTerminalStatuses.has(locked.status)) {
+        return {
+          disposition: "conflict",
+          committed: false,
+          sessionId: payload.sessionId,
+          canonicalPublicationDecisionId: decisionId,
+          selectedBodySha256: payload.selectedBodySha256,
+          conflictReason: "existing_terminal_tuple_without_receipt",
+          existingCanonicalPublicationDecisionId: null,
+          existingSelectedBodySha256: locked.terminalDecisionBodySha256,
+        };
+      }
+
       // ── Step 1 — publication-state columns. ───────────────────────
       // BUG-001: Use _safeValidationState (normalized) instead of payload.synthValidationState.
       // When publicationState is withheld/failed, _safeValidationState is "ADVISORY" regardless
@@ -5940,6 +6829,16 @@ export class DatabaseStorage implements IStorage {
         .update(sessions)
         .set({
           status: payload.targetStatus,
+          terminalDecisionId: decisionId,
+          terminalDecisionBodySha256: payload.selectedBodySha256,
+          terminalCommittedAt: _terminalCommittedAt,
+          terminalCommitSource: payload.terminalCommitSource ?? "storage.persistTerminalTruthAtomic",
+          ...(payload.currentPhaseIndex !== undefined
+            ? { currentPhaseIndex: payload.currentPhaseIndex }
+            : {}),
+          ...(payload.standardError !== undefined
+            ? { standardError: payload.standardError }
+            : {}),
           routeExecutionGeneration: sql`${sessions.routeExecutionGeneration} + 1`,
           updatedAt: new Date(),
         })
@@ -5999,12 +6898,81 @@ export class DatabaseStorage implements IStorage {
         .update(sessions)
         .set({ adaptiveIntelligence: merged })
         .where(eq(sessions.id, payload.sessionId));
+
+      // ── Step 6 — durable public record for the exact same bytes. ──
+      // There is no lazy second authority: a positive terminal tuple and its
+      // active publication record commit or roll back together.
+      const [activePublication] = await tx
+        .select()
+        .from(publicationRecords)
+        .where(and(
+          eq(publicationRecords.sessionId, payload.sessionId),
+          eq(publicationRecords.isActive, true),
+        ))
+        .limit(1);
+      if (isDeliverablePublication) {
+        const selectedArtifactId = (() => {
+          const raw = payload.mirror.canonicalPublicationDecision;
+          if (!raw || typeof raw !== "object") return decisionId;
+          const candidate = (raw as Record<string, unknown>).selectedArtifactId;
+          return typeof candidate === "string" && candidate.trim().length > 0
+            ? candidate
+            : decisionId;
+        })();
+        if (activePublication) {
+          const identical =
+            activePublication.publicationId === decisionId &&
+            activePublication.renderedBody === exactPublicBody &&
+            activePublication.renderedBodyHash === payload.selectedBodySha256 &&
+            activePublication.internalBodyHash === payload.selectedBodySha256 &&
+            activePublication.publicationState === payload.publicationState;
+          if (!identical) {
+            throw new Error(
+              `[storage:${ctx}] publication record conflicts with terminal decision ` +
+              `(existing=${activePublication.publicationId}, attempted=${decisionId})`,
+            );
+          }
+        } else {
+          await tx.insert(publicationRecords).values({
+            sessionId: payload.sessionId,
+            publicationId: decisionId,
+            selectedArtifactId,
+            internalBodyHash: payload.selectedBodySha256,
+            renderedBody: exactPublicBody,
+            renderedBodyHash: payload.selectedBodySha256,
+            publicationTransforms: {
+              source: "storage.persistTerminalTruthAtomic",
+              bodyTransformed: false,
+              selectedBodySha256: payload.selectedBodySha256,
+            },
+            publicationState: payload.publicationState,
+            publicationVersion: 1,
+            isActive: true,
+          });
+        }
+      } else if (activePublication) {
+        throw new Error(
+          `[storage:${ctx}] non-delivery terminal decision conflicts with active publication ` +
+          `(publicationId=${activePublication.publicationId})`,
+        );
+      }
+
+      return {
+        disposition: "committed",
+        committed: true,
+        sessionId: payload.sessionId,
+        canonicalPublicationDecisionId: decisionId,
+        selectedBodySha256: payload.selectedBodySha256,
+        terminalCommittedAt: _terminalCommittedAt.toISOString(),
+        routeExecutionGeneration: _terminalStatusRow.routeExecutionGeneration,
+      };
     });
 
     // Post-commit shutdown is centralized here so EVERY terminal writer — CPA,
     // watchdog, legacy compatibility, invariant reroute, and failure envelope —
     // receives the same local-controller abort and durable generation fence.
     // This hook is deliberately non-throwing: terminal truth already committed.
+    if (writeReceipt.disposition !== "committed") return writeReceipt;
     try {
       const { afterCanonicalTerminalCommit } = await import(
         "./lib/runtime/terminal-commit-effects"
@@ -6021,6 +6989,7 @@ export class DatabaseStorage implements IStorage {
         error instanceof Error ? error.message : String(error),
       );
     }
+    return writeReceipt;
   }
 
   async updateSessionExecutionPath(sessionId: number, executionPath: string): Promise<void> {
@@ -6041,71 +7010,28 @@ export class DatabaseStorage implements IStorage {
       .where(eq(sessions.id, sessionId));
   }
 
-  async updateSessionFinalizationStatus(sessionId: number, finalStatus: string, outputStatus: string, failureReason: string | null): Promise<void> {
-    await this.assertCpaDirectTerminalWriteAllowed(sessionId, "storage.updateSessionFinalizationStatus");
-    // When finalStatus is a deliberate terminal state (e.g. "knowledge_gap"), also set the
-    // authoritative sessions.status column so that any subsequent updateSessionStatus("failed")
-    // call hits the terminal-state immutability guard and cannot overwrite it.
-    const shouldSetStatus = finalStatus === "knowledge_gap";
-
-    // Task #760: persistence-layer guard. The combination must be canonical
-    // for whatever status the row will end up with after this write. If we
-    // are also setting status (knowledge_gap path), validate against that;
-    // otherwise validate against the existing status to make sure the new
-    // (finalStatus, outputStatus) tuple is compatible with it.
-    //
-    // Task #936: also fetch the fields needed to derive the canonical
-    // TerminalAssessment so we can persist it atomically with the status
-    // transition. This means /status and /view never need to compute it
-    // on the fly for sessions completed after this change.
-    const [existingForGuard] = await db.select({
-      status: sessions.status,
-      synthesizedOutput: sessions.synthesizedOutput,
-      standardOutput: sessions.standardOutput,
-      adaptiveIntelligence: sessions.adaptiveIntelligence,
-      terminalTruthSnapshot: sessions.terminalTruthSnapshot,
-    }).from(sessions).where(eq(sessions.id, sessionId));
-    const effectiveStatus = shouldSetStatus ? finalStatus : existingForGuard?.status ?? null;
-    if (effectiveStatus && !NON_TERMINAL_SESSION_STATUSES.has(effectiveStatus as SessionStatus)) {
-      assertCanonicalCombination(`updateSessionFinalizationStatus(${sessionId})`, effectiveStatus, finalStatus, outputStatus);
-    }
-
-    // Task #936: derive the assessment from the about-to-be-written row state.
-    // We pass the NEW finalStatus/outputStatus (not the stale ones) so the
-    // derivation is consistent with what the row will look like after this
-    // UPDATE. Wrapped in try/catch so a derivation bug never blocks finalization.
-    let terminalAssessmentToWrite: import("@shared/delivery-tier").TerminalAssessment | null = null;
-    if (existingForGuard) {
-      try {
-        const source: TerminalAssessmentSourceRow = {
-          outputStatus,
-          finalStatus,
-          synthesizedOutput: existingForGuard.synthesizedOutput,
-          standardOutput: existingForGuard.standardOutput,
-          adaptiveIntelligence: existingForGuard.adaptiveIntelligence,
-          terminalTruthSnapshot: existingForGuard.terminalTruthSnapshot,
-        };
-        terminalAssessmentToWrite = deriveTerminalAssessmentFromSession(source);
-      } catch (e) {
-        console.warn(
-          `[terminalAssessment] derive failed during finalization for session ${sessionId}; will rely on read-time fallback:`,
-          e,
-        );
-      }
-    }
-
-    await db.update(sessions)
-      .set({
-        finalStatus,
-        outputStatus,
-        failureReason: failureReason ?? null,
-        updatedAt: new Date(),
-        ...(shouldSetStatus ? { status: finalStatus } : {}),
-        ...(terminalAssessmentToWrite ? { terminalAssessment: terminalAssessmentToWrite } : {}),
-      })
-      .where(eq(sessions.id, sessionId));
+  async updateSessionFinalizationStatus(
+    sessionId: number,
+    finalStatus: string,
+    outputStatus: string,
+    failureReason: string | null,
+  ): Promise<void> {
+    await this.createAuditLog({
+      sessionId,
+      action: "terminal_write_rejected",
+      details: {
+        writer: "updateSessionFinalizationStatus",
+        attemptedFinalStatus: finalStatus,
+        attemptedOutputStatus: outputStatus,
+        attemptedFailureReason: failureReason,
+        mutationApplied: false,
+      },
+    }).catch(() => {});
+    throw new Error(
+      `[STORAGE-GUARD][P0] updateSessionFinalizationStatus(${sessionId}) is retired. ` +
+      `Final/output status may only commit inside persistTerminalTruthAtomic.`,
+    );
   }
-
   async updateSessionTerminalAssessment(
     sessionId: number,
     assessment: import("@shared/delivery-tier").TerminalAssessment,
@@ -6464,6 +7390,7 @@ export class DatabaseStorage implements IStorage {
   }
 
   async getUserSessionByToken(token: string): Promise<UserSession | undefined> {
+    if (token.startsWith("revoked:")) return undefined;
     const [row] = await db.select().from(userSessions)
       .where(eq(userSessions.sessionToken, token));
     return row;
@@ -6845,14 +7772,31 @@ export class DatabaseStorage implements IStorage {
   }
 
   async addApiCredits(data: InsertApiCreditsLedger): Promise<ApiCreditsLedgerEntry> {
+    if (
+      process.env.NODE_ENV !== "test"
+      || data.type !== "test_grant"
+      || data.parseRunId != null
+      || data.reversesLedgerId != null
+    ) {
+      throw new Error(
+        "[V1_API_CREDIT_WRITER_RETIRED] Only isolated positive test grants are permitted.",
+      );
+    }
+    if (!Number.isFinite(Number(data.amount)) || Number(data.amount) <= 0) {
+      throw new Error("[V1_NEGATIVE_LIVE_CREDIT_ADJUSTMENT_DISABLED]");
+    }
     const [row] = await db.insert(apiCreditsLedger).values(data).returning();
     return row;
   }
 
   async addCredits(orgId: number, amount: string, reason: string): Promise<CreditsLedgerEntry> {
+    const parsedAmount = Number(amount);
+    if (!Number.isFinite(parsedAmount) || parsedAmount <= 0) {
+      throw new Error("[V1_NEGATIVE_LIVE_CREDIT_ADJUSTMENT_DISABLED]");
+    }
     const [entry] = await db.insert(creditsLedger).values({
       orgId,
-      amount: String(parseFloat(amount) || 0),
+      amount: String(parsedAmount),
       type: "credit",
       description: reason,
     }).returning();
@@ -6876,8 +7820,10 @@ export class DatabaseStorage implements IStorage {
   }
 
   async createParseRun(data: InsertParseRun): Promise<ParseRun> {
-    const [row] = await db.insert(parseRuns).values(data).returning();
-    return row;
+    void data;
+    throw new Error(
+      "[V1_PARSE_RUN_CREATE_RETIRED] Parse runs must be created atomically with their exact reservation.",
+    );
   }
 
   async getParseRun(id: number): Promise<ParseRun | undefined> {
@@ -6892,9 +7838,11 @@ export class DatabaseStorage implements IStorage {
   }
 
   async updateParseRun(id: number, updates: Partial<Omit<ParseRun, "id" | "createdAt">>): Promise<ParseRun> {
-    const [row] = await db.update(parseRuns).set(updates).where(eq(parseRuns.id, id)).returning();
-    if (!row) throw new Error(`ParseRun ${id} not found`);
-    return row;
+    void id;
+    void updates;
+    throw new Error(
+      "[V1_PARSE_RUN_TERMINAL_WRITER_RETIRED] Generic parse-run mutation is forbidden; use a fenced lifecycle authority.",
+    );
   }
 
   async countActiveParseRuns(orgId: number): Promise<number> {
@@ -6943,16 +7891,10 @@ export class DatabaseStorage implements IStorage {
   }
 
   async createApiBillingEvent(data: InsertApiBillingEvent): Promise<ApiBillingEvent | null> {
-    try {
-      const [row] = await db.insert(apiBillingEvents).values(data).returning();
-      return row;
-    } catch (err: any) {
-      if (err.code === "23505") {
-        const [existing] = await db.select().from(apiBillingEvents).where(eq(apiBillingEvents.parseRunId, data.parseRunId));
-        return existing || null;
-      }
-      throw err;
-    }
+    void data;
+    throw new Error(
+      "[V1_BILLING_WRITER_RETIRED] Use the parse-run settlement authority; generic billing receipts are forbidden.",
+    );
   }
 
   async getApiBillingEventByParseRun(parseRunId: number): Promise<ApiBillingEvent | undefined> {
@@ -7202,8 +8144,10 @@ export class DatabaseStorage implements IStorage {
   }
 
   async createBillingEvent(data: InsertBillingEvent): Promise<BillingEvent> {
-    const [created] = await db.insert(billingEvents).values(data).returning();
-    return created;
+    void data;
+    throw new Error(
+      "[V1_BILLING_WRITER_RETIRED] Use the parse-run settlement authority; generic billing receipts are forbidden.",
+    );
   }
 
   async listBillingEvents(orgId?: number, limit?: number): Promise<BillingEvent[]> {
@@ -7949,6 +8893,58 @@ export class DatabaseStorage implements IStorage {
     await audit("purge_tx_1_started", { sessionId: sid, step: "evidence_tree" });
     try {
       await db.transaction(async (tx) => {
+        // Hold the parent row through every purge mutation. A concurrent
+        // parse-run session link needs an FK key-share lock and therefore
+        // cannot slip a financial row in after this check. Any parse-linked
+        // ledger/event is immutable accounting authority, including legacy
+        // rows: deleting it would change spendable balance or erase audit.
+        const lockedSession = await tx.execute(sql`
+          SELECT id FROM sessions WHERE id = ${sid} FOR UPDATE
+        `);
+        if (lockedSession.rows.length === 0) return;
+        const financialRows = await tx.execute(sql`
+          SELECT 1
+          WHERE EXISTS (
+            SELECT 1
+            FROM parse_runs pr
+            WHERE pr.session_id = ${sid}
+              AND (
+                EXISTS (
+                  SELECT 1 FROM credits_ledger cl
+                  WHERE cl.parse_run_id = pr.id
+                )
+                OR EXISTS (
+                  SELECT 1 FROM billing_events be
+                  WHERE be.parse_run_id = pr.id
+                )
+              )
+          )
+          OR EXISTS (
+            SELECT 1 FROM audit_logs al
+            WHERE al.session_id = ${sid}
+              AND al.action = 'session_credit_refund_committed'
+          )
+          OR EXISTS (
+            SELECT 1
+            FROM public_run_debits prd
+            JOIN sessions target ON target.id = ${sid}
+            WHERE prd.claim_id = target.public_run_claim_id
+               OR prd.session_id = target.id
+               OR (
+                 target.comparison_group_id IS NOT NULL
+                 AND prd.comparison_group_id = target.comparison_group_id
+               )
+          )
+        `);
+        if (financialRows.rows.length > 0) {
+          throw Object.assign(
+            new Error(
+              `[SESSION_FINANCIAL_PURGE_FORBIDDEN] Session ${sid} has immutable parse-run financial records.`,
+            ),
+            { code: "SESSION_FINANCIAL_PURGE_FORBIDDEN" },
+          );
+        }
+
         await tx.execute(sql`
           DELETE FROM ecpe_pattern_memory WHERE claim_id IN (
             SELECT co.id FROM claim_objects co
@@ -7976,18 +8972,6 @@ export class DatabaseStorage implements IStorage {
           )
         `);
         await tx.execute(sql`DELETE FROM evidence_objects WHERE session_id = ${sid}`);
-      });
-      await audit("purge_tx_1_completed", { sessionId: sid, step: "evidence_tree" });
-    } catch (err) {
-      await audit("purge_session_failed", {
-        sessionId: sid,
-        transactionStep: 1,
-        failedGroup: "evidence_tree",
-        error: String(err),
-        remainingRetrySafe: true,
-      });
-      throw err;
-    }
 
     // ── TX-2: Parse tree + all session-direct child tables ──────────────────
     // COLLAPSE NOTE (task 1990G): Once FK cascades are confirmed active on all
@@ -7997,9 +8981,6 @@ export class DatabaseStorage implements IStorage {
     // unaffected by the collapse — they reference sessions only via subselects
     // or array values, not via direct session FK, so cascades would not cover
     // them anyway. No further refactoring of this function is required.
-    await audit("purge_tx_2_started", { sessionId: sid, step: "parse_tree_and_children" });
-    try {
-      await db.transaction(async (tx) => {
         // Parse tree leaf-to-root
         await tx.execute(sql`
           DELETE FROM parse_phase_events WHERE parse_run_id IN (
@@ -8050,26 +9031,11 @@ export class DatabaseStorage implements IStorage {
         await tx.execute(sql`DELETE FROM decision_certificates WHERE session_id = ${sid}`);
         await tx.execute(sql`DELETE FROM decision_proof_objects WHERE session_id = ${sid}`);
         await tx.execute(sql`DELETE FROM shared_records WHERE session_id = ${sid}`);
-      });
-      await audit("purge_tx_2_completed", { sessionId: sid, step: "parse_tree_and_children" });
-    } catch (err) {
-      await audit("purge_session_failed", {
-        sessionId: sid,
-        transactionStep: 2,
-        failedGroup: "parse_tree_and_children",
-        error: String(err),
-        remainingRetrySafe: true,
-      });
-      throw err;
-    }
 
     // ── TX-3: Cross-run table array-column UPDATEs ──────────────────────────
     // These tables hold session_id values inside array columns or as nullable
     // FK columns. array_remove is a no-op when the value is absent, so these
     // statements are idempotent on re-run.
-    await audit("purge_tx_3_started", { sessionId: sid, step: "cross_run_array_updates" });
-    try {
-      await db.transaction(async (tx) => {
         await tx.execute(sql`
           UPDATE cross_run_patterns SET first_seen_run_id = NULL
           WHERE first_seen_run_id = ${sid}
@@ -8115,34 +9081,18 @@ export class DatabaseStorage implements IStorage {
           SET session_ids = array_remove(session_ids, ${sid})
           WHERE ${sid} = ANY(session_ids)
         `);
-      });
-      await audit("purge_tx_3_completed", { sessionId: sid, step: "cross_run_array_updates" });
-    } catch (err) {
-      await audit("purge_session_failed", {
-        sessionId: sid,
-        transactionStep: 3,
-        failedGroup: "cross_run_array_updates",
-        error: String(err),
-        remainingRetrySafe: true,
-      });
-      throw err;
-    }
 
     // ── TX-4: Final sessions row delete ─────────────────────────────────────
     // All child rows are gone; deleting the sessions row is now safe.
     // This is intentionally the last operation so that a re-run of purgeSession
     // after any earlier failure can complete without orphaned state.
-    await audit("purge_tx_4_started", { sessionId: sid, step: "session_row_delete" });
-    try {
-      await db.transaction(async (tx) => {
         await tx.execute(sql`DELETE FROM sessions WHERE id = ${sid}`);
       });
-      await audit("purge_tx_4_completed", { sessionId: sid, step: "session_row_delete" });
     } catch (err) {
       await audit("purge_session_failed", {
         sessionId: sid,
-        transactionStep: 4,
-        failedGroup: "session_row_delete",
+        transactionStep: "atomic",
+        failedGroup: "session_and_all_children",
         error: String(err),
         remainingRetrySafe: true,
       });
@@ -8686,6 +9636,7 @@ export class DatabaseStorage implements IStorage {
     const merged = { ...existing, ...aiPatch };
     await tx.update(sessions)
       .set({
+        // pipeline-verifier-allow:truth-integrity-gate-derived legacy/resumed withhold mirror; CPA blocks new sessions and public delivery never reads synthesized_output
         synthesizedOutput: withheldContent,
         adaptiveIntelligence: merged,
         updatedAt: new Date(),
@@ -8966,16 +9917,91 @@ export class DatabaseStorage implements IStorage {
   }
 
   async updateAccount(id: number, data: Partial<InsertAccount & { emailVerificationToken: string | null; emailVerificationExpires: Date | null; totpSecret: string | null }>): Promise<Account | undefined> {
-    const [updated] = await db.update(accounts)
-      .set({ ...data, updatedAt: new Date() })
-      .where(eq(accounts.id, id))
-      .returning();
-
-    if (updated && (data.passwordHash !== undefined || data.role !== undefined || data.email !== undefined || (data as any).deactivated !== undefined)) {
-      await this.invalidateSessionsByAccountId(id);
-    }
-
-    return updated;
+    const sensitive = data.passwordHash !== undefined
+      || data.role !== undefined
+      || data.email !== undefined
+      || (data as any).deactivated !== undefined;
+    return db.transaction(async (tx) => {
+      if (sensitive) {
+        // Public-run money paths lock principal → debit → source account.
+        // Acquire every principal first so a password/email/role change cannot
+        // deadlock a concurrent exact claim/refund by taking account first.
+        await tx.execute(sql`
+          SELECT id FROM user_sessions
+          WHERE account_id = ${id}
+          ORDER BY id
+          FOR UPDATE
+        `);
+        const unbound = await tx.execute(sql`
+          SELECT d.claim_id, d.user_session_id, d.source, d.account_id,
+                 d.invite_code_id, d.amount
+          FROM public_run_debits d
+          JOIN user_sessions us ON us.id = d.user_session_id
+          WHERE us.account_id = ${id}
+            AND us.active_run_claim_id = d.claim_id
+            AND d.status IN ('reserved', 'claimed')
+            AND d.binding_complete = FALSE
+            AND NOT EXISTS (
+              SELECT 1 FROM sessions s WHERE s.public_run_claim_id = d.claim_id
+            )
+          ORDER BY d.claim_id
+          FOR UPDATE OF d
+        `);
+        for (const raw of unbound.rows as unknown[]) {
+          const debit = raw as {
+            claim_id: string;
+            user_session_id: number;
+            source: string;
+            account_id: number | null;
+            invite_code_id: number | null;
+            amount: number;
+          };
+          const amount = Number(debit.amount);
+          if (debit.source === "account" && Number(debit.account_id) === id) {
+            const restored = await tx.execute(sql`
+              UPDATE accounts SET run_balance = run_balance + ${amount}, updated_at = CURRENT_TIMESTAMP
+              WHERE id = ${id} RETURNING id
+            `);
+            if (restored.rows.length !== 1) throw new Error(`[ACCOUNT_REVOCATION_REFUND_MISSING] account=${id}`);
+          } else if (debit.source === "invite" && debit.invite_code_id != null) {
+            const restored = await tx.execute(sql`
+              UPDATE invite_codes SET use_count = use_count - ${amount}
+              WHERE id = ${debit.invite_code_id} AND use_count >= ${amount}
+              RETURNING id
+            `);
+            if (restored.rows.length !== 1) throw new Error(`[ACCOUNT_REVOCATION_INVITE_REFUND_DRIFT] account=${id}`);
+          } else {
+            throw new Error(`[ACCOUNT_REVOCATION_DEBIT_SOURCE_INVALID] account=${id} claim=${debit.claim_id}`);
+          }
+          await tx.execute(sql`
+            UPDATE public_run_debits
+            SET status = 'refunded', refunded_at = CURRENT_TIMESTAMP,
+                refund_reason = 'sensitive_account_credential_revocation',
+                updated_at = CURRENT_TIMESTAMP
+            WHERE claim_id = ${debit.claim_id} AND status IN ('reserved', 'claimed')
+          `);
+          await tx.execute(sql`
+            UPDATE user_sessions
+            SET has_run = FALSE, reserved_run_balance = NULL, active_run_claim_id = NULL
+            WHERE id = ${debit.user_session_id} AND active_run_claim_id = ${debit.claim_id}
+          `);
+        }
+      }
+      const [updated] = await tx.update(accounts)
+        .set({ ...data, updatedAt: new Date() })
+        .where(eq(accounts.id, id))
+        .returning();
+      if (updated && sensitive) {
+        const prefix = `revoked:${randomUUID()}:`;
+        await tx.update(userSessions)
+          .set({
+            sessionToken: sql`${prefix} || ${userSessions.id}::text`,
+            isAdmin: false,
+          })
+          .where(eq(userSessions.accountId, id));
+      }
+      return updated;
+    });
   }
 
   async consumeRecoveryCode(accountId: number, submittedCode: string): Promise<"consumed" | "not_found" | "already_used"> {
@@ -9132,11 +10158,19 @@ export class DatabaseStorage implements IStorage {
   }
 
   async invalidateSessionsByAccountId(accountId: number): Promise<void> {
-    const userSess = await db.select().from(userSessions).where(eq(userSessions.accountId, accountId));
-    for (const sess of userSess) {
-      await db.delete(sessions).where(eq(sessions.id, sess.id));
-    }
-    await db.delete(userSessions).where(eq(userSessions.accountId, accountId));
+    // Password/email/role changes revoke every credential while preserving
+    // user-session rows referenced by immutable debit receipts and their
+    // session audit. A distinct random token per row preserves the UNIQUE
+    // constraint and makes every previous bearer token immediately unusable.
+    const prefix = `revoked:${randomUUID()}:`;
+    await db.transaction(async (tx) => {
+      await tx.update(userSessions)
+        .set({
+          sessionToken: sql`${prefix} || ${userSessions.id}::text`,
+          isAdmin: false,
+        })
+        .where(eq(userSessions.accountId, accountId));
+    });
   }
 
   async createPasswordResetToken(data: InsertPasswordResetToken): Promise<PasswordResetToken> {
@@ -10819,16 +11853,36 @@ export class DatabaseStorage implements IStorage {
     return row?.total ?? 0;
   }
 
+  async quarantineUnverifiablePaypalCaptureAttempts(limit = 100): Promise<number> {
+    const boundedLimit = Math.max(1, Math.min(1000, Math.trunc(limit)));
+    const result = await db.execute(sql`
+      WITH claimed AS (
+        SELECT id
+        FROM paypal_capture_attempts
+        WHERE status IN ('pending', 'failed_retryable')
+        ORDER BY id
+        LIMIT ${boundedLimit}
+        FOR UPDATE SKIP LOCKED
+      )
+      UPDATE paypal_capture_attempts p
+      SET status = 'quarantined',
+          next_retry_at = NULL,
+          last_error_class = 'automatic_overage_capture_disabled_unverified_provenance',
+          updated_at = CURRENT_TIMESTAMP
+      FROM claimed
+      WHERE p.id = claimed.id
+        AND p.status IN ('pending', 'failed_retryable')
+      RETURNING p.id
+    `);
+    return result.rows.length;
+  }
+
   async resetPaypalCaptureAttemptToRetryable(id: number): Promise<PaypalCaptureAttempt> {
     const [existing] = await db.select().from(paypalCaptureAttempts).where(eq(paypalCaptureAttempts.id, id)).limit(1);
     if (!existing) throw new Error(`PaypalCaptureAttempt id=${id} not found`);
-    if (existing.status === "completed") throw new Error(`PaypalCaptureAttempt id=${id} is already completed — manual retry blocked`);
-    const [row] = await db.update(paypalCaptureAttempts)
-      .set({ status: "failed_retryable", attemptCount: 0, nextRetryAt: new Date(), updatedAt: new Date() })
-      .where(eq(paypalCaptureAttempts.id, id))
-      .returning();
-    if (!row) throw new Error(`PaypalCaptureAttempt id=${id} not found`);
-    return row;
+    throw new Error(
+      `[OVERAGE_CAPTURE_DISABLED] Manual retry refused for capture attempt ${id} (status=${existing.status}); provider capture requires operator reconciliation.`,
+    );
   }
 
   async deleteSessionSafely(sessionId: number, opts?: { preview?: boolean }): Promise<DeletionSummary> {
@@ -10943,6 +11997,35 @@ export class DatabaseStorage implements IStorage {
     if (counts.enterpriseAuditEntries > 0) restrictedBy.push("enterprise_audit_entries");
     if (counts.decisionCertificates   > 0) restrictedBy.push("decision_certificates");
     if (counts.falsifiabilityRecords  > 0) restrictedBy.push("falsifiability_records");
+    const previewFinancial = await db.execute(sql`
+      SELECT 1
+      WHERE EXISTS (
+        SELECT 1 FROM parse_runs pr
+        WHERE pr.session_id = ${sessionId}
+          AND (
+            EXISTS (SELECT 1 FROM credits_ledger cl WHERE cl.parse_run_id = pr.id)
+            OR EXISTS (SELECT 1 FROM billing_events be WHERE be.parse_run_id = pr.id)
+          )
+      )
+      OR EXISTS (
+        SELECT 1 FROM audit_logs al
+        WHERE al.session_id = ${sessionId} AND al.action = 'session_credit_refund_committed'
+      )
+      OR EXISTS (
+        SELECT 1
+        FROM sessions target
+        JOIN public_run_debits prd ON (
+          prd.claim_id = target.public_run_claim_id
+          OR prd.session_id = target.id
+          OR (
+            target.comparison_group_id IS NOT NULL
+            AND prd.comparison_group_id = target.comparison_group_id
+          )
+        )
+        WHERE target.id = ${sessionId}
+      )
+    `);
+    if (previewFinancial.rows.length > 0) restrictedBy.push("immutable_financial_authority");
 
     if (preview) {
       return {
@@ -10955,6 +12038,44 @@ export class DatabaseStorage implements IStorage {
     }
 
     await db.transaction(async (tx) => {
+      const lockedSession = await tx.execute(sql`
+        SELECT id FROM sessions WHERE id = ${sessionId} FOR UPDATE
+      `);
+      if (lockedSession.rows.length !== 1) return;
+      const financialRows = await tx.execute(sql`
+        SELECT 1
+        WHERE EXISTS (
+          SELECT 1 FROM parse_runs pr
+          WHERE pr.session_id = ${sessionId}
+            AND (
+              EXISTS (SELECT 1 FROM credits_ledger cl WHERE cl.parse_run_id = pr.id)
+              OR EXISTS (SELECT 1 FROM billing_events be WHERE be.parse_run_id = pr.id)
+            )
+        )
+        OR EXISTS (
+          SELECT 1 FROM audit_logs al
+          WHERE al.session_id = ${sessionId} AND al.action = 'session_credit_refund_committed'
+        )
+        OR EXISTS (
+          SELECT 1
+          FROM sessions target
+          JOIN public_run_debits prd ON (
+            prd.claim_id = target.public_run_claim_id
+            OR prd.session_id = target.id
+            OR (
+              target.comparison_group_id IS NOT NULL
+              AND prd.comparison_group_id = target.comparison_group_id
+            )
+          )
+          WHERE target.id = ${sessionId}
+        )
+      `);
+      if (financialRows.rows.length > 0) {
+        throw Object.assign(
+          new Error(`[SESSION_FINANCIAL_PURGE_FORBIDDEN] Session ${sessionId} has immutable financial authority.`),
+          { code: "SESSION_FINANCIAL_PURGE_FORBIDDEN" },
+        );
+      }
       await tx.insert(auditLogs).values({
         sessionId,
         action: "session_deleted",

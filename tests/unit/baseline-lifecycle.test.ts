@@ -72,6 +72,11 @@ vi.mock("../../server/lib/runtime/providers", async () => {
   return {
     ...actual,
     callModel: (...args: unknown[]) => callModelMock(...args),
+    // Provider discovery/credential availability is covered separately. This
+    // lifecycle suite owns the attempt/retry/status state machine, so keep its
+    // provider chain deterministic even when the local test process has no
+    // operator credentials configured.
+    getFailoverProviders: (primary: string) => [primary],
   };
 });
 
@@ -94,6 +99,7 @@ describe("runBaselineWithLifecycle — happy path", () => {
       sessionId: 42,
       provider: "openai",
       model: "gpt-x",
+      userApiKey: "test-openai-key",
       userInput: "what is 2+2?",
       callSite: "single-run",
       onSuccess,
@@ -149,6 +155,7 @@ describe("runBaselineWithLifecycle — auto-retry success", () => {
       sessionId: 7,
       provider: "openai",
       model: "gpt-x",
+      userApiKey: "test-openai-key",
       userInput: "ping",
       callSite: "single-run",
       onSuccess,
@@ -193,6 +200,7 @@ describe("runBaselineWithLifecycle — auto-retry failure → manual-retry-eligi
       sessionId: 9,
       provider: "openai",
       model: "gpt-x",
+      userApiKey: "test-openai-key",
       userInput: "ping",
       callSite: "comparison-run",
       onFailure,
@@ -238,6 +246,7 @@ describe("runBaselineWithLifecycle — permanent failure (missing key)", () => {
       sessionId: 11,
       provider: "openai",
       model: "gpt-x",
+      userApiKey: "test-openai-key",
       userInput: "ping",
       callSite: "single-run",
       onFailure,

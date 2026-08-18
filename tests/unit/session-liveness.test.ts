@@ -114,4 +114,17 @@ describe("session liveness", () => {
     expect(evaluation.state).toBe("stale");
   });
 
+  it("never terminalizes an interrupted session while it awaits explicit resume", () => {
+    const evaluation = evaluateSessionLiveness({
+      status: "interrupted",
+      sessionAgeMs: 24 * 60 * 60 * 1000,
+      latest: null,
+      staleAfterMs: 120_000,
+    });
+
+    expect(evaluation.shouldTerminate).toBe(false);
+    expect(evaluation.state).toBe("parked_interrupted");
+    expect(evaluation.reason).toContain("explicit resume claim");
+  });
+
 });

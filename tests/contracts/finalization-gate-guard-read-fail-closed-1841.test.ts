@@ -25,6 +25,37 @@ import {
   __setTerminalOutcomeV2FlagForTests,
   __resetTerminalOutcomeV2FlagForTests,
 } from "../../server/lib/runtime/terminal-outcome/feature-flag";
+import { committedTerminalTruthReceipt } from "../unit/terminal-truth-write-receipt-fixture";
+
+const ensureCanonicalPublicationDecisionMock = vi.hoisted(() =>
+  vi.fn(async (
+    storageArg: {
+      persistTerminalTruthAtomic: (payload: Record<string, unknown>) => Promise<unknown>;
+    },
+    input: Record<string, unknown>,
+  ) => {
+    const canonicalPublicationDecisionId = `cpd-v2-test-${String(input.sessionId)}`;
+    const selectedBodySha256 = "a".repeat(64);
+    await storageArg.persistTerminalTruthAtomic({
+      sessionId: input.sessionId,
+      publicationState: input.proposedPublicationState,
+      finalStatus: input.proposedFinalStatus,
+      outputStatus: input.proposedOutputStatus,
+      canonicalPublicationDecisionId,
+      selectedBodySha256,
+      routeExecutionGeneration: input.generationId,
+    });
+    return {
+      canonicalPublicationDecisionId,
+      publicationState: input.proposedPublicationState,
+      finalStatus: input.proposedFinalStatus,
+      outputStatus: input.proposedOutputStatus,
+      selectedBody: input.selectedBody,
+      selectedArtifactId: input.selectedArtifactId,
+      reasonCode: input.reasonCode,
+    };
+  }),
+);
 
 type StoragePayload = Record<string, unknown>;
 const persistCaptures: StoragePayload[] = [];
@@ -34,6 +65,7 @@ vi.mock("../../server/storage", () => ({
     getSession: vi.fn(async (_id: number) => null),
     persistTerminalTruthAtomic: vi.fn(async (payload: StoragePayload) => {
       persistCaptures.push({ ...payload });
+      return committedTerminalTruthReceipt(payload);
     }),
     updateSessionAdaptiveIntelligence: vi.fn(async () => {}),
     createAuditLog: vi.fn(async () => {}),
@@ -43,6 +75,14 @@ vi.mock("../../server/storage", () => ({
     reclaimStaleFinalization: vi.fn(async () => 0),
   },
 }));
+
+vi.mock("../../server/lib/runtime/terminal-outcome/canonical-publication-decision", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../../server/lib/runtime/terminal-outcome/canonical-publication-decision")>();
+  return {
+    ...actual,
+    ensureCanonicalPublicationDecision: ensureCanonicalPublicationDecisionMock,
+  };
+});
 
 beforeEach(() => {
   persistCaptures.length = 0;

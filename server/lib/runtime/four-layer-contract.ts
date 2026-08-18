@@ -28,7 +28,6 @@ import type { GovernorTier } from "./execution-governor";
 import type { CognitiveTier } from "./cognitive-router";
 import type { RouteFamilyId } from "./route-families";
 import type { MergedCapabilityDocument } from "./merged-capability-document";
-import { legacyWriteSessionStatusColumnsVia } from "./terminal-outcome/legacy-fallback";
 
 export type FourLayerId =
   | "layer_1_grounding"
@@ -639,36 +638,34 @@ export async function writeCanonicalTerminalStatus(params: {
     `(infra=${effectiveInputs.infrastructureFailed}, hardWithheld=${effectiveInputs.hardWithheld}, ` +
     `certBlocked=${effectiveInputs.certificationBlocked}, hasDeliverable=${effectiveInputs.hasDeliverable})`
   );
-  const { isTerminalOutcomeV2Enabled } = await import("./terminal-outcome");
-  if (isTerminalOutcomeV2Enabled()) {
-    const v2Mapping: Record<CanonicalSessionStatus, { finalStatus: string; outputStatus: string }> = {
-      completed:              { finalStatus: "certified",  outputStatus: "delivered" },
-      completed_with_errors:  { finalStatus: "degraded",   outputStatus: "delivered" },
-      hardlocked:             { finalStatus: "hardlocked", outputStatus: "withheld"  },
-      failed:                 { finalStatus: "failed",     outputStatus: "failed"    },
-    };
-    const m = v2Mapping[status];
-    log(`[FOUR-LAYER-ENFORCEMENT][TERMINAL-STATUS] Session ${params.sessionId}: V2 active — dispatching to V2 chokepoint (persistCanonicalTerminalState→persistTerminalOutcome) status=${status} finalStatus=${m.finalStatus} outputStatus=${m.outputStatus}`);
-    const { persistCanonicalTerminalState } = await import("./finalization-gate");
-    await persistCanonicalTerminalState(
-      params.sessionId,
-      status,
-      m.finalStatus,
-      m.outputStatus,
-      {
-        via: "writeCanonicalTerminalStatus",
-        reason: params.reason,
-        inputs: params.inputs,
-        phaseIndex: idx,
-        // Task #1062 — forward optional explicit reason override.
-        ...(params.publicationReasonCodeOverride
-          ? { publicationReasonCodeOverride: params.publicationReasonCodeOverride }
-          : {}),
-      },
-    );
-    return status;
-  }
-  await legacyWriteSessionStatusColumnsVia(params.storage, params.sessionId, status, idx);
+  // Terminal writer selection is no longer feature-flagged. A falsy legacy
+  // TERMINAL_OUTCOME_V2 setting cannot reactivate the retired direct-column
+  // path or prevent this terminal result from receiving an atomic receipt.
+  const v2Mapping: Record<CanonicalSessionStatus, { finalStatus: string; outputStatus: string }> = {
+    completed:              { finalStatus: "certified",  outputStatus: "delivered" },
+    completed_with_errors:  { finalStatus: "degraded",   outputStatus: "delivered" },
+    hardlocked:             { finalStatus: "hardlocked", outputStatus: "withheld"  },
+    failed:                 { finalStatus: "failed",     outputStatus: "failed"    },
+  };
+  const m = v2Mapping[status];
+  log(`[FOUR-LAYER-ENFORCEMENT][TERMINAL-STATUS] Session ${params.sessionId}: canonical writer active — dispatching to terminal chokepoint (persistCanonicalTerminalState→atomic receipt) status=${status} finalStatus=${m.finalStatus} outputStatus=${m.outputStatus}`);
+  const { persistCanonicalTerminalState } = await import("./finalization-gate");
+  await persistCanonicalTerminalState(
+    params.sessionId,
+    status,
+    m.finalStatus,
+    m.outputStatus,
+    {
+      via: "writeCanonicalTerminalStatus",
+      reason: params.reason,
+      inputs: params.inputs,
+      phaseIndex: idx,
+      // Task #1062 — forward optional explicit reason override.
+      ...(params.publicationReasonCodeOverride
+        ? { publicationReasonCodeOverride: params.publicationReasonCodeOverride }
+        : {}),
+    },
+  );
   return status;
 }
 

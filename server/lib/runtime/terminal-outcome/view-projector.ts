@@ -232,27 +232,30 @@ export function projectTerminalOutcomeForView(
       ? columnPub
       : envelope.publicationState;
 
-  // Sanitize at the boundary, even though persistTerminalOutcome already
-  // sanitized at write time. Defense-in-depth per master spec §10. After
-  // sanitization, run the corruption guard so a botched-decode tail or
-  // leaked framing token never reaches the user (Task #1080).
-  const finalAnswer = validateAndRepairPublicAnswer(
-    sanitizePublicOutput(envelope.finalAnswer ?? input.synthesizedOutput ?? ""),
-  ).text;
-
   const pub: TerminalOutcomePublicationState = resolvedPub;
+
+  // A V2 envelope is authoritative.  Its explicit null finalAnswer means
+  // non-delivery and must never fall through to a stale synthesized candidate.
+  // Failed/withheld envelopes suppress every answer-bearing legacy field even
+  // if corruption left bytes in the envelope itself.
+  const isPositiveDelivery = pub === "certified" || pub === "advisory";
+  const finalAnswer = validateAndRepairPublicAnswer(
+    sanitizePublicOutput(isPositiveDelivery ? (envelope.finalAnswer ?? "") : ""),
+  ).text;
 
   const banner = TERMINAL_OUTCOME_BANNERS[pub];
   const validationResult = publicationStateToValidationResult(pub);
   const deliveryKind = publicationStateToDeliveryState(pub);
-  const standardOutput = sanitizePublicOutput(
-    envelope.standardOutput ?? input.standardOutput ?? "",
-  );
-  const protocolOutput = envelope.protocolOutput
-    ? sanitizePublicOutput(envelope.protocolOutput)
-    : input.protocolOutput
-      ? sanitizePublicOutput(input.protocolOutput)
-      : null;
+  const standardOutput = isPositiveDelivery
+    ? sanitizePublicOutput(envelope.standardOutput ?? input.standardOutput ?? "")
+    : "";
+  const protocolOutput = !isPositiveDelivery
+    ? null
+    : envelope.protocolOutput
+      ? sanitizePublicOutput(envelope.protocolOutput)
+      : input.protocolOutput
+        ? sanitizePublicOutput(input.protocolOutput)
+        : null;
 
   const evidence = null;
   const evidenceHash = hashWebEvidence(evidence);

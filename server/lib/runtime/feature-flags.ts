@@ -90,6 +90,7 @@ export function isRoutingShadowLlmExtractionEnabled(): boolean {
 }
 
 const cache = new Map<string, boolean>();
+let canonicalPublicationAuthorityDisableWarningEmitted = false;
 
 function flag(name: string, defaultValue = false): boolean {
   if (!cache.has(name)) {
@@ -736,27 +737,33 @@ export const featureFlags = {
    * convert an answerable session into knowledge_gap/withheld/failed before the
    * canonical selector has evaluated the complete evidence inventory.
    *
-   * When OFF (default): existing production behavior is fully preserved.
-   *   The canonical arbiter (decideCanonicalPublication) runs in shadow mode —
-   *   it evaluates evidence and logs its proposed decision for comparison against
-   *   the legacy path, but does NOT alter publication or terminal state.
-   *
-   * When ON: every new-session terminal outcome flows through the canonical arbiter.
+   * Every new-session terminal outcome flows through the canonical arbiter.
    *   Legacy terminal writers for new sessions are demoted to evidence/signal
    *   producers. They may not persist terminal state independently.
    *
-   * Migration sequence:
-   *   1. OFF (default): shadow dual-run — logs proposed decisions and divergences.
-   *   2. Test environments: CANONICAL_PUBLICATION_AUTHORITY_V1=1 to validate
-   *      arbiter decisions against expected outcomes in integration tests.
-   *   3. Production: enable only after shadow comparison shows zero unexplained
-   *      safety regressions across the full benchmark fixture set.
-   *
-   * Default ON for local/production parity after the CPA-V1 cutover.
-   * Set CANONICAL_PUBLICATION_AUTHORITY_V1=0 to use the legacy compatibility path.
+   * The cutover is complete. CANONICAL_PUBLICATION_AUTHORITY_V1 is retained only
+   * as a stale-configuration diagnostic; falsy values are logged and ignored so
+   * they cannot restore side writers or suppress creation of the active canonical
+   * publication required by public delivery surfaces.
    */
-  get canonicalPublicationAuthorityV1(): boolean {
-    return readBoolEnv("CANONICAL_PUBLICATION_AUTHORITY_V1", true);
+  get canonicalPublicationAuthorityV1(): true {
+    const raw = process.env.CANONICAL_PUBLICATION_AUTHORITY_V1;
+    if (
+      typeof raw === "string" &&
+      raw.trim().length > 0 &&
+      !TRUTHY.has(raw.trim().toLowerCase()) &&
+      !canonicalPublicationAuthorityDisableWarningEmitted
+    ) {
+      canonicalPublicationAuthorityDisableWarningEmitted = true;
+      if ((process.env.NODE_ENV || "").toLowerCase() !== "test") {
+        console.warn(
+          `[CANONICAL_PUBLICATION_AUTHORITY_V1] unsupported falsy value ignored — ` +
+          `canonical publication authority remains enabled. Remove ` +
+          `CANONICAL_PUBLICATION_AUTHORITY_V1=${raw} from the environment.`,
+        );
+      }
+    }
+    return true;
   },
 
   /**

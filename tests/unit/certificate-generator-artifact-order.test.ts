@@ -1,111 +1,123 @@
+import { createHash } from "node:crypto";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const storageMocks = vi.hoisted(() => ({
   getSession: vi.fn(),
+  getActivePublicationRecord: vi.fn(),
   getAuditLogs: vi.fn(),
   getSymbolExtractionsBySession: vi.fn(),
-  touchLastPhaseCompleted: vi.fn().mockResolvedValue(undefined),
-  updateSessionPhaseRoute: vi.fn().mockResolvedValue(undefined),
 }));
 
-vi.mock("../../server/storage", () => ({
-  storage: storageMocks,
-}));
+vi.mock("../../server/storage", () => ({ storage: storageMocks }));
 
 import { generateCertificate } from "../../server/lib/certificate-generator";
 
 const SESSION_ID = 7301;
+const PUBLICATION_ID = "cpd-v2-7301";
+const BODY = "Exact immutable publication body; no phase artifact may replace it.";
+const STALE_PHASE_OUTPUT = "STALE PHASE OUTPUT THAT MUST NEVER ENTER A CERTIFICATE";
 
-function phaseLog(args: {
-  id: number;
-  phaseId: string;
-  output: string;
-  createdAt: string;
-  details?: Record<string, unknown>;
-}) {
+function sha256(value: string): string {
+  return createHash("sha256").update(value, "utf8").digest("hex");
+}
+
+function positiveSession(overrides: Record<string, unknown> = {}) {
   return {
-    id: args.id,
-    sessionId: SESSION_ID,
-    action: "phase_passed",
-    output: args.output,
-    prompt: null,
-    createdAt: new Date(args.createdAt),
-    details: {
-      phaseId: args.phaseId,
-      ...args.details,
-    },
+    id: SESSION_ID,
+    status: "completed",
+    finalStatus: "certified",
+    outputStatus: "delivered",
+    publicationState: "certified",
+    publicationReasonCode: "CERTIFIED",
+    terminalDecisionId: PUBLICATION_ID,
+    terminalDecisionBodySha256: sha256(BODY),
+    terminalCommittedAt: new Date("2026-08-18T12:00:00.000Z"),
+    terminalCommitSource: "canonical-publication-decision",
+    synthesizedOutput: "STALE SYNTHESIS",
+    adaptiveIntelligence: { publicDecisionOutput: "STALE MIRROR" },
+    phaseRoute: ["phase_01", "phase_24"],
+    createdAt: new Date("2026-08-18T11:00:00.000Z"),
+    provider: "openai",
+    ...overrides,
   };
 }
 
-describe("certificate partial-output artifact ordering", () => {
+function publicationRecord(overrides: Record<string, unknown> = {}) {
+  return {
+    id: 1,
+    sessionId: SESSION_ID,
+    publicationId: PUBLICATION_ID,
+    selectedArtifactId: "artifact:7301",
+    internalBodyHash: sha256(BODY),
+    renderedBody: BODY,
+    renderedBodyHash: sha256(BODY),
+    publicationTransforms: null,
+    publicationState: "certified",
+    publishedAt: new Date("2026-08-18T12:00:00.000Z"),
+    publicationVersion: 1,
+    isActive: true,
+    createdAt: new Date("2026-08-18T12:00:00.000Z"),
+    ...overrides,
+  };
+}
+
+describe("IP certificate canonical publication authority", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    storageMocks.getSession.mockResolvedValue({
-      id: SESSION_ID,
-      status: "failed",
-      phaseRoute: ["phase_01", "phase_02", "phase_03"],
-      createdAt: new Date("2026-07-19T12:00:00.000Z"),
-      provider: "openai",
-    });
+    storageMocks.getSession.mockResolvedValue(positiveSession());
+    storageMocks.getActivePublicationRecord.mockResolvedValue(publicationRecord());
+    storageMocks.getAuditLogs.mockResolvedValue([
+      {
+        id: 1,
+        sessionId: SESSION_ID,
+        action: "phase_passed",
+        output: STALE_PHASE_OUTPUT,
+        prompt: "prompt",
+        details: { phaseId: "phase_24" },
+        createdAt: new Date("2026-08-18T11:30:00.000Z"),
+      },
+    ]);
     storageMocks.getSymbolExtractionsBySession.mockResolvedValue([]);
   });
 
-  it("uses the newest eligible artifact when storage returns logs newest-first", async () => {
-    const newestOutput = `NEWEST ELIGIBLE ARTIFACT — ${"specific decision analysis and a concrete next action. ".repeat(4)}`;
-    const oldestOutput = `OLDEST ELIGIBLE ARTIFACT — ${"older reasoning that must not be selected for publication. ".repeat(4)}`;
+  it("renders exact publication bytes and binds the document to publication ID/hash", async () => {
+    const certificate = await generateCertificate(SESSION_ID, "failed");
 
-    storageMocks.getAuditLogs.mockResolvedValue([
-      phaseLog({
-        id: 203,
-        phaseId: "phase_03",
-        output: newestOutput,
-        createdAt: "2026-07-19T12:03:00.000Z",
-      }),
-      phaseLog({
-        id: 201,
-        phaseId: "phase_01",
-        output: oldestOutput,
-        createdAt: "2026-07-19T12:01:00.000Z",
-      }),
-    ]);
-
-    const certificate = await generateCertificate(SESSION_ID);
-
-    expect(certificate.document).toContain("NEWEST ELIGIBLE ARTIFACT");
-    expect(certificate.document).not.toContain("OLDEST ELIGIBLE ARTIFACT");
+    expect(certificate.publicationId).toBe(PUBLICATION_ID);
+    expect(certificate.publicationBodySha256).toBe(sha256(BODY));
+    expect(certificate.publicationBindingHash).toMatch(/^[0-9a-f]{64}$/);
+    expect(certificate.document).toContain(BODY);
+    expect(certificate.document).toContain(PUBLICATION_ID);
+    expect(certificate.document).toContain(sha256(BODY));
+    expect(certificate.document).not.toContain(STALE_PHASE_OUTPUT);
+    expect(certificate.document).not.toContain("STALE SYNTHESIS");
+    expect(certificate.document).not.toContain("STALE MIRROR");
   });
 
-  it("skips an invalid newest artifact and uses the newest earlier eligible artifact", async () => {
-    const validFallback = `LATEST CLEAN ARTIFACT — ${"grounded analysis with actionable and session-specific guidance. ".repeat(4)}`;
-    const olderOutput = `STALE CLEAN ARTIFACT — ${"valid but superseded reasoning from an earlier phase execution. ".repeat(4)}`;
-    const timedOutOutput = `[PHASE TIMED OUT] ${"this placeholder must never become certificate output. ".repeat(4)}`;
+  it("fails closed when the active record hash mismatches", async () => {
+    storageMocks.getActivePublicationRecord.mockResolvedValueOnce(
+      publicationRecord({ renderedBodyHash: sha256("different") }),
+    );
 
-    storageMocks.getAuditLogs.mockResolvedValue([
-      phaseLog({
-        id: 305,
-        phaseId: "phase_03",
-        output: timedOutOutput,
-        createdAt: "2026-07-19T12:05:00.000Z",
-        details: { phaseStatus: "timed_out", synthesisEligible: false },
-      }),
-      phaseLog({
-        id: 304,
-        phaseId: "phase_02",
-        output: validFallback,
-        createdAt: "2026-07-19T12:04:00.000Z",
-      }),
-      phaseLog({
-        id: 301,
-        phaseId: "phase_01",
-        output: olderOutput,
-        createdAt: "2026-07-19T12:01:00.000Z",
-      }),
-    ]);
+    await expect(generateCertificate(SESSION_ID)).rejects.toThrow(
+      /validated canonical publication.*publication_rendered_hash_mismatch/i,
+    );
+  });
 
-    const certificate = await generateCertificate(SESSION_ID);
+  it("cannot turn a failed session with stale phase output into a certificate", async () => {
+    storageMocks.getSession.mockResolvedValueOnce(
+      positiveSession({
+        status: "failed",
+        finalStatus: "failed",
+        outputStatus: "failed",
+        publicationState: "failed",
+        publicationReasonCode: "RUNTIME_FAILURE",
+      }),
+    );
+    storageMocks.getActivePublicationRecord.mockResolvedValueOnce(null);
 
-    expect(certificate.document).toContain("LATEST CLEAN ARTIFACT");
-    expect(certificate.document).not.toContain("PHASE TIMED OUT");
-    expect(certificate.document).not.toContain("STALE CLEAN ARTIFACT");
+    await expect(generateCertificate(SESSION_ID, "completed")).rejects.toThrow(
+      /validated canonical publication.*publication_failed/i,
+    );
   });
 });

@@ -35,7 +35,8 @@
  * line text itself changed).
  *
  * Search strategy:
- *   - Exact trimmed-string match against all source lines.
+ *   - Exact match against the scanner's canonical context form: the first
+ *     160 characters of each trimmed source line.
  *   - When a context string matches multiple lines, the closest match to the
  *     previously-recorded line number is chosen (tie-break: lowest line number).
  *   - Entries with empty or missing context strings cannot be resolved and
@@ -96,7 +97,7 @@ function resolveLineByContext(
   let bestLine: number | null = null;
   let bestDist = Infinity;
   for (let j = 0; j < sourceLines.length; j++) {
-    if (sourceLines[j].trim() === context.trim()) {
+    if (sourceLines[j].trim().slice(0, 160).trim() === context.trim()) {
       const lineNo = j + 1; // 1-based
       const dist = Math.abs(lineNo - hintLineNo);
       if (dist < bestDist || (dist === bestDist && lineNo < (bestLine ?? Infinity))) {

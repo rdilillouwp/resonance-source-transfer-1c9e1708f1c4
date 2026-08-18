@@ -1,7 +1,6 @@
 import express, { type Request, Response, NextFunction } from "express";
 import compression from "compression";
 import { registerRoutes, seedDatabase, autoResumeInterruptedSessions } from "./routes";
-import { legacyWriteSessionStatusColumns } from "./lib/runtime/terminal-outcome/legacy-fallback";
 import { seedEfRegistry } from "./lib/runtime/seed-ef-registry";
 import { seedProtocolTiers, seedSubscriptionPlans, seedCreditPacks } from "./v1-routes";
 import { signalBound, bindGate, isServerBound } from "./lib/background/lifecycle";
@@ -13,7 +12,6 @@ import { isEmailConfigured } from "./lib/email-service";
 import type { Socket } from "net";
 import { HTTP_TIMEOUT_CONFIG, WATCHDOG_CONFIG } from "./lib/config/infra-timeouts";
 import { REPAIR_TERMINAL_STATUS_SET, STATUS_TO_PUBLICATION_STATE as TAXONOMY_STATUS_TO_PUBLICATION_STATE } from "./lib/runtime/status-taxonomy";
-import { featureFlags } from "./lib/runtime/feature-flags";
 import { validateProductionReadiness } from "./lib/runtime/production-readiness";
 import fs from "fs";
 import { resolveDeployedCommit } from "./lib/build-identity";
@@ -464,6 +462,16 @@ app.use((req, res, next) => {
         );
       }
     }
+    if (health.missingOrUnvalidatedConstraints.length > 0) {
+      console.error(
+        `[SCHEMA-HEALTH][CRITICAL] Missing or unvalidated constraints: ` +
+        health.missingOrUnvalidatedConstraints
+          .map((constraint: { table: string; constraintName: string }) =>
+            `${constraint.table}.${constraint.constraintName}`,
+          )
+          .join(", "),
+      );
+    }
     process.exit(1);
   }
   console.log(`[SCHEMA-HEALTH] Schema validation passed at ${health.checkedAt}`);
@@ -790,6 +798,170 @@ app.use((req, res, next) => {
 
   await killPortHolder(port);
 
+  // Reconcile the public-run debit claim→session crash window before any
+  // request can be accepted. Session rows carry public_run_claim_id in their
+  // INSERT, so every interrupted state is exact: a complete member set is
+  // sealed, no-session claims are cancelled, and partial groups are closed
+  // canonically before their exact claim is refunded. Ambiguous legacy debit
+  // state is never guessed or fabricated; it blocks boot for operator review.
+  const publicDebitStartup = await withStartupRetry(
+    "reconcilePublicRunDebitBindings",
+    async () => {
+      const [{ db }, { sql }, { storage: startupStorage }, { ensureCanonicalTerminalClosure }] = await Promise.all([
+        import("./db"),
+        import("drizzle-orm"),
+        import("./storage"),
+        import("./lib/runtime/terminal-closure"),
+      ]);
+      const legacy = await db.execute(sql`
+        SELECT us.id
+        FROM user_sessions us
+        WHERE us.active_run_claim_id IS NULL
+          AND (us.has_run = TRUE OR us.reserved_run_balance IS NOT NULL)
+          AND (
+            us.reserved_run_balance IS NOT NULL
+            OR NOT EXISTS (SELECT 1 FROM sessions s WHERE s.user_session_id = us.id)
+            OR EXISTS (
+              SELECT 1 FROM sessions s
+              WHERE s.user_session_id = us.id
+                AND NOT (
+                  s.status IN ('completed', 'completed_with_errors')
+                  AND s.publication_state IN ('certified', 'advisory')
+                  AND s.terminal_decision_id IS NOT NULL
+                  AND s.terminal_decision_body_sha256 IS NOT NULL
+                )
+            )
+          )
+        ORDER BY us.id
+        LIMIT 20
+      `);
+      if (legacy.rows.length > 0) {
+        throw new Error(
+          `legacy public-run debit state requires manual reconciliation; user_session ids=${legacy.rows.map((row: unknown) => String((row as { id: number }).id)).join(",")}`,
+        );
+      }
+
+      const incomplete = await db.execute(sql`
+        SELECT d.claim_id, d.status, d.expected_session_count,
+               array_remove(array_agg(s.id ORDER BY s.id), NULL) AS session_ids,
+               array_remove(array_agg(DISTINCT s.comparison_group_id), NULL) AS comparison_group_ids
+        FROM public_run_debits d
+        LEFT JOIN sessions s ON s.public_run_claim_id = d.claim_id
+        WHERE d.status IN ('reserved', 'claimed') AND d.binding_complete = FALSE
+        GROUP BY d.claim_id, d.status, d.expected_session_count
+        ORDER BY d.created_at, d.claim_id
+      `);
+      let sealed = 0;
+      let cancelled = 0;
+      for (const raw of incomplete.rows as unknown[]) {
+        const row = raw as {
+          claim_id: string;
+          status: string;
+          expected_session_count: number | null;
+          session_ids: number[] | null;
+          comparison_group_ids: string[] | null;
+        };
+        const sessionIds = (row.session_ids ?? []).map(Number).filter(Number.isSafeInteger);
+        const expected = Number(row.expected_session_count);
+        if (sessionIds.length === 0) {
+          if (!(await startupStorage.cancelPublicRunDebit(row.claim_id, "startup_no_session_claim"))) {
+            throw new Error(`could not cancel no-session debit claim ${row.claim_id}`);
+          }
+          cancelled++;
+          continue;
+        }
+        if (!Number.isSafeInteger(expected) || expected <= 0 || sessionIds.length > expected) {
+          throw new Error(`invalid debit membership shape claim=${row.claim_id} members=${sessionIds.length} expected=${row.expected_session_count}`);
+        }
+        if (sessionIds.length === expected) {
+          const groupIds = row.comparison_group_ids ?? [];
+          const bound = expected === 1
+            ? await startupStorage.bindPublicRunDebit(row.claim_id, { sessionId: sessionIds[0] })
+            : groupIds.length === 1
+              ? await startupStorage.bindPublicRunDebit(row.claim_id, {
+                  comparisonGroupId: groupIds[0],
+                  expectedSessionCount: expected,
+                })
+              : false;
+          if (!bound) throw new Error(`could not seal complete debit membership claim=${row.claim_id}`);
+          // A member may have reached durable non-delivery before the crash
+          // that lost receipt finalization. Re-run the exact refund CAS after
+          // sealing; live or positive sessions safely return false.
+          await startupStorage.restoreSessionCredits(
+            sessionIds[sessionIds.length - 1],
+            "startup_completed_binding_terminal_check",
+          );
+          sealed++;
+          continue;
+        }
+
+        for (const sessionId of sessionIds) {
+          await ensureCanonicalTerminalClosure({
+            sessionId,
+            reason: "startup_resume_failed",
+            source: "startup_incomplete_public_run_group",
+            phaseIndex: 0,
+            originalError: new Error(`Process interrupted before all ${expected} logical-run members were created.`),
+          });
+        }
+        if (!(await startupStorage.cancelPublicRunDebit(row.claim_id, "startup_incomplete_session_group"))) {
+          throw new Error(`incomplete debit group could not close/refund claim=${row.claim_id}`);
+        }
+        cancelled++;
+      }
+      const repaired = await startupStorage.reconcilePublicRunDebitReceipts({
+        // No request can be active before listen. Any prior-process unbound
+        // no-session receipt is an interrupted prepare/dispatch and is safe to
+        // cancel through the exact claim CAS.
+        expireUnboundBefore: new Date(),
+      });
+      if (repaired.errors > 0) {
+        throw new Error(`public-run debit repair errors=${repaired.errors}`);
+      }
+      return {
+        examined: incomplete.rows.length + repaired.examined,
+        sealed,
+        cancelled: cancelled + repaired.cancelled,
+        refunded: repaired.refunded,
+      };
+    },
+  ).catch((err) => {
+    console.error(`[PUBLIC-RUN-DEBIT] Startup reconciliation failed — refusing to start: ${err instanceof Error ? err.message : String(err)}`);
+    process.exit(1);
+    return null as never;
+  });
+  console.log(
+    `[PUBLIC-RUN-DEBIT] Startup pass complete: examined=${publicDebitStartup.examined} sealed=${publicDebitStartup.sealed} cancelled=${publicDebitStartup.cancelled} refunded=${publicDebitStartup.refunded}`,
+  );
+
+  // Close the parse-run commit→dispatch crash window before accepting V1
+  // traffic. The reconciler uses the same reservation/reversal/exact-receipt
+  // authority as live finalization; failure to reconcile is a boot blocker.
+  const { reconcileStaleV1ParseRuns } = await import("./lib/v1-parse-run-billing");
+  const v1ReconcileResult = await withStartupRetry(
+    "reconcileStaleV1ParseRuns",
+    async () => {
+      const result = await reconcileStaleV1ParseRuns({ startupSafeOnly: true, staleMinutes: 0 });
+      if (result.errors > 0) {
+        throw new Error(`startup V1 reconciliation returned errors=${result.errors}`);
+      }
+      return result;
+    },
+  ).catch((err) => {
+    console.error(`[V1-RECONCILE] Startup reconciliation failed — refusing to start: ${err instanceof Error ? err.message : String(err)}`);
+    process.exit(1);
+    return null as never;
+  });
+  if (v1ReconcileResult.errors > 0) {
+    console.error(
+      `[V1-RECONCILE] Startup reconciliation had ${v1ReconcileResult.errors} unresolved billing error(s) — refusing to start.`,
+    );
+    process.exit(1);
+  }
+  console.log(
+    `[V1-RECONCILE] Startup pass complete: examined=${v1ReconcileResult.examined} settled=${v1ReconcileResult.settled} active=${v1ReconcileResult.active} errors=${v1ReconcileResult.errors}`,
+  );
+
   const startServer = (retriesLeft: number) => {
     const onError = async (err: NodeJS.ErrnoException) => {
       if (err.code === "EADDRINUSE" && retriesLeft > 0) {
@@ -841,13 +1013,9 @@ app.use((req, res, next) => {
       const stuckSessions = await storage.detectStuckSessions(5);
       if (stuckSessions.length > 0) {
         console.log(`[RECOVERY] Found ${stuckSessions.length} interrupted session(s) from prior run`);
-        // V2: route recovery through persistTerminalOutcome instead of atomicFinalizeSession.
-        const { isTerminalOutcomeV2Enabled, persistTerminalOutcome, resolveTerminalOutcome } =
-          await import("./lib/runtime/terminal-outcome");
-        const v2Enabled = isTerminalOutcomeV2Enabled();
         for (const s of stuckSessions) {
           if (s.status === "finalizing") {
-            if (featureFlags.canonicalPublicationAuthorityV1) {
+            {
               try {
                 const { runCanonicalPublicationForSession } =
                   await import("./lib/runtime/terminal-outcome/canonical-publication-decision");
@@ -885,61 +1053,6 @@ app.use((req, res, next) => {
               }
               continue;
             }
-            if (v2Enabled) {
-              try {
-                const userInput =
-                  ((s as Record<string, unknown>).userInput as string | undefined) ?? "";
-                const outcome = resolveTerminalOutcome({
-                  sessionId: s.id,
-                  userInput,
-                  standardOutput: s.standardOutput || null,
-                  synthesizedOutput: s.synthesizedOutput || null,
-                  routeFamily: ((s as Record<string, unknown>).routeFamily as string | null) ?? null,
-                });
-                await persistTerminalOutcome(storage, outcome);
-                console.log(`[RECOVERY] Session ${s.id}: V2 chokepoint persisted publicationState='${outcome.publicationState}'`);
-                await storage.createAuditLog({
-                  sessionId: s.id,
-                  action: "session_recovery_finalized",
-                  details: { previousStatus: "finalizing", recoveredAt: new Date().toISOString(), via: "persistTerminalOutcome", v2: true, publicationState: outcome.publicationState },
-                });
-              } catch (v2Err) {
-                console.error(`[RECOVERY] Session ${s.id}: V2 finalize failed:`, v2Err instanceof Error ? v2Err.message : String(v2Err));
-                await storage.createAuditLog({
-                  sessionId: s.id,
-                  action: "session_recovery_failed",
-                  details: { previousStatus: "finalizing", reason: v2Err instanceof Error ? v2Err.message : String(v2Err), via: "persistTerminalOutcome", v2: true, recoveredAt: new Date().toISOString(), severity: "critical" },
-                });
-              }
-              continue;
-            }
-            const finalizeResult = await storage.atomicFinalizeSession(s.id, s.currentPhaseIndex, s.phaseRoute ?? undefined);
-            if (finalizeResult.success) {
-              try {
-                const { applyFinalizationGate } = await import("./lib/runtime/finalization-gate");
-                await applyFinalizationGate(s.id);
-              } catch (fgErr) {
-                console.warn(`[RECOVERY] Session ${s.id}: Finalization gate failed during recovery — status may be inaccurate`, fgErr);
-              }
-              console.log(`[RECOVERY] Session ${s.id}: Was finalizing with synthesizedOutput — atomically marked completed`);
-              await storage.createAuditLog({
-                sessionId: s.id,
-                action: "session_recovery_finalized",
-                details: { previousStatus: "finalizing", recoveredAt: new Date().toISOString() },
-              });
-            } else {
-              const recoveryIsSynthMissing = finalizeResult.reason?.includes("synthesizedOutput") || finalizeResult.reason?.includes("NULL or empty");
-              if (recoveryIsSynthMissing) {
-                console.log(`[RECOVERY] Session ${s.id}: Was finalizing but synthesized output missing (${finalizeResult.reason}) — already marked failed by guard`);
-              } else {
-                console.log(`[RECOVERY] Session ${s.id}: Was finalizing but atomic finalization returned !success (${finalizeResult.reason}) — benign, session likely already transitioned`);
-              }
-              await storage.createAuditLog({
-                sessionId: s.id,
-                action: "session_recovery_failed",
-                details: { previousStatus: "finalizing", reason: finalizeResult.reason || "synthesizedOutput was NULL at recovery", recoveredAt: new Date().toISOString(), severity: "critical" },
-              });
-            }
           } else {
             const phaseExecs = await storage.getPhaseExecutions(s.id);
             const passedCount = phaseExecs.filter(pe => pe.status === "passed" || pe.status === "degraded").length;
@@ -966,12 +1079,23 @@ app.use((req, res, next) => {
               });
             } else {
               console.log(`[RECOVERY] Session ${s.id}: No progress — marking failed`);
-              await legacyWriteSessionStatusColumns(s.id, "failed", 0);
-              await storage.createAuditLog({
-                sessionId: s.id,
-                action: "session_recovery_failed",
-                details: { previousStatus: s.status, reason: "No phases completed before interruption" },
-              });
+              const committed = await storage.markSessionFailedWithRetry(
+                s.id,
+                0,
+                "No phases completed before interruption",
+                1,
+              );
+              if (committed) {
+                await storage.createAuditLog({
+                  sessionId: s.id,
+                  action: "session_recovery_failed",
+                  details: {
+                    previousStatus: s.status,
+                    reason: "No phases completed before interruption",
+                    canonicalTerminalReceiptConfirmed: true,
+                  },
+                });
+              }
             }
           }
         }
@@ -1033,284 +1157,151 @@ app.use((req, res, next) => {
         });
         if (!decision.rescue) continue;
         console.warn(`[FINALIZATION-WATCHDOG] Session ${s.id}: ${decision.action} — ${decision.reason}`);
-        const { isTerminalOutcomeV2Enabled: _v2On, persistTerminalOutcome: _v2Persist, resolveTerminalOutcome: _v2Resolve, buildFailureEnvelopeOutcome: _v2Failure } =
-          await import("./lib/runtime/terminal-outcome");
         const { reclaimStaleSessionFinalization: _reclaimStale } =
           await import("./lib/runtime/terminal-outcome/finalization-watchdog");
-        const _watchdogV2 = _v2On();
         if (decision.action === "atomic_finalize") {
           try {
-            if (_watchdogV2) {
-              // Clear any stale finalization claim (e.g. from a killed/crashed
-              // process) before attempting to persist. reclaimStaleSessionFinalization
-              // is a no-op when the claim is fresh (held by a live writer), so this
-              // is safe to call unconditionally every tick.
-              await _reclaimStale(s.id, storage);
-              if (featureFlags.canonicalPublicationAuthorityV1) {
-                const { runCanonicalPublicationForSession } =
-                  await import("./lib/runtime/terminal-outcome/canonical-publication-decision");
-                const userInput =
-                  ((s as Record<string, unknown>).userInput as string | undefined) ?? "";
-                const { decision, persisted } = await runCanonicalPublicationForSession(storage, s.id, {
-                  userInput,
-                });
-                _watchdogRetryCount.delete(s.id);
+            await _reclaimStale(s.id, storage);
+            const { runCanonicalPublicationForSession } = await import(
+              "./lib/runtime/terminal-outcome/canonical-publication-decision"
+            );
+            const userInput =
+              ((s as Record<string, unknown>).userInput as string | undefined) ?? "";
+            const { decision: publicationDecision, persisted } =
+              await runCanonicalPublicationForSession(storage, s.id, { userInput });
+            _watchdogRetryCount.delete(s.id);
+            await storage.createAuditLog({
+              sessionId: s.id,
+              action: "session_recovery_finalized",
+              details: {
+                previousStatus: "finalizing",
+                trigger: "periodic_watchdog",
+                msSinceLastActivity: now - lastActivity,
+                recoveredAt: new Date().toISOString(),
+                via: "canonical_publication_authority",
+                publicationState: publicationDecision.publicationState,
+                publicationClass: publicationDecision.publicationClass,
+                canonicalPublicationDecisionId: persisted.canonicalPublicationDecisionId,
+                canonicalTerminalReceiptConfirmed: true,
+              },
+            }).catch((error: unknown) =>
+              console.warn(
+                "[SERVER] audit log write failed (non-fatal):",
+                error instanceof Error ? error.message : String(error),
+              ),
+            );
+            continue;
+          } catch (rescueError) {
+            const retryCount = (_watchdogRetryCount.get(s.id) ?? 0) + 1;
+            _watchdogRetryCount.set(s.id, retryCount);
+            console.error(
+              `[FINALIZATION-WATCHDOG] Session ${s.id}: canonical rescue failed ` +
+              `(retry ${retryCount}/${WATCHDOG_MAX_RETRIES}):`,
+              rescueError,
+            );
+            if (retryCount >= WATCHDOG_MAX_RETRIES) {
+              const { forceCanonicalRuntimeFailureForSession } = await import(
+                "./lib/runtime/terminal-outcome/canonical-publication-decision"
+              );
+              const forced = await forceCanonicalRuntimeFailureForSession(storage, s.id, {
+                userInput:
+                  ((s as Record<string, unknown>).userInput as string | undefined) ?? "",
+                reasonCode: "EMERGENCY_CANONICAL_FAILURE_WATCHDOG_MAX_RETRIES",
+              });
+              if (forced.persisted) {
                 await storage.createAuditLog({
                   sessionId: s.id,
-                  action: "session_recovery_finalized",
+                  action: "watchdog_forced_terminalization",
                   details: {
-                    previousStatus: "finalizing",
-                    trigger: "periodic_watchdog",
-                    msSinceLastActivity: now - lastActivity,
+                    retries: retryCount,
+                    reason: "exceeded_max_recovery_attempts",
                     recoveredAt: new Date().toISOString(),
-                    via: "canonical_publication_authority_v1",
-                    publicationState: decision.publicationState,
-                    publicationClass: decision.publicationClass,
-                    canonicalPublicationDecisionId: persisted.canonicalPublicationDecisionId,
+                    canonicalTerminalReceiptConfirmed: true,
+                    canonicalPublicationDecisionId: forced.decisionId,
                   },
-                }).catch((err: unknown) => console.warn('[SERVER] audit log write failed (non-fatal):', err instanceof Error ? err.message : String(err)));
-                continue;
+                }).catch(() => {});
+                _watchdogRetryCount.delete(s.id);
               }
-              const userInput =
-                ((s as Record<string, unknown>).userInput as string | undefined) ?? "";
-              const outcome = _v2Resolve({
-                sessionId: s.id,
-                userInput,
-                standardOutput: s.standardOutput || null,
-                synthesizedOutput: s.synthesizedOutput || null,
-              });
-              const _watchdogPersistResult = await _v2Persist(storage, outcome);
-              if (_watchdogPersistResult.skipped === true) {
-                // Claim denied: another writer holds the finalization claim or the
-                // session is already terminal. Track this as a watchdog miss;
-                // do NOT emit session_recovery_finalized — the session was not
-                // actually recovered by this sweep tick.
-                console.warn(
-                  `[FINALIZATION-WATCHDOG] Session ${s.id}: persistTerminalOutcome skipped (claim denied) — ` +
-                  `no session_recovery_finalized audit log written (watchdog retry ${(_watchdogRetryCount.get(s.id) ?? 0) + 1})`,
-                );
-                _watchdogRetryCount.set(s.id, (_watchdogRetryCount.get(s.id) ?? 0) + 1);
-                if ((_watchdogRetryCount.get(s.id) ?? 0) >= WATCHDOG_MAX_RETRIES) {
-                  console.error(
-                    `[FINALIZATION-WATCHDOG] Session ${s.id}: reached max retries (${WATCHDOG_MAX_RETRIES}). ` +
-                    `Forcing safe terminal state (failed/withheld) to prevent indefinite finalizing.`,
-                  );
-                  const _forcedOutcome = _v2Failure({
-                    sessionId: s.id,
-                    errorMessage: `watchdog_forced_terminalization: exceeded ${WATCHDOG_MAX_RETRIES} recovery attempts`,
-                    errorClass: "watchdog_forced_terminalization",
-                  });
-                  await _v2Persist(storage, _forcedOutcome).catch((e: unknown) => console.error(
-                    `[FINALIZATION-WATCHDOG] forced terminalization failed for session ${s.id}:`, e,
-                  ));
-                  await storage.createAuditLog({
-                    sessionId: s.id,
-                    action: "watchdog_forced_terminalization",
-                    details: {
-                      retries: _watchdogRetryCount.get(s.id) ?? 0,
-                      reason: "exceeded_max_recovery_attempts",
-                      recoveredAt: new Date().toISOString(),
-                    },
-                  }).catch((err: unknown) => console.warn('[SERVER] audit log write failed (non-fatal):', err instanceof Error ? err.message : String(err)));
-                  _watchdogRetryCount.delete(s.id);
-                }
-                continue;
-              }
-              _watchdogRetryCount.delete(s.id);
-              await storage.createAuditLog({
-                sessionId: s.id,
-                action: "session_recovery_finalized",
-                details: {
-                  previousStatus: "finalizing",
-                  trigger: "periodic_watchdog",
-                  msSinceLastActivity: now - lastActivity,
-                  recoveredAt: new Date().toISOString(),
-                  via: "persistTerminalOutcome",
-                  v2: true,
-                  publicationState: outcome.publicationState,
-                },
-              }).catch((err: unknown) => console.warn('[SERVER] audit log write failed (non-fatal):', err instanceof Error ? err.message : String(err)));
-              continue;
             }
-            const finalizeResult = await storage.atomicFinalizeSession(
-              s.id,
-              s.currentPhaseIndex,
-              s.phaseRoute ?? undefined,
+          }
+        } else if (decision.action === "force_failed") {
+          try {
+            try {
+              await _reclaimStale(s.id, storage);
+            } catch (reclaimErrFf) {
+              console.warn(
+                `[FINALIZATION-WATCHDOG][BUG-006] Stale-claim reclaim failed for session ${s.id} (force_failed branch):`,
+                reclaimErrFf instanceof Error ? reclaimErrFf.message : String(reclaimErrFf),
+              );
+            }
+            const {
+              runCanonicalPublicationForSession,
+              forceCanonicalRuntimeFailureForSession,
+            } = await import(
+              "./lib/runtime/terminal-outcome/canonical-publication-decision"
             );
-            if (finalizeResult.success) {
-              try {
-                const { applyFinalizationGate } = await import("./lib/runtime/finalization-gate");
-                await applyFinalizationGate(s.id);
-              } catch (fgErr) {
-                console.warn(`[FINALIZATION-WATCHDOG] Session ${s.id}: gate failed during rescue:`, fgErr);
-              }
-              await storage.createAuditLog({
-                sessionId: s.id,
-                action: "session_recovery_finalized",
-                details: {
-                  previousStatus: "finalizing",
-                  trigger: "periodic_watchdog",
-                  msSinceLastActivity: now - lastActivity,
-                  recoveredAt: new Date().toISOString(),
-                },
-              }).catch((err: unknown) => console.warn('[SERVER] audit log write failed (non-fatal):', err instanceof Error ? err.message : String(err)));
-            } else {
+            const userInput =
+              ((s as Record<string, unknown>).userInput as string | undefined) ?? "";
+            try {
+              const { decision: publicationDecision, persisted } =
+                await runCanonicalPublicationForSession(storage, s.id, { userInput });
               await storage.createAuditLog({
                 sessionId: s.id,
                 action: "session_recovery_failed",
                 details: {
                   previousStatus: "finalizing",
                   trigger: "periodic_watchdog",
-                  reason: finalizeResult.reason || "atomicFinalizeSession returned !success",
+                  reason: "finalization_stall_no_synth",
+                  msSinceLastActivity: now - lastActivity,
                   recoveredAt: new Date().toISOString(),
+                  severity: "critical",
+                  via: "canonical_publication_authority",
+                  publicationState: publicationDecision.publicationState,
+                  publicationClass: publicationDecision.publicationClass,
+                  canonicalPublicationDecisionId: persisted.canonicalPublicationDecisionId,
+                  canonicalTerminalReceiptConfirmed: true,
                 },
-              }).catch((err: unknown) => console.warn('[SERVER] audit log write failed (non-fatal):', err instanceof Error ? err.message : String(err)));
-            }
-          } catch (rescueErr) {
-            console.error(`[FINALIZATION-WATCHDOG] Session ${s.id}: rescue threw:`, rescueErr);
-          }
-        } else if (decision.action === "force_failed") {
-          try {
-            if (_watchdogV2) {
-              if (featureFlags.canonicalPublicationAuthorityV1) {
-                // Task #2505 — clear any stale finalization claim before the canonical
-                // publication path runs.  Without this, a stale persistTerminalOutcome
-                // claim from a previous failed _v2Persist attempt blocks
-                // persistTerminalTruthAtomic even when canonicalPublicationDecisionId is
-                // supplied (because the claim system is separate from CPA authority).
-                try {
-                  await _reclaimStale(s.id, storage);
-                } catch (reclaimErrFf) {
-                  console.warn(
-                    `[FINALIZATION-WATCHDOG][BUG-006] Stale-claim reclaim failed for session ${s.id} (force_failed branch):`,
-                    reclaimErrFf instanceof Error ? reclaimErrFf.message : String(reclaimErrFf),
-                  );
-                }
-                const { runCanonicalPublicationForSession } =
-                  await import("./lib/runtime/terminal-outcome/canonical-publication-decision");
-                const userInput =
-                  ((s as Record<string, unknown>).userInput as string | undefined) ?? "";
-                try {
-                  const { decision, persisted } = await runCanonicalPublicationForSession(storage, s.id, {
-                    userInput,
-                  });
-                  await storage.createAuditLog({
-                    sessionId: s.id,
-                    action: "session_recovery_failed",
-                    details: {
-                      previousStatus: "finalizing",
-                      trigger: "periodic_watchdog",
-                      reason: "finalization_stall_no_synth",
-                      msSinceLastActivity: now - lastActivity,
-                      recoveredAt: new Date().toISOString(),
-                      severity: "critical",
-                      via: "canonical_publication_authority_v1",
-                      publicationState: decision.publicationState,
-                      publicationClass: decision.publicationClass,
-                      canonicalPublicationDecisionId: persisted.canonicalPublicationDecisionId,
-                    },
-                  }).catch((err: unknown) => console.warn('[SERVER] audit log write failed (non-fatal):', err instanceof Error ? err.message : String(err)));
-                  continue;
-                } catch (rcpErr) {
-                  // runCanonicalPublicationForSession threw — may be
-                  // terminalization_evidence_incomplete (eligibility check failed) or any
-                  // other unexpected error. Under CPA-V1 the _v2Persist fallback is
-                  // permanently blocked (no canonicalPublicationDecisionId), so falling
-                  // through to it would loop forever. Instead, attempt a direct emergency
-                  // canonical write that bypasses the eligibility check and persists a
-                  // runtime_failure decision.
-                  const _rcpErrMsg = rcpErr instanceof Error ? rcpErr.message : String(rcpErr);
-                  console.warn(
-                    `[FINALIZATION-WATCHDOG] Session ${s.id}: runCanonicalPublicationForSession failed ` +
-                    `(${_rcpErrMsg}) — attempting emergency canonical write`,
-                  );
-                  const { forceCanonicalRuntimeFailureForSession } =
-                    await import("./lib/runtime/terminal-outcome/canonical-publication-decision");
-                  const _emergencyResult = await forceCanonicalRuntimeFailureForSession(storage, s.id, {
-                    userInput,
-                    reasonCode: "EMERGENCY_CANONICAL_FAILURE_WATCHDOG_FORCE_FAILED",
-                  });
-                  await storage.createAuditLog({
-                    sessionId: s.id,
-                    action: "force_terminate_watchdog_fallback_blocked",
-                    details: {
-                      previousStatus: "finalizing",
-                      trigger: "periodic_watchdog",
-                      msSinceLastActivity: now - lastActivity,
-                      errorMessage: _rcpErrMsg,
-                      site: "finalizationStallSweep:force_failed:canonical_path_threw",
-                      emergencyWritePersisted: _emergencyResult.persisted,
-                      ...(_emergencyResult.persisted
-                        ? { emergencyDecisionId: _emergencyResult.decisionId }
-                        : { emergencyWriteError: _emergencyResult.error }),
-                    },
-                  }).catch(() => {});
-                  if (_emergencyResult.persisted) {
-                    continue;
-                  }
-                  // Emergency write also failed — fall through. Under CPA-V1 _v2Persist
-                  // will be blocked; the session will be retried on the next watchdog tick.
-                  console.error(
-                    `[FINALIZATION-WATCHDOG][CRITICAL] Session ${s.id}: emergency canonical write ` +
-                    `also failed (${_emergencyResult.error}); falling through to legacy path`,
-                  );
-                }
-              }
-              if (!featureFlags.canonicalPublicationAuthorityV1) {
-                // CPA-V1 is OFF — legacy path is safe (no canonicalPublicationDecisionId
-                // required by persistTerminalTruthAtomic in this mode).
-                const failureOutcome = _v2Failure({
-                  sessionId: s.id,
-                  errorMessage: `finalization_stall: stuck in finalizing for ${Math.round((now - lastActivity) / 1000)}s with no synthesized output`,
-                  errorClass: "finalization_stall_no_synth",
-                });
-                await _v2Persist(storage, failureOutcome);
-                await storage.createAuditLog({
-                  sessionId: s.id,
-                  action: "session_recovery_failed",
-                  details: {
-                    previousStatus: "finalizing",
-                    trigger: "periodic_watchdog",
-                    reason: "finalization_stall_no_synth",
-                    msSinceLastActivity: now - lastActivity,
-                    recoveredAt: new Date().toISOString(),
-                    severity: "critical",
-                    via: "persistTerminalOutcome",
-                    v2: true,
-                  },
-                }).catch((err: unknown) => console.warn('[SERVER] audit log write failed (non-fatal):', err instanceof Error ? err.message : String(err)));
-                continue;
-              }
-              // CPA-V1 is ON and both canonical paths failed — log and skip.
-              // The session will be retried on the next watchdog tick once the
-              // underlying issue resolves. Must `continue` here so execution does
-              // NOT fall through to legacyWriteSessionStatusColumns below.
-              console.error(
-                `[FINALIZATION-WATCHDOG][CRITICAL] Session ${s.id}: all canonical close paths ` +
-                `failed under CPA-V1; skipping this tick — will retry on next watchdog cycle`,
+              }).catch((err: unknown) =>
+                console.warn(
+                  "[SERVER] audit log write failed (non-fatal):",
+                  err instanceof Error ? err.message : String(err),
+                ),
               );
               continue;
+            } catch (canonicalError) {
+              const errorMessage =
+                canonicalError instanceof Error
+                  ? canonicalError.message
+                  : String(canonicalError);
+              console.warn(
+                `[FINALIZATION-WATCHDOG] Session ${s.id}: canonical publication failed ` +
+                `(${errorMessage}); attempting canonical runtime-failure closure`,
+              );
+              const forced = await forceCanonicalRuntimeFailureForSession(storage, s.id, {
+                userInput,
+                reasonCode: "EMERGENCY_CANONICAL_FAILURE_WATCHDOG_FORCE_FAILED",
+              });
+              if (!forced.persisted) {
+                console.error(
+                  `[FINALIZATION-WATCHDOG][CRITICAL] Session ${s.id}: canonical runtime-failure ` +
+                  `closure rejected (${forced.error}); retrying on the next watchdog cycle`,
+                );
+                continue;
+              }
+              await storage.createAuditLog({
+                sessionId: s.id,
+                action: "watchdog_forced_terminalization",
+                details: {
+                  previousStatus: "finalizing",
+                  trigger: "periodic_watchdog",
+                  reason: "finalization_stall_no_synth",
+                  recoveredAt: new Date().toISOString(),
+                  canonicalTerminalReceiptConfirmed: true,
+                  canonicalPublicationDecisionId: forced.decisionId,
+                },
+              }).catch(() => {});
+              continue;
             }
-            // V1-only fallback: isTerminalOutcomeV2Enabled() returned false (_watchdogV2=false);
-            // legacyTerminalWriteShouldBypass() = false on this path — V2 is off, so we fall
-            // through to the legacy writer.
-            await legacyWriteSessionStatusColumns(s.id, "failed", s.currentPhaseIndex);
-            await storage.updateSessionStandardError(
-              s.id,
-              `finalization_stall: stuck in finalizing for ${Math.round((now - lastActivity) / 1000)}s with no synthesized output`,
-            ).catch((err: unknown) => console.warn('[SERVER] audit log write failed (non-fatal):', err instanceof Error ? err.message : String(err)));
-            await storage.createAuditLog({
-              sessionId: s.id,
-              action: "session_recovery_failed",
-              details: {
-                previousStatus: "finalizing",
-                trigger: "periodic_watchdog",
-                reason: "finalization_stall_no_synth",
-                msSinceLastActivity: now - lastActivity,
-                recoveredAt: new Date().toISOString(),
-                severity: "critical",
-              },
-            }).catch((err: unknown) => console.warn('[SERVER] audit log write failed (non-fatal):', err instanceof Error ? err.message : String(err)));
           } catch (forceErr) {
             console.error(`[FINALIZATION-WATCHDOG] Session ${s.id}: force-failed threw:`, forceErr);
           }
@@ -1624,20 +1615,41 @@ app.use((req, res, next) => {
     startResolverCounterFlusher();
   });
 
-  // Task #2468: Replay-safe PayPal capture — bounded retry worker.
-  // Fires every 5 minutes (post-bind) to process failed_retryable rows whose
-  // next_retry_at is in the past, with exponential backoff capped at 5 attempts.
+  // Automatic overage capture is disabled. Quarantine unverifiable historical
+  // attempts once; there is deliberately no recurring provider retry loop.
   bindGate.then(async () => {
     const { processPaypalRetries } = await import("./lib/paypal-retry-worker");
-    const PAYPAL_RETRY_INTERVAL_MS = 5 * 60_000;
-    console.log("[BOOT-BG] starting: PayPal capture retry worker (interval=5min)");
-    const timer = setInterval(async () => {
-      try {
-        await processPaypalRetries();
-      } catch (err) {
-        console.error("[PAYPAL-RETRY] Unhandled error in retry worker tick:", err);
-      }
-    }, PAYPAL_RETRY_INTERVAL_MS);
+    console.log("[BOOT-BG] starting: PayPal overage-attempt quarantine (provider capture disabled)");
+    await processPaypalRetries().catch((err) => {
+      console.error("[PAYPAL-RETRY] Overage-attempt quarantine failed:", err);
+    });
+  });
+
+  bindGate.then(async () => {
+    const { reconcileStaleV1ParseRuns } = await import("./lib/v1-parse-run-billing");
+    const V1_RECONCILE_INTERVAL_MS = 5 * 60_000;
+    console.log("[BOOT-BG] starting: stale V1 parse-run reconciler (interval=5min)");
+    const timer = setInterval(() => {
+      reconcileStaleV1ParseRuns().catch((err) => {
+        console.error("[V1-RECONCILE] Recurring reconciliation failed:", err);
+      });
+    }, V1_RECONCILE_INTERVAL_MS);
+    timer.unref();
+  });
+
+  bindGate.then(async () => {
+    const { storage: startupStorage } = await import("./storage");
+    const PUBLIC_DEBIT_RECONCILE_INTERVAL_MS = 5 * 60_000;
+    console.log("[BOOT-BG] starting: public-run debit/refund reconciler (interval=5min)");
+    const timer = setInterval(() => {
+      startupStorage.reconcilePublicRunDebitReceipts().then((result) => {
+        if (result.errors > 0) {
+          console.error(`[PUBLIC-RUN-DEBIT] Recurring reconciliation errors=${result.errors}`);
+        }
+      }).catch((err) => {
+        console.error("[PUBLIC-RUN-DEBIT] Recurring reconciliation failed:", err);
+      });
+    }, PUBLIC_DEBIT_RECONCILE_INTERVAL_MS);
     timer.unref();
   });
 

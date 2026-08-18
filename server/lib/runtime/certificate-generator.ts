@@ -2,7 +2,6 @@ import { createHash } from "node:crypto";
 import { storage } from "../../storage";
 import { featureFlags } from "./feature-flags";
 import type { ObjectiveScoresData } from "@shared/schema";
-import { getCanonicalFinalAnswer } from "@shared/v2-output-authority";
 import {
   buildCanonicalProofChain,
   buildLegacyProofChain,
@@ -11,9 +10,18 @@ import {
   PROOF_VERSION_LEGACY,
 } from "./proof/step-hash";
 import type { AdaptiveIntelligenceShape } from "@shared/adaptive-intelligence-shape";
+import {
+  canonicalCertificateDeliveriesMatch,
+  hashCanonicalPublicationBinding,
+  loadCanonicalCertificateDelivery,
+} from "./canonical-certificate-delivery";
 
 export interface ProofCertificateData {
   sessionId: number;
+  publicationId: string;
+  publicationBodySha256: string;
+  publicationState: "certified" | "advisory";
+  publicationBindingHash: string;
   runId: string;
   createdAt: string;
   provider: string;
@@ -106,12 +114,17 @@ export async function generateProofCertificate(
   baseUrl: string,
   includeReportCard: boolean = false,
 ): Promise<{ html: string; data: ProofCertificateData }> {
-  const session = await storage.getSession(sessionId);
-  if (!session) throw new Error("Session not found");
-
-  if (session.status !== "completed") {
-    throw new Error("Certificate is only available for completed sessions");
+  const deliveryLoad = await loadCanonicalCertificateDelivery(sessionId);
+  if (deliveryLoad.kind !== "deliverable") {
+    if (deliveryLoad.category === "session_not_found") {
+      throw new Error("Session not found");
+    }
+    throw new Error(
+      `Certificate is unavailable without a validated canonical publication `
+        + `(${deliveryLoad.category}:${deliveryLoad.reason})`,
+    );
   }
+  const { session, delivery } = deliveryLoad;
 
   const phaseExecutions = await storage.getPhaseExecutions(sessionId);
   const logs = await storage.getAuditLogs(sessionId);
@@ -139,29 +152,11 @@ export async function generateProofCertificate(
   const scLog = logs.find(l => l.action === "self_correction");
   const wasAutoCorrected = !!scLog?.details?.auto_corrected;
 
-  let validationResult: string;
-  // Task #1049: under TERMINAL_OUTCOME_V2 the certificate's validationResult
-  // must agree with the V2 publication-state truth — not be re-derived from
-  // local quality-gate signals that can disagree (e.g. integrityScore is
-  // high but the V2 chokepoint stamped advisory/withheld).
-  const { isTerminalOutcomeV2Enabled } = await import("./terminal-outcome/feature-flag");
-  const v2On = isTerminalOutcomeV2Enabled();
-  if (v2On) {
-    const ps = (session.publicationState as string | null) ?? null;
-    if (ps === "certified") {
-      validationResult = wasAutoCorrected ? "Validated Analysis - AUTO-CORRECTED" : "Validated Analysis";
-    } else if (ps === "advisory") {
-      validationResult = "ADVISORY";
-    } else if (ps === "withheld") {
-      validationResult = "WITHHELD";
-    } else {
-      validationResult = "NEEDS REVIEW";
-    }
-  } else if (qualityGatePassed) {
-    validationResult = wasAutoCorrected ? "Validated Analysis - AUTO-CORRECTED" : "Validated Analysis";
-  } else {
-    validationResult = "NEEDS REVIEW";
-  }
+  const validationResult = delivery.publicationState === "certified"
+    ? wasAutoCorrected
+      ? "Validated Analysis - AUTO-CORRECTED"
+      : "Validated Analysis"
+    : "ADVISORY";
 
   const orderedExecutions = [...phaseExecutions].sort((a, b) => {
     const aIdx = sessionPhaseRoute.indexOf(a.phaseId);
@@ -240,7 +235,7 @@ export async function generateProofCertificate(
     }
     return "COMPLETE";
   })();
-  const verificationHash = createHash("sha256")
+  const verificationHash = session.verificationId || createHash("sha256")
     .update(`verify:${sessionId}:${session.createdAt.toISOString()}`)
     .digest("hex")
     .substring(0, 32);
@@ -254,9 +249,7 @@ export async function generateProofCertificate(
         const promptRaw = logs.find(l => l.action === "session_input")?.prompt || null;
         const promptResult = promptRaw ? truncateReportCardText(promptRaw) : null;
 
-        const aiData = (session.adaptiveIntelligence as AdaptiveIntelligenceShape) || {};
-        const answerRaw = getCanonicalFinalAnswer(aiData as unknown as Record<string, unknown>) || session.synthesizedOutput || null;
-        const answerResult = answerRaw ? truncateReportCardText(answerRaw) : null;
+        const answerResult = truncateReportCardText(delivery.body);
 
         const objectiveScores = (session.objectiveScores as ObjectiveScoresData | null) ?? null;
 
@@ -279,8 +272,27 @@ export async function generateProofCertificate(
       })()
     : null;
 
+  const sourceDoc = await storage.getSourceDocumentBySession(sessionId);
+  const deliveryRecheck = await loadCanonicalCertificateDelivery(sessionId);
+  if (
+    deliveryRecheck.kind !== "deliverable"
+    || !canonicalCertificateDeliveriesMatch(delivery, deliveryRecheck.delivery)
+  ) {
+    const reason = deliveryRecheck.kind === "deliverable"
+      ? "canonical_publication_changed"
+      : deliveryRecheck.reason;
+    throw new Error(`Certificate canonical publication changed during generation (${reason})`);
+  }
+
   const certData: ProofCertificateData = {
     sessionId,
+    publicationId: delivery.publicationId,
+    publicationBodySha256: delivery.bodySha256,
+    publicationState: delivery.publicationState,
+    publicationBindingHash: hashCanonicalPublicationBinding(
+      delivery,
+      proofChainResult?.rootHash ?? null,
+    ),
     runId,
     createdAt: session.createdAt.toISOString(),
     provider: session.provider.toUpperCase(),
@@ -289,36 +301,7 @@ export async function generateProofCertificate(
     executionVersion: session.executionVersion || "legacy",
     executionMode,
     integrityScore,
-    // BUG-001: certificationStatus must agree with the persisted publication state.
-    // When V2 is active, the canonical publication state is the source of truth.
-    // A session that is withheld or failed MUST NOT appear as "certified" in the
-    // proof certificate, regardless of what the local quality-gate score says.
-    //
-    // Task #2216 (Slice 4/4) — composite cross-capability-tension cert rule
-    // (certify + disclose) is realized HERE via this same publicationState
-    // projection — there is NO cert-local divergent downgrade (architect Q1):
-    //   • A DISCLOSED cross-capability disagreement does not set a restrictive
-    //     publicationState, so it falls through to the quality-gate score and
-    //     remains certifiable.
-    //   • A SILENTLY-OMITTED high-severity tension (the integrity inverse) is
-    //     caught upstream in the finalization gate, which sets publicationState
-    //     to the EXISTING restrictive value ("withheld"); that maps to
-    //     "needs_review" below — no new code path, no new reason code.
-    certificationStatus: (() => {
-      if (v2On) {
-        const ps = (session.publicationState as string | null) ?? null;
-        if (ps === "withheld" || ps === "failed") return "needs_review";
-        if (ps === "advisory") return "advisory";
-        // Task #2229 (WS2 — BUG-001): when publicationState is explicitly
-        // "certified", the locked state IS the source of truth. Return
-        // "certified" directly — do NOT re-derive from qualityGatePassed,
-        // which is a local render-time signal that can disagree with the
-        // persisted canonical publication decision.
-        if (ps === "certified") return "certified";
-        // ps is null or an unrecognised value: fall back to quality-gate score.
-      }
-      return qualityGatePassed ? "certified" : "needs_review";
-    })(),
+    certificationStatus: delivery.publicationState,
     validationResult,
     qualityGatePassed,
     rootHash: proofChainResult?.rootHash || null,
@@ -343,7 +326,6 @@ export async function generateProofCertificate(
     reportCard,
   };
 
-  const sourceDoc = await storage.getSourceDocumentBySession(sessionId);
   const html = renderProofCertificateHtml(certData, sourceDoc ?? null);
   return { html, data: certData };
 }
@@ -394,9 +376,9 @@ function renderProofCertificateHtml(data: ProofCertificateData, sourceDoc?: { fi
     timeZoneName: "short",
   });
 
-  const isCertified = data.qualityGatePassed && data.certificationStatus === "certified";
+  const isCertified = data.publicationState === "certified";
   const statusColor = isCertified ? "#00e5ff" : "#ffbf00";
-  const statusLabel = isCertified ? "CERTIFIED" : "NEEDS REVIEW";
+  const statusLabel = isCertified ? "CERTIFIED" : "ADVISORY";
   const statusIcon = isCertified ? "&#x2713;" : "&#x26A0;";
 
   const phaseRows = data.phases
@@ -659,6 +641,10 @@ function renderProofCertificateHtml(data: ProofCertificateData, sourceDoc?: { fi
         <div class="meta-label">Validation Result</div>
         <div class="meta-value">${escHtml(data.validationResult)}</div>
       </div>
+      <div>
+        <div class="meta-label">Publication State</div>
+        <div class="meta-value">${escHtml(data.publicationState.toUpperCase())}</div>
+      </div>
     </div>
     ${sourceDoc ? `<div style="margin-top:16px;padding-top:12px;border-top:1px solid rgba(0,229,255,0.08);">
       <div class="meta-label" style="margin-bottom:4px;">Source Document</div>
@@ -701,6 +687,18 @@ function renderProofCertificateHtml(data: ProofCertificateData, sourceDoc?: { fi
     <div style="margin-bottom:12px;">
       <div class="meta-label" style="margin-bottom:4px;">Genesis Hash</div>
       <div class="proof-hash">${escHtml(genesisHashFull)}</div>
+    </div>
+    <div style="margin-bottom:12px;">
+      <div class="meta-label" style="margin-bottom:4px;">Publication ID</div>
+      <div class="proof-hash">${escHtml(data.publicationId)}</div>
+    </div>
+    <div style="margin-bottom:12px;">
+      <div class="meta-label" style="margin-bottom:4px;">Publication Body Hash (SHA-256)</div>
+      <div class="proof-hash">${escHtml(data.publicationBodySha256)}</div>
+    </div>
+    <div style="margin-bottom:12px;">
+      <div class="meta-label" style="margin-bottom:4px;">Publication Binding Hash</div>
+      <div class="proof-hash">${escHtml(data.publicationBindingHash)}</div>
     </div>
     ${data.mergedCapabilityDocumentHash ? `<div style="margin-bottom:12px;">
       <div class="meta-label" style="margin-bottom:4px;">Merged Capability Document Hash</div>

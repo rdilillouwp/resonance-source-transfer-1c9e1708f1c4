@@ -13,12 +13,12 @@
  * Behavioral lifecycle tests (vi.mock — real pool/storage calls asserted):
  *  • Budget-preflight failure: "failed" → pool transaction fires, billing event suppressed
  *  • Provider failure (no bundle): same path as budget-preflight failure
- *  • Successful deliverable: "succeeded" → billing event, pool transaction not touched
+ *  • Successful deliverable: exact canonical publication → billing receipt before success
  *  • Duplicate finalise call: terminal status → early return, zero side effects
  *  • Release idempotency: second "failed" call blocked
  *  • Monthly usage consistency: INSERT amount = UPDATE decrement = creditsCost
- *  • Zero-credit run: pool transaction skipped, addApiCredits still fires
- *  • Transaction failure: ROLLBACK attempted, release() always called, addApiCredits still fires
+ *  • Zero-credit run: status still commits transactionally without a release row
+ *  • Transaction failure: ROLLBACK attempted and no terminal status is reported
  *  • "cancelled" status: same release path as "failed"
  */
 
@@ -37,12 +37,17 @@ const {
   };
   const mockPool = {
     connect: vi.fn<[], Promise<typeof mockPoolClient>>(),
+    query: vi.fn(),
   };
   const mockStorage = {
     getParseRun: vi.fn(),
+    getSession: vi.fn(),
+    getActivePublicationRecord: vi.fn(),
+    getApiBillingEventByParseRun: vi.fn(),
     updateParseRun: vi.fn(),
     createApiBillingEvent: vi.fn(),
     addApiCredits: vi.fn(),
+    persistNonDeliveryTerminalDecision: vi.fn(),
     touchLastPhaseCompleted: vi.fn().mockResolvedValue(undefined),
     updateSessionPhaseRoute: vi.fn().mockResolvedValue(undefined),
   };
@@ -73,6 +78,7 @@ import {
   getV1GovernorTierForSlug,
   finalizeParseRun,
 } from "../../server/v1-routes";
+import { reconcileStaleV1ParseRuns } from "../../server/lib/v1-parse-run-billing";
 
 // ─── Constants ────────────────────────────────────────────────────────────────
 
@@ -92,26 +98,167 @@ const NO_ECPE: EnabledFeatures = { evidenceAlignmentEnabled: false };
 
 // Minimal parse-run record for lifecycle tests
 function makeRun(overrides: Partial<{
-  id: number; status: string; orgId: number; creditsCost: string; tierId: number;
+  id: number; status: string; orgId: number; creditsCost: number; tierId: number; sessionId: number | null;
 }> = {}) {
   return {
     id: 42,
     status: "running",
     orgId: 1307,
-    creditsCost: "2.00",
+    apiKeyId: 17,
+    creditsCost: 2,
     tierId: 5,
+    sessionId: 71,
+    requestFingerprintSha256: `v1:${"b".repeat(64)}`,
+    createdAt: new Date("2026-08-18T00:00:00.000Z"),
+    updatedAt: new Date("2026-08-18T00:00:30.000Z"),
+    dispatchClaimedAt: new Date("2026-08-18T00:00:10.000Z"),
+    completedAt: null,
+    errorMessage: null,
     ...overrides,
+  };
+}
+
+let activeRun = makeRun();
+let staleSnapshots: Array<{ id: number; status: string; session_id: number | null; updated_at: Date }> = [];
+let reservationCreatedAt = new Date("2026-08-18T00:00:00.000Z");
+let orgPeriodStart: Date | null = new Date("2026-08-01T00:00:00.000Z");
+
+const canonicalBody = "The exact active canonical answer.";
+const canonicalBodyHash = "ac9a6cc174c2b70dd8f4f564674774920c1d34259ee0b9d5fc523375de828e00";
+
+function canonicalSession() {
+  return {
+    id: 71,
+    status: "completed",
+    finalStatus: "certified",
+    outputStatus: "delivered",
+    publicationState: "certified",
+    publicationReasonCode: "CERTIFIED",
+    terminalDecisionId: "pub-71",
+    terminalDecisionBodySha256: canonicalBodyHash,
+    terminalCommittedAt: new Date("2026-08-18T00:01:00.000Z"),
+    terminalCommitSource: "test",
+  };
+}
+
+function canonicalPublication() {
+  return {
+    sessionId: 71,
+    publicationId: "pub-71",
+    renderedBody: canonicalBody,
+    renderedBodyHash: canonicalBodyHash,
+    internalBodyHash: canonicalBodyHash,
+    publicationState: "certified",
+    isActive: true,
   };
 }
 
 // ─── Mock lifecycle setup ─────────────────────────────────────────────────────
 
 beforeEach(() => {
-  mockPoolClient.query.mockResolvedValue({ rows: [] });
+  mockPoolClient.query.mockImplementation(async (query: string) => {
+    if (query.includes("FROM parse_runs") && query.includes("FOR UPDATE SKIP LOCKED")) {
+      return { rows: staleSnapshots };
+    }
+    if (query.includes("FROM parse_runs WHERE id") && query.includes("FOR UPDATE")) {
+      return { rows: [{
+        id: activeRun.id,
+        status: activeRun.status,
+        org_id: activeRun.orgId,
+        api_key_id: activeRun.apiKeyId,
+        tier_id: activeRun.tierId,
+        credits_cost: activeRun.creditsCost,
+        session_id: activeRun.sessionId,
+        request_fingerprint_sha256: activeRun.requestFingerprintSha256,
+        updated_at: activeRun.updatedAt,
+      }] };
+    }
+    if (query.includes("type = 'reservation'") && query.includes("FOR UPDATE")) {
+      return { rows: [{
+        id: 77,
+        org_id: activeRun.orgId,
+        amount: -activeRun.creditsCost,
+        type: "reservation",
+        created_at: reservationCreatedAt,
+      }] };
+    }
+    if (query.includes("type = 'reservation_reversal'") && query.includes("SELECT")) return { rows: [] };
+    if (query.includes("FROM sessions WHERE id") && query.includes("FOR UPDATE")) {
+      return { rows: [{
+        status: "failed",
+        final_status: "failed",
+        output_status: "failed",
+        publication_state: "failed",
+        terminal_decision_id: "terminal-71-test",
+        terminal_decision_body_sha256: "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        terminal_committed_at: new Date("2026-08-18T00:02:00.000Z"),
+        terminal_commit_source: "v1_parse_run_non_delivery",
+      }] };
+    }
+    if (query.includes("FROM publication_records") && query.includes("is_active = TRUE")) {
+      return { rows: [] };
+    }
+    if (query.includes("JOIN publication_records")) {
+      return { rows: [{
+        session_id: 71,
+        status: "completed",
+        final_status: "certified",
+        output_status: "delivered",
+        publication_state: "certified",
+        publication_reason_code: "CERTIFIED",
+        terminal_decision_id: "pub-71",
+        terminal_decision_body_sha256: canonicalBodyHash,
+        terminal_committed_at: new Date(),
+        terminal_commit_source: "test",
+        publication_id: "pub-71",
+        publication_session_id: 71,
+        rendered_body: canonicalBody,
+        rendered_body_hash: canonicalBodyHash,
+        internal_body_hash: canonicalBodyHash,
+        record_publication_state: "certified",
+        computed_body_sha256: canonicalBodyHash,
+      }] };
+    }
+    if (query.includes("INSERT INTO billing_events")) {
+      return { rows: [{ id: 99 }] };
+    }
+    if (query.includes("SELECT id FROM billing_events")) return { rows: [] };
+    if (query.includes("INSERT INTO credits_ledger")) return { rows: [{ id: 501 }] };
+    if (query.includes("FROM organizations WHERE id") && query.includes("FOR UPDATE")) {
+      return { rows: [{ id: activeRun.orgId, monthly_credits_used: activeRun.creditsCost, current_period_start: orgPeriodStart }] };
+    }
+    if (query.includes("UPDATE organizations")) return { rows: [{ id: 1307 }] };
+    if (query.includes("UPDATE parse_runs")) return { rows: [{ id: 42 }] };
+    return { rows: [] };
+  });
   mockPool.connect.mockResolvedValue(mockPoolClient);
+  mockPool.query.mockResolvedValue({ rows: [], rowCount: 1 });
+  activeRun = makeRun();
+  staleSnapshots = [];
+  reservationCreatedAt = new Date("2026-08-18T00:00:00.000Z");
+  orgPeriodStart = new Date("2026-08-01T00:00:00.000Z");
+  mockStorage.getParseRun.mockImplementation(async () => activeRun);
   mockStorage.updateParseRun.mockResolvedValue(undefined);
   mockStorage.addApiCredits.mockResolvedValue(undefined);
-  mockStorage.createApiBillingEvent.mockResolvedValue({ id: 99 });
+  mockStorage.getSession.mockResolvedValue(undefined);
+  mockStorage.getActivePublicationRecord.mockResolvedValue(null);
+  mockStorage.getApiBillingEventByParseRun.mockResolvedValue(undefined);
+  mockStorage.createApiBillingEvent.mockResolvedValue({
+    id: 99,
+    parseRunId: 42,
+    orgId: 1307,
+    creditsCharged: 2,
+    tierId: 5,
+  });
+  mockStorage.persistNonDeliveryTerminalDecision.mockResolvedValue({
+    disposition: "committed",
+    committed: true,
+    sessionId: 71,
+    canonicalPublicationDecisionId: "terminal-71-test",
+    selectedBodySha256: "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    terminalCommittedAt: "2026-08-18T00:02:00.000Z",
+    routeExecutionGeneration: 1,
+  });
 });
 
 afterEach(() => {
@@ -286,155 +433,275 @@ describe("V1 governor tier mapping", () => {
 // ─── 14–22: Credit lifecycle behavioral tests (vi.mock) ───────────────────────
 
 describe("finalizeParseRun — credit lifecycle behavioral tests", () => {
-  it("14. budget-preflight failure: 'failed' status triggers credits_ledger INSERT + monthly_credits_used UPDATE", async () => {
-    mockStorage.getParseRun.mockResolvedValueOnce(makeRun({ creditsCost: "2.00" }));
+  it("14. unlinked failure atomically reverses the exact reservation and usage", async () => {
+    activeRun = makeRun({ sessionId: null });
 
-    await finalizeParseRun(42, "failed");
+    await finalizeParseRun(42, "failed", undefined, "No session was dispatched");
 
-    // Pool transaction must fire
-    expect(mockPool.connect).toHaveBeenCalledOnce();
-    expect(mockPoolClient.query).toHaveBeenCalledWith("BEGIN");
-
-    // INSERT into credits_ledger with correct org/amount/type
     const insertCall = mockPoolClient.query.mock.calls.find(
-      (call: any[]) => typeof call[0] === "string" && (call[0] as string).includes("INSERT INTO credits_ledger"),
+      (call: any[]) => String(call[0]).includes("INSERT INTO credits_ledger"),
     );
-    expect(insertCall).toBeDefined();
-    expect(insertCall![1][0]).toBe(1307); // orgId
-    expect(insertCall![1][1]).toBe(2);    // amount parsed from "2.00"
-    expect(insertCall![1][2]).toBe("release");
-    expect(String(insertCall![1][3])).toContain("42"); // parseRunId in description
-
-    // UPDATE organizations with same amount
     const updateCall = mockPoolClient.query.mock.calls.find(
-      (call: any[]) => typeof call[0] === "string" && (call[0] as string).includes("UPDATE organizations"),
+      (call: any[]) => String(call[0]).includes("UPDATE organizations"),
     );
-    expect(updateCall).toBeDefined();
-    expect(updateCall![1][0]).toBe(2);    // decrement amount = 2
-    expect(updateCall![1][1]).toBe(1307); // orgId
-
-    expect(mockPoolClient.query).toHaveBeenCalledWith("COMMIT");
-    expect(mockPoolClient.release).toHaveBeenCalledOnce();
-
-    // addApiCredits audit trail fires in release branch
-    expect(mockStorage.addApiCredits).toHaveBeenCalledOnce();
-
-    // Billing event must NOT be emitted for failed runs
-    expect(mockStorage.createApiBillingEvent).not.toHaveBeenCalled();
-  });
-
-  it("15. provider failure (no bundle): same 'failed' path — release fires, billing event suppressed", async () => {
-    // Simulates runResult.finalized===true but session.status==="failed"
-    // dispatchParseRun detects sessionTerminatedWithoutDeliverable and calls
-    // finalizeParseRun("failed", ...) — which must release credits.
-    mockStorage.getParseRun.mockResolvedValueOnce(makeRun({ creditsCost: "6.00" }));
-
-    await finalizeParseRun(42, "failed", undefined, "Session terminated without deliverable");
-
-    expect(mockPool.connect).toHaveBeenCalledOnce();
-    expect(mockStorage.createApiBillingEvent).not.toHaveBeenCalled();
-    expect(mockStorage.addApiCredits).toHaveBeenCalledOnce();
+    expect(insertCall?.[1]).toEqual([
+      1307,
+      2,
+      "Reversed reservation for failed parse run 42",
+      42,
+      77,
+    ]);
+    expect(updateCall?.[1]).toEqual([2, 1307]);
+    expect(String(updateCall?.[0])).toContain("monthly_credits_used >= $1");
     expect(mockPoolClient.query).toHaveBeenCalledWith("COMMIT");
   });
 
-  it("16. successful deliverable: 'succeeded' → billing event created, pool transaction not touched", async () => {
-    mockStorage.getParseRun.mockResolvedValueOnce(makeRun({ creditsCost: "2.00" }));
+  it("15. linked failure closes the session and verifies its durable empty-body tuple before refund", async () => {
+    const liveSession = { ...canonicalSession(), status: "running", finalStatus: null, outputStatus: null,
+      publicationState: null, terminalDecisionId: null, terminalDecisionBodySha256: null,
+      terminalCommittedAt: null, terminalCommitSource: null };
+    const failedSession = { ...canonicalSession(), status: "failed", finalStatus: "failed",
+      outputStatus: "failed", publicationState: "failed", terminalDecisionId: "terminal-71-test",
+      terminalDecisionBodySha256: "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      terminalCommitSource: "v1_parse_run_non_delivery" };
+    mockStorage.getSession
+      .mockResolvedValueOnce(liveSession)
+      .mockResolvedValueOnce(liveSession)
+      .mockResolvedValueOnce(failedSession);
+    mockStorage.getActivePublicationRecord.mockResolvedValue(null);
 
-    await finalizeParseRun(42, "succeeded", { answer: "yes" });
+    await finalizeParseRun(42, "failed", undefined, "Provider failed");
 
-    expect(mockStorage.createApiBillingEvent).toHaveBeenCalledWith({
-      parseRunId: 42,
-      orgId: 1307,
-      creditsCharged: "2.00",
-      tierId: 5,
+    expect(mockStorage.persistNonDeliveryTerminalDecision).toHaveBeenCalledWith(
+      expect.objectContaining({ sessionId: 71, publicationState: "failed", terminalClass: "failed" }),
+    );
+    expect(mockPoolClient.query.mock.calls.some((call: any[]) =>
+      String(call[0]).includes("FROM sessions WHERE id = $1 FOR UPDATE"))).toBe(true);
+    expect(mockPoolClient.query.mock.calls.some((call: any[]) =>
+      String(call[0]).includes("INSERT INTO credits_ledger"))).toBe(true);
+  });
+
+  it("16. successful deliverable writes the exact publication-bound receipt before success", async () => {
+    mockStorage.getSession.mockResolvedValueOnce(canonicalSession());
+    mockStorage.getActivePublicationRecord.mockResolvedValueOnce(canonicalPublication());
+
+    await finalizeParseRun(42, "succeeded", { answer: "raw bundle must be ignored" });
+
+    const receiptCall = mockPoolClient.query.mock.calls.find(
+      (call: any[]) => String(call[0]).includes("INSERT INTO billing_events"),
+    );
+    const successCall = mockPoolClient.query.mock.calls.find(
+      (call: any[]) => String(call[0]).includes("SET status = 'succeeded'"),
+    );
+    expect(receiptCall?.[1]).toEqual([
+      42, 1307, 2, 5, "v1-exact-0104", "pub-71", canonicalBodyHash,
+      `v1:${"b".repeat(64)}`, 77,
+    ]);
+    expect(successCall?.[1]?.[1]).toEqual({
+      answer: canonicalBody,
+      publicationState: "certified",
+      publicationId: "pub-71",
+      publicationBodySha256: canonicalBodyHash,
     });
+    expect(mockPoolClient.query).toHaveBeenCalledWith("COMMIT");
+  });
+
+  it("17. a canonical deliverable dominates a requested failure and can never be refunded", async () => {
+    mockStorage.getSession.mockResolvedValueOnce(canonicalSession());
+    mockStorage.getActivePublicationRecord.mockResolvedValueOnce(canonicalPublication());
+
+    await finalizeParseRun(42, "failed", undefined, "stale worker error");
+
+    expect(mockPoolClient.query.mock.calls.some((call: any[]) =>
+      String(call[0]).includes("INSERT INTO billing_events"))).toBe(true);
+    expect(mockPoolClient.query.mock.calls.some((call: any[]) =>
+      String(call[0]).includes("INSERT INTO credits_ledger"))).toBe(false);
+    expect(mockStorage.persistNonDeliveryTerminalDecision).not.toHaveBeenCalled();
+  });
+
+  it("18. a positive publication that wins the closure CAS is settled, never reversed", async () => {
+    const liveSession = { ...canonicalSession(), status: "running", finalStatus: null, outputStatus: null,
+      publicationState: null, terminalDecisionId: null, terminalDecisionBodySha256: null,
+      terminalCommittedAt: null, terminalCommitSource: null };
+    mockStorage.getSession
+      .mockResolvedValueOnce(liveSession)
+      .mockResolvedValueOnce(liveSession)
+      .mockResolvedValueOnce(canonicalSession());
+    mockStorage.getActivePublicationRecord
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce(canonicalPublication());
+    mockStorage.persistNonDeliveryTerminalDecision.mockResolvedValueOnce({
+      disposition: "conflict",
+      committed: false,
+      sessionId: 71,
+      canonicalPublicationDecisionId: "terminal-71-loser",
+      selectedBodySha256: "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      conflictReason: "existing_decision_differs",
+      existingCanonicalPublicationDecisionId: "pub-71",
+      existingSelectedBodySha256: canonicalBodyHash,
+    });
+
+    await finalizeParseRun(42, "failed", undefined, "concurrent failure");
+
+    expect(mockPoolClient.query.mock.calls.some((call: any[]) =>
+      String(call[0]).includes("INSERT INTO billing_events"))).toBe(true);
+    expect(mockPoolClient.query.mock.calls.some((call: any[]) =>
+      String(call[0]).includes("INSERT INTO credits_ledger"))).toBe(false);
+  });
+
+  it("19. unresolved closure conflict leaves the reservation untouched", async () => {
+    const liveSession = { ...canonicalSession(), status: "running", finalStatus: null, outputStatus: null,
+      publicationState: null, terminalDecisionId: null, terminalDecisionBodySha256: null,
+      terminalCommittedAt: null, terminalCommitSource: null };
+    mockStorage.getSession.mockResolvedValue(liveSession);
+    mockStorage.getActivePublicationRecord.mockResolvedValue(null);
+    mockStorage.persistNonDeliveryTerminalDecision.mockResolvedValueOnce({
+      disposition: "conflict",
+      committed: false,
+      sessionId: 71,
+      canonicalPublicationDecisionId: "terminal-71-loser",
+      selectedBodySha256: "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      conflictReason: "existing_decision_differs",
+      existingCanonicalPublicationDecisionId: null,
+      existingSelectedBodySha256: null,
+    });
+
+    await expect(finalizeParseRun(42, "failed")).rejects.toThrow("V1_SESSION_CLOSURE_CONFLICT");
     expect(mockPool.connect).not.toHaveBeenCalled();
-    expect(mockStorage.addApiCredits).not.toHaveBeenCalled();
   });
 
-  it("17. duplicate finalise call — terminal 'failed' status causes early return: zero side effects", async () => {
-    // Run is already terminal — second call must be a complete no-op.
-    mockStorage.getParseRun.mockResolvedValueOnce(makeRun({ status: "failed" }));
+  it("20. a transient canonical read error cannot trigger closure or refund", async () => {
+    mockStorage.getSession.mockRejectedValueOnce(new Error("publication read timeout"));
 
-    await finalizeParseRun(42, "failed");
+    await expect(finalizeParseRun(42, "succeeded")).rejects.toThrow("publication read timeout");
 
-    expect(mockStorage.updateParseRun).not.toHaveBeenCalled();
+    expect(mockStorage.persistNonDeliveryTerminalDecision).not.toHaveBeenCalled();
     expect(mockPool.connect).not.toHaveBeenCalled();
-    expect(mockStorage.createApiBillingEvent).not.toHaveBeenCalled();
-    expect(mockStorage.addApiCredits).not.toHaveBeenCalled();
   });
 
-  it("18. release idempotency — terminal 'succeeded' status blocks any second release attempt", async () => {
-    mockStorage.getParseRun.mockResolvedValueOnce(makeRun({ status: "succeeded" }));
-
-    // Calling with "failed" on an already-succeeded run must also be a no-op.
-    await finalizeParseRun(42, "failed");
-
-    expect(mockStorage.updateParseRun).not.toHaveBeenCalled();
-    expect(mockPool.connect).not.toHaveBeenCalled();
-    expect(mockStorage.addApiCredits).not.toHaveBeenCalled();
-  });
-
-  it("19. monthly usage consistency — INSERT amount equals UPDATE decrement (creditsCost='6.00')", async () => {
-    mockStorage.getParseRun.mockResolvedValueOnce(makeRun({ orgId: 999, creditsCost: "6.00" }));
-
-    await finalizeParseRun(42, "failed");
-
-    const insertCall = mockPoolClient.query.mock.calls.find(
-      (call: any[]) => typeof call[0] === "string" && (call[0] as string).includes("INSERT INTO credits_ledger"),
-    );
-    const updateCall = mockPoolClient.query.mock.calls.find(
-      (call: any[]) => typeof call[0] === "string" && (call[0] as string).includes("UPDATE organizations"),
-    );
-
-    expect(insertCall).toBeDefined();
-    expect(updateCall).toBeDefined();
-
-    // Both must use the same amount (parsed from "6.00")
-    expect(insertCall![1][1]).toBe(6);
-    expect(updateCall![1][0]).toBe(6);
-
-    // Both must use the correct orgId
-    expect(insertCall![1][0]).toBe(999);
-    expect(updateCall![1][1]).toBe(999);
-  });
-
-  it("20. zero-credit run: pool transaction skipped, addApiCredits still fires for audit trail", async () => {
-    mockStorage.getParseRun.mockResolvedValueOnce(makeRun({ creditsCost: "0" }));
-
-    await finalizeParseRun(42, "failed");
-
-    expect(mockPool.connect).not.toHaveBeenCalled();
-    expect(mockStorage.addApiCredits).toHaveBeenCalledOnce();
-    expect(mockStorage.createApiBillingEvent).not.toHaveBeenCalled();
-  });
-
-  it("21. transaction failure: ROLLBACK attempted, release() always called (finally), addApiCredits still fires", async () => {
-    mockStorage.getParseRun.mockResolvedValueOnce(makeRun({ creditsCost: "2.00" }));
+  it("21. transaction failure rolls back without reporting a terminal parse status", async () => {
+    activeRun = makeRun({ sessionId: null });
     mockPoolClient.query
-      .mockResolvedValueOnce({ rows: [] })        // BEGIN
-      .mockRejectedValueOnce(new Error("PG error")) // INSERT throws
-      .mockResolvedValueOnce({ rows: [] });        // ROLLBACK
+      .mockResolvedValueOnce({ rows: [] })
+      .mockRejectedValueOnce(new Error("PG error"))
+      .mockResolvedValueOnce({ rows: [] });
 
-    await finalizeParseRun(42, "failed");
+    await expect(finalizeParseRun(42, "failed")).rejects.toThrow("PG error");
 
     expect(mockPoolClient.query).toHaveBeenCalledWith("ROLLBACK");
-    expect(mockPoolClient.release).toHaveBeenCalledOnce(); // always in finally
-    // addApiCredits fires even after transaction failure (audit continuity)
-    expect(mockStorage.addApiCredits).toHaveBeenCalledOnce();
+    expect(mockPoolClient.release).toHaveBeenCalledOnce();
   });
 
-  it("22. 'cancelled' status also triggers credit release path (not billing event)", async () => {
-    mockStorage.getParseRun.mockResolvedValueOnce(makeRun({ creditsCost: "6.00" }));
+  it("22. terminal parse runs are idempotent no-ops", async () => {
+    activeRun = makeRun({ status: "succeeded" });
 
-    await finalizeParseRun(42, "cancelled");
+    await finalizeParseRun(42, "failed");
 
-    expect(mockPool.connect).toHaveBeenCalledOnce();
-    expect(mockStorage.createApiBillingEvent).not.toHaveBeenCalled();
-    expect(mockStorage.addApiCredits).toHaveBeenCalledOnce();
+    expect(mockPool.connect).not.toHaveBeenCalled();
+    expect(mockStorage.persistNonDeliveryTerminalDecision).not.toHaveBeenCalled();
+  });
+
+  it("23. cancellation uses the same exact unlinked reversal authority", async () => {
+    activeRun = makeRun({ sessionId: null });
+
+    await finalizeParseRun(42, "cancelled", undefined, "caller cancelled");
+
     const updateCall = mockPoolClient.query.mock.calls.find(
-      (call: any[]) => typeof call[0] === "string" && (call[0] as string).includes("UPDATE organizations"),
+      (call: any[]) => String(call[0]).includes("SET status = $2"),
     );
-    expect(updateCall).toBeDefined();
+    expect(updateCall?.[1]?.[1]).toBe("cancelled");
+    expect(mockPoolClient.query).toHaveBeenCalledWith("COMMIT");
+  });
+
+  it("24. period rollover reverses the ledger receipt without subtracting new-period usage", async () => {
+    activeRun = makeRun({ sessionId: null });
+    reservationCreatedAt = new Date("2026-07-31T23:59:00.000Z");
+    orgPeriodStart = new Date("2026-08-01T00:00:00.000Z");
+
+    await finalizeParseRun(42, "failed", undefined, "failed after renewal rollover");
+
+    expect(mockPoolClient.query.mock.calls.some((call: any[]) =>
+      String(call[0]).includes("INSERT INTO credits_ledger"))).toBe(true);
+    expect(mockPoolClient.query.mock.calls.some((call: any[]) =>
+      String(call[0]).includes("SET monthly_credits_used = monthly_credits_used - $1"))).toBe(false);
+    expect(mockPoolClient.query).toHaveBeenCalledWith("COMMIT");
+  });
+});
+
+describe("stale V1 reconciliation authority", () => {
+  it("never refunds a linked non-terminal session from an inferred absence of heartbeat", async () => {
+    staleSnapshots = [{
+      id: 42,
+      status: "running",
+      session_id: 71,
+      updated_at: activeRun.updatedAt,
+    }];
+    mockStorage.getSession.mockResolvedValue({
+      ...canonicalSession(),
+      status: "running",
+      finalStatus: null,
+      outputStatus: null,
+      publicationState: null,
+      terminalDecisionId: null,
+      terminalDecisionBodySha256: null,
+      terminalCommittedAt: null,
+      terminalCommitSource: null,
+    });
+    mockStorage.getActivePublicationRecord.mockResolvedValue(null);
+
+    const result = await reconcileStaleV1ParseRuns({ staleMinutes: 10 });
+
+    expect(result).toEqual({ examined: 1, settled: 0, active: 1, errors: 0 });
+    expect(mockStorage.persistNonDeliveryTerminalDecision).not.toHaveBeenCalled();
+    expect(mockPoolClient.query.mock.calls.some((call: any[]) =>
+      String(call[0]).includes("INSERT INTO credits_ledger"))).toBe(false);
+  });
+
+  it.each(["interrupted", "awaiting_clarification"])(
+    "defers recoverable session status %s to session recovery",
+    async (status) => {
+      staleSnapshots = [{
+        id: 42,
+        status: "running",
+        session_id: 71,
+        updated_at: activeRun.updatedAt,
+      }];
+      mockStorage.getSession.mockResolvedValue({
+        ...canonicalSession(),
+        status,
+        finalStatus: null,
+        outputStatus: null,
+        publicationState: null,
+        terminalDecisionId: null,
+        terminalDecisionBodySha256: null,
+        terminalCommittedAt: null,
+        terminalCommitSource: null,
+      });
+      mockStorage.getActivePublicationRecord.mockResolvedValue(null);
+
+      const result = await reconcileStaleV1ParseRuns({ startupSafeOnly: true });
+
+      expect(result.active).toBe(1);
+      expect(result.settled).toBe(0);
+      expect(mockStorage.persistNonDeliveryTerminalDecision).not.toHaveBeenCalled();
+    },
+  );
+
+  it("treats an updated parse-run snapshot as active instead of refunding it", async () => {
+    activeRun = makeRun({ sessionId: null });
+    staleSnapshots = [{
+      id: 42,
+      status: "running",
+      session_id: null,
+      updated_at: new Date("2026-08-18T00:00:00.000Z"),
+    }];
+
+    const result = await reconcileStaleV1ParseRuns();
+
+    expect(result).toEqual({ examined: 1, settled: 0, active: 1, errors: 0 });
+    expect(mockPoolClient.query.mock.calls.some((call: any[]) =>
+      String(call[0]).includes("INSERT INTO credits_ledger"))).toBe(false);
+    expect(mockPoolClient.query).toHaveBeenCalledWith("ROLLBACK");
   });
 });

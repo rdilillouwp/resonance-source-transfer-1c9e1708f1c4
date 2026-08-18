@@ -37,6 +37,10 @@ import {
   hasV2TerminalOutcome,
   isLegacySessionFallback,
 } from "@shared/v2-output-authority";
+import {
+  resolveCanonicalPublicDelivery,
+  type CanonicalPublicDeliveryResult,
+} from "./lib/runtime/canonical-public-delivery";
 
 const PHASE_ID_CATEGORY_MAP: Record<string, string> = {
   phase_1: "READING", phase_2: "READING", phase_3: "READING", phase_4: "READING",
@@ -101,6 +105,10 @@ import { createHash, createHmac, randomUUID } from "crypto";
 import { sanitizeProtocolOutput } from "./lib/output-sanitizer";
 import { sanitizePublicOutput, containsDecisionScaffold } from "@shared/sanitize-public-output";
 import { isCannedNoUsableAnswerEnvelope } from "@shared/source-precedence";
+import {
+  isSuccessfulTerminalTruthWriteReceipt,
+  parseTerminalTruthWriteReceipt,
+} from "@shared/terminal-write-receipt";
 import { sanitizeRouteProfile, sanitizeRecoveryReason, sanitizeSelfCorrectionReport, sanitizeSessionForPublic, sanitizePhaseId, sanitizeDisplayMode, sanitizeNarrationEntries } from "@shared/public-mappings";
 import { buildNarrationEntries, recordRuntimeNarration } from "./lib/runtime/narration-builder";
 import { adminCacheHeaders, publicErrorNormalization, publicResponseLeakGuard } from "./lib/admin-access-control/middleware";
@@ -182,7 +190,7 @@ import { aggregateBehavior } from "./lib/intelligence/behavioral-aggregator";
 import { generateRiskAnalysis, saveUserProfile, getUserProfile } from "./lib/intelligence/risk-scorer";
 import { runMultiPerspectiveAnalysis, getPerspectivePool, type PerspectiveAnalysisResult } from "./lib/runtime/perspective-engine";
 import type { ProviderName } from "./lib/runtime/providers";
-import { verifyWebhookSignature, isPaypalConfigured, verifyPaypalConfiguration, createOrder, captureOrder, checkPaypalHealth, validateCapturedAmount } from "./lib/paypal-service";
+import { verifyWebhookSignature, verifyPaypalConfiguration, checkPaypalHealth } from "./lib/paypal-service";
 import { registerAuthRoutes, getAuthenticatedAccount, requireAdminAccount, checkIsAdmin, deleteAuthSession } from "./auth-routes";
 import { serializeBundleForPublic, serializeSessionViewForPublic, serializeSessionStatusForPublic, serializeObjectiveScoresForPublic, serializeReportForPublic, serializeProofPayloadForPublic, serializeComparativeAnalysisForPublic, serializeAiSummaryForPublic } from "./lib/admin-access-control/public-serializers";
 import { detectMultipleQuestions, MULTI_QUESTION_REJECTION_MESSAGE } from "./lib/system-boundary";
@@ -753,187 +761,59 @@ function deriveFinalizationFailureReason(reason: string | undefined): string {
   return "db_write_failed";
 }
 
-async function gatedAtomicFinalize(sessionId: number, routeLength: number, finalPhaseRoute?: string[]): Promise<{ success: boolean; reason?: string }> {
+async function gatedAtomicFinalize(
+  sessionId: number,
+  routeLength: number,
+  finalPhaseRoute?: string[],
+): Promise<{ success: boolean; reason?: string }> {
   const safeLog = (action: string, details: Record<string, unknown>) =>
-    storage.createAuditLog({ sessionId, action, details: { ...details, timestamp: Date.now() } })
-      .catch((e: unknown) => console.warn(`[FINALIZATION] Session ${sessionId}: audit log write failed (${action}):`, (e instanceof Error ? e.message : String(e))));
+    storage.createAuditLog({
+      sessionId,
+      action,
+      details: { ...details, timestamp: Date.now() },
+    }).catch((error: unknown) =>
+      console.warn(
+        `[FINALIZATION] Session ${sessionId}: audit log write failed (${action}):`,
+        error instanceof Error ? error.message : String(error),
+      ),
+    );
 
   await safeLog("finalization_extraction_started", { routeLength });
-
-  // Snapshot synthesized output presence before any DB writes so we can log the pre-write state.
-  let synthPresent = false;
-  let synthByteLength = 0;
-  let gateResult: { finalStatus: string; outputStatus: string } | undefined;
-
+  void finalPhaseRoute;
   try {
-    const preFinalizeSession = await storage.getSession(sessionId);
-    const rawSynth = preFinalizeSession?.synthesizedOutput;
-    synthPresent = !!(rawSynth && rawSynth.trim().length > 0);
-    synthByteLength = rawSynth ? Buffer.byteLength(rawSynth, "utf8") : 0;
-
-    try {
-      const { computeFinalizationGate } = await import("./lib/runtime/finalization-gate");
-      gateResult = await computeFinalizationGate(sessionId);
-      console.log(`[FINALIZATION-GATE] Session ${sessionId}: Pre-finalize gate computed — finalStatus=${gateResult.finalStatus}, outputStatus=${gateResult.outputStatus}`);
-    } catch (gateErr: unknown) {
-      const gateErrMsg = gateErr instanceof Error ? gateErr.message : String(gateErr);
-      console.warn(`[FINALIZATION-GATE] Session ${sessionId}: computeFinalizationGate failed (non-fatal):`, gateErrMsg);
-      await safeLog("finalization_checkpoint_failed", { stage: "extraction", reason: "extraction_failed", error: gateErrMsg });
-    }
-  } catch (preReadErr: unknown) {
-    const preReadErrMsg = preReadErr instanceof Error ? preReadErr.message : String(preReadErr);
-    console.warn(`[FINALIZATION-GATE] Session ${sessionId}: Pre-read failed (non-fatal):`, preReadErrMsg);
-    await safeLog("finalization_checkpoint_failed", { stage: "extraction", reason: "extraction_failed", error: preReadErrMsg });
+    const { runCanonicalPublicationForSession } = await import(
+      "./lib/runtime/terminal-outcome/canonical-publication-decision"
+    );
+    const { decision, persisted } = await runCanonicalPublicationForSession(storage, sessionId);
+    await safeLog("finalization_db_write_result", {
+      success: true,
+      canonicalPublicationAuthority: true,
+      publicationClass: decision.publicationClass,
+      publicationState: decision.publicationState,
+      reasonCode: decision.reasonCode,
+      canonicalPublicationDecisionId: persisted.canonicalPublicationDecisionId,
+    });
+    await safeLog("finalization_completed_status_written", {
+      sessionId,
+      routeLength,
+      canonicalPublicationAuthority: true,
+    });
+    return { success: true };
+  } catch (error: unknown) {
+    const reason = error instanceof Error ? error.message : String(error);
+    console.error(
+      `[FINALIZATION-GATE][CPA] Session ${sessionId}: canonical publication coordinator failed:`,
+      reason,
+    );
+    await safeLog("finalization_checkpoint_failed", {
+      stage: "canonical_publication",
+      reason: "canonical_publication_failed",
+      error: reason,
+      successAuditEmitted: false,
+    });
+    return { success: false, reason };
   }
-
-  await safeLog("finalization_extraction_result", { present: synthPresent, byteLength: synthByteLength });
-  await safeLog("finalization_atomic_finalize_entered", {});
-  await safeLog("finalization_db_write_attempted", {});
-
-  if (runtimeFeatureFlags.canonicalPublicationAuthorityV1) {
-    try {
-      const { runCanonicalPublicationForSession } = await import("./lib/runtime/terminal-outcome/canonical-publication-decision");
-      const { decision } = await runCanonicalPublicationForSession(storage, sessionId);
-      await safeLog("finalization_db_write_result", {
-        success: true,
-        cpaV1: true,
-        publicationClass: decision.publicationClass,
-        publicationState: decision.publicationState,
-        reasonCode: decision.reasonCode,
-      });
-      await safeLog("finalization_completed_status_written", { sessionId, routeLength, cpaV1: true });
-      return { success: true };
-    } catch (writeErr: unknown) {
-      const writeErrMsg = writeErr instanceof Error ? writeErr.message : String(writeErr);
-      console.error(`[FINALIZATION-GATE][CPA-V1] Session ${sessionId}: canonical publication coordinator threw:`, writeErrMsg);
-      await safeLog("finalization_checkpoint_failed", { stage: "canonical_publication", reason: "canonical_publication_failed", error: writeErrMsg });
-      return { success: false, reason: writeErrMsg };
-    }
-  }
-
-  // Helper: force session to "failed" terminal state. Throws if the status write cannot be committed.
-  const forceTerminalFailed = async (stage: string, namedReason: string, errorMsg: string): Promise<void> => {
-    try {
-      await failSession(sessionId, routeLength, "Routes terminal write (route_failed)");
-    } catch (statusWriteErr: unknown) {
-      const statusWriteErrMsg = statusWriteErr instanceof Error ? statusWriteErr.message : String(statusWriteErr);
-      await safeLog("finalization_checkpoint_failed", { stage: "recovery", reason: "status_commit_failed", error: statusWriteErrMsg });
-      throw new Error(`[FINALIZATION-GATE] Session ${sessionId}: Cannot establish terminal state — ${stage} failed (${errorMsg}) and recovery status write also failed (${statusWriteErrMsg})`);
-    }
-    // Error message write is non-critical (status is committed); log failure but do not throw.
-    try {
-      await storage.updateSessionStandardError(sessionId, `${namedReason}: ${errorMsg}`);
-    } catch (errMsgErr: unknown) {
-      await safeLog("finalization_checkpoint_failed", { stage: "recovery", reason: "status_commit_failed", error: errMsgErr instanceof Error ? errMsgErr.message : String(errMsgErr) });
-    }
-  };
-
-  let result: { success: boolean; reason?: string };
-  try {
-    result = await storage.atomicFinalizeSession(sessionId, routeLength, finalPhaseRoute);
-  } catch (writeErr: unknown) {
-    const writeErrMsg = writeErr instanceof Error ? writeErr.message : String(writeErr);
-    console.error(`[FINALIZATION-GATE] Session ${sessionId}: atomicFinalizeSession threw:`, writeErrMsg);
-    await safeLog("finalization_checkpoint_failed", { stage: "db_write", reason: "db_write_failed", error: writeErrMsg });
-    await forceTerminalFailed("db_write", "db_write_failed", writeErrMsg);
-    return { success: false, reason: writeErrMsg };
-  }
-
-  if (result.success) {
-    // Terminal invariant on success path: must verify status === "completed" AND
-    // non-empty synthesizedOutput. If we cannot confirm either, force "failed".
-    let persistedByteLength = 0;
-    let persistedSynth: string | null = null;
-    let persistedStatus: string | null = null;
-
-    try {
-      const persistedSession = await storage.getSession(sessionId);
-      persistedSynth = persistedSession?.synthesizedOutput ?? null;
-      persistedByteLength = persistedSynth ? Buffer.byteLength(persistedSynth, "utf8") : 0;
-      persistedStatus = persistedSession?.status ?? null;
-    } catch (postReadErr: unknown) {
-      const postReadErrMsg = postReadErr instanceof Error ? postReadErr.message : String(postReadErr);
-      console.error(`[FINALIZATION-GATE] Session ${sessionId}: Post-write read failed — cannot verify terminal state, forcing failed:`, postReadErrMsg);
-      await safeLog("finalization_db_write_result", { success: false, persistedByteLength: 0 });
-      await safeLog("finalization_checkpoint_failed", { stage: "post_write_read", reason: "db_write_failed", error: postReadErrMsg });
-      await forceTerminalFailed("post_write_read", "db_write_failed", `post-write read failed — ${postReadErrMsg}`);
-      return { success: false, reason: postReadErrMsg };
-    }
-
-    // Verify synthesized output is present.
-    if (!persistedSynth || persistedSynth.trim().length === 0) {
-      console.error(`[FINALIZATION-GATE] Session ${sessionId}: atomicFinalizeSession succeeded but synthesizedOutput absent — forcing failed`);
-      await safeLog("finalization_db_write_result", { success: false, persistedByteLength: 0 });
-      await safeLog("finalization_checkpoint_failed", { stage: "db_write", reason: "synthesized_output_missing", error: "completed but synthesizedOutput absent after atomic write" });
-      await forceTerminalFailed("db_write", "synthesized_output_missing", "completed but synthesizedOutput absent after atomic write");
-      return { success: false, reason: "synthesized_output_missing" };
-    }
-
-    // Verify terminal status is "completed".
-    if (persistedStatus !== "completed") {
-      const anomalyMsg = `atomicFinalizeSession returned success but status is '${persistedStatus}' not 'completed'`;
-      console.error(`[FINALIZATION-GATE] Session ${sessionId}: ${anomalyMsg} — forcing failed`);
-      await safeLog("finalization_db_write_result", { success: false, persistedByteLength });
-      await safeLog("finalization_checkpoint_failed", { stage: "db_write", reason: "status_commit_failed", error: anomalyMsg });
-      await forceTerminalFailed("db_write", "status_commit_failed", anomalyMsg);
-      return { success: false, reason: "status_commit_failed" };
-    }
-
-    await safeLog("finalization_db_write_result", { success: true, persistedByteLength });
-
-    if (gateResult) {
-      try {
-        const { applyFinalizationGate } = await import("./lib/runtime/finalization-gate");
-        await applyFinalizationGate(sessionId);
-        console.log(`[FINALIZATION-GATE] Session ${sessionId}: Gate applied post-transition — finalStatus=${gateResult.finalStatus}, outputStatus=${gateResult.outputStatus}`);
-      } catch (applyErr: unknown) {
-        const applyErrMsg = applyErr instanceof Error ? applyErr.message : String(applyErr);
-        console.warn(`[FINALIZATION-GATE] Session ${sessionId}: applyFinalizationGate failed (non-fatal to terminal state):`, applyErrMsg);
-        await safeLog("finalization_checkpoint_failed", { stage: "apply_gate", reason: "status_commit_failed", error: applyErrMsg });
-      }
-    }
-
-    await safeLog("finalization_completed_status_written", { sessionId, routeLength });
-    return result;
-  }
-
-  // atomicFinalizeSession returned !success — enforce hard terminal invariant.
-  // Acceptable post-boundary states: "completed" with synthesized output, or "failed".
-  // Anything else (including "finalizing", "in_progress") must be forced to "failed".
-  // If the invariant cannot be enforced (DB unavailable), throw so callers know terminal state is unconfirmed.
-  const namedReason = deriveFinalizationFailureReason(result.reason);
-  await safeLog("finalization_db_write_result", { success: false, persistedByteLength: 0 });
-  try {
-    const postFailSession = await storage.getSession(sessionId);
-    const postStatus = postFailSession?.status;
-    const postSynth = postFailSession?.synthesizedOutput;
-    const isAcceptableCompleted = postStatus === "completed" && !!(postSynth && postSynth.trim().length > 0);
-    const isAcceptableFailed = postStatus === "failed";
-    if (!isAcceptableCompleted && !isAcceptableFailed) {
-      console.error(`[FINALIZATION-GATE] Session ${sessionId}: Status '${postStatus}' is not a valid post-boundary terminal state — forcing failed (${namedReason})`);
-      // forceTerminalFailed throws if the status write cannot be committed.
-      await forceTerminalFailed("invariant_enforcement", namedReason, result.reason ?? "unknown");
-    } else if (isAcceptableFailed && !postFailSession?.standardError) {
-      // Already in "failed" terminal state — persist named reason if not already set.
-      try {
-        await storage.updateSessionStandardError(sessionId, `${namedReason}: ${result.reason ?? "unknown"}`);
-      } catch (errMsgErr: unknown) {
-        await safeLog("finalization_checkpoint_failed", { stage: "recovery", reason: "status_commit_failed", error: errMsgErr instanceof Error ? errMsgErr.message : String(errMsgErr) });
-      }
-    }
-  } catch (statusErr: unknown) {
-    const statusErrMsg = statusErr instanceof Error ? statusErr.message : String(statusErr);
-    console.error(`[FINALIZATION-GATE] Session ${sessionId}: Failed to enforce terminal invariant:`, statusErrMsg);
-    await safeLog("finalization_checkpoint_failed", { stage: "invariant_enforcement", reason: "status_commit_failed", error: statusErrMsg });
-    // Cannot confirm terminal state — re-throw if this is a terminal-state guarantee error,
-    // otherwise throw to prevent returning with unresolved state.
-    throw new Error(`[FINALIZATION-GATE] Session ${sessionId}: Cannot establish terminal state — invariant enforcement failed: ${statusErrMsg}`);
-  }
-
-  await safeLog("finalization_checkpoint_failed", { stage: "db_write", reason: namedReason, error: result.reason ?? null });
-  return result;
 }
-
 async function readCanonicalSessionLiveness(
   session: Pick<Session, "id" | "status" | "createdAt">,
   staleAfterMs: number,
@@ -952,6 +832,133 @@ async function readCanonicalSessionLiveness(
   });
 }
 
+const EMPTY_TERMINAL_BODY_SHA256 = createHash("sha256")
+  .update("", "utf8")
+  .digest("hex");
+
+/**
+ * Persist a route-owned infrastructure closure and prove that the exact
+ * empty-body decision receipt is the tuple now durable on the session row.
+ * Callers may refund, notify, or report terminal success only when this
+ * returns true.
+ */
+async function persistRouteFailureReceipt(input: {
+  sessionId: number;
+  source: string;
+  reason: string;
+  phaseIndex?: number;
+}): Promise<boolean> {
+  try {
+    const rawReceipt = await storage.persistNonDeliveryTerminalDecision({
+      sessionId: input.sessionId,
+      publicationState: "failed",
+      terminalClass: "failed",
+      failureReason: input.reason,
+      publicationReasonCode: "RUNTIME_FAILURE",
+      source: input.source,
+      ...(input.phaseIndex !== undefined
+        ? { currentPhaseIndex: input.phaseIndex }
+        : {}),
+      standardError: input.reason,
+    });
+    const receipt = parseTerminalTruthWriteReceipt(rawReceipt);
+    if (
+      !receipt ||
+      !isSuccessfulTerminalTruthWriteReceipt(receipt) ||
+      receipt.sessionId !== input.sessionId ||
+      receipt.selectedBodySha256 !== EMPTY_TERMINAL_BODY_SHA256
+    ) {
+      return false;
+    }
+    const durable = await storage.getSession(input.sessionId);
+    return durable?.status === "failed" &&
+      durable.publicationState === "failed" &&
+      durable.terminalDecisionId === receipt.canonicalPublicationDecisionId &&
+      durable.terminalDecisionBodySha256 === receipt.selectedBodySha256;
+  } catch (error) {
+    console.error(
+      `[TERMINAL-RECEIPT] Session ${input.sessionId}: ${input.source} failed:`,
+      error instanceof Error ? error.message : String(error),
+    );
+    return false;
+  }
+}
+
+async function persistStartupAdvisoryReceipt(input: {
+  sessionId: number;
+  reason: string;
+}): Promise<boolean> {
+  try {
+    const { runCanonicalPublicationForSession } = await import(
+      "./lib/runtime/terminal-outcome/canonical-publication-decision"
+    );
+    const { decision, persisted } = await runCanonicalPublicationForSession(
+      storage,
+      input.sessionId,
+      {
+        maximumPublicationState: "advisory",
+        maximumPublicationReason: input.reason,
+      },
+    );
+    if (decision.publicationState !== "advisory" || !decision.selectedBody) {
+      return false;
+    }
+    const bodySha256 = createHash("sha256")
+      .update(decision.selectedBody, "utf8")
+      .digest("hex");
+    const durable = await storage.getSession(input.sessionId);
+    return durable?.status === "completed_with_errors" &&
+      durable.publicationState === "advisory" &&
+      durable.terminalDecisionId === persisted.canonicalPublicationDecisionId &&
+      durable.terminalDecisionBodySha256 === bodySha256;
+  } catch (error) {
+    console.error(
+      `[TERMINAL-RECEIPT] Session ${input.sessionId}: startup advisory rescue failed:`,
+      error instanceof Error ? error.message : String(error),
+    );
+    return false;
+  }
+}
+
+/**
+ * Resolve the only answer bytes a non-admin route may expose. This read never
+ * consults synthesis, adaptive-intelligence mirrors, phase logs, standard
+ * output, or cached candidates.
+ */
+async function resolveCanonicalRoutePublicDelivery(
+  session: Session,
+): Promise<CanonicalPublicDeliveryResult> {
+  const activePublication = await storage.getActivePublicationRecord(session.id);
+  return resolveCanonicalPublicDelivery(session, activePublication);
+}
+
+/**
+ * Fail a body-producing route without leaking alternate candidate bytes.
+ * Status/view polling routes handle `non_delivery` in-band with a null answer;
+ * generated/export surfaces use this typed response because they cannot
+ * produce their artifact without an authorized answer body.
+ */
+function sendCanonicalPublicDeliveryFailure(
+  res: Response,
+  delivery: Exclude<CanonicalPublicDeliveryResult, { kind: "deliverable" }>,
+  surface: string,
+) {
+  const integrityFailure = delivery.kind === "integrity_error";
+  const error = integrityFailure
+    ? "CANONICAL_PUBLICATION_INTEGRITY_ERROR"
+    : "CANONICAL_PUBLICATION_NOT_DELIVERABLE";
+  if (integrityFailure) {
+    console.error(
+      `[PUBLIC-DELIVERY] ${surface}: canonical publication integrity failure (${delivery.reason})`,
+    );
+  }
+  return res.status(integrityFailure ? 409 : 422).json({
+    error,
+    publicationState: delivery.publicationState,
+    reason: delivery.reason,
+  });
+}
+
 /**
  * Acquire a watchdog terminalization claim only after an exclusive-lock liveness
  * recheck.  The storage transaction serializes against generation-fenced
@@ -966,6 +973,7 @@ async function ensureStaleWatchdogTerminalClosure(input: {
   source: string;
 }): Promise<{
   claimed: boolean;
+  terminalized: boolean;
   closure: import("./lib/runtime/terminal-closure").EnsureCanonicalTerminalClosureResult | null;
 }> {
   const expectedGeneration = input.session.routeExecutionGeneration ?? 0;
@@ -989,7 +997,7 @@ async function ensureStaleWatchdogTerminalClosure(input: {
         freshAfter: freshAfter.toISOString(),
       },
     }).catch(() => {});
-    return { claimed: false, closure: null };
+    return { claimed: false, terminalized: false, closure: null };
   }
 
   // The durable generation claim is already committed. Broadcast immediately
@@ -1007,7 +1015,11 @@ async function ensureStaleWatchdogTerminalClosure(input: {
       phaseIndex: input.session.currentPhaseIndex ?? 0,
       watchdogClaimId: claimId,
     });
-    return { claimed: true, closure };
+    return {
+      claimed: true,
+      terminalized: closure.persisted === true,
+      closure,
+    };
   } finally {
     await storage.clearFinalizationClaim(input.session.id, claimId).catch((error: unknown) => {
       console.warn(
@@ -1156,7 +1168,7 @@ async function runSequentialLoop(
               reason: "watchdog_timeout",
               source: "runSequentialLoop.pre_executor_inactivity_cap",
             });
-            if (_preClosure.claimed) {
+            if (_preClosure.terminalized) {
               await storage.restoreSessionCredits(sessionId);
               return; // exit only after the durable stale-liveness claim wins
             }
@@ -1291,7 +1303,7 @@ async function runSequentialLoop(
                 reason: "watchdog_timeout",
                 source: "runSequentialLoop.inactivity_cap_v2_path",
               });
-              if (_guardClosure.claimed) {
+              if (_guardClosure.terminalized) {
                 await storage.restoreSessionCredits(sessionId);
                 return "abort";
               }
@@ -2966,119 +2978,32 @@ async function runSequentialLoop(
     }
     const errPhaseIndex = errSession?.currentPhaseIndex ?? 0;
 
+    let failureReceiptConfirmed = false;
     try {
-      await storage.markSessionFailedWithRetry(sessionId, errPhaseIndex, `Execution error: ${errMsg}`);
-      // V1-only mirror; V2 dispatches the failure envelope at the gate.
-      const { legacyTerminalWriteShouldBypass: _bypass2490 } =
-        await import("./lib/runtime/terminal-outcome/feature-flag");
-      const { legacyWriteFinalizationStatusColumns: _legacyFin2490 } =
-        await import("./lib/runtime/terminal-outcome/legacy-fallback");
-      if (!_bypass2490()) {
-        await _legacyFin2490(sessionId, "execution_failure", "failed", `Execution error: ${errMsg}`);
-      }
+      failureReceiptConfirmed = await storage.markSessionFailedWithRetry(
+        sessionId,
+        errPhaseIndex,
+        `Execution error: ${errMsg}`,
+      );
     } catch (statusErr) {
       console.error(`[SEQ] Failed to update session ${sessionId} status to failed:`, statusErr);
+    }
+
+    // A refund, notification, or fallback mutation must never be emitted from
+    // the losing side of a terminal-decision race. markSessionFailedWithRetry
+    // returns true only for a committed or same-decision durable receipt.
+    if (!failureReceiptConfirmed) {
+      console.error(
+        `[SEQ] Session ${sessionId}: failure terminal receipt was not confirmed; ` +
+        `suppressing refund, notification, and post-terminal output mutation`,
+      );
+      return;
     }
 
     try {
       await storage.restoreSessionCredits(sessionId);
     } catch (creditErr) {
       console.error(`[SEQ] Failed to restore credits for session ${sessionId}:`, creditErr);
-    }
-
-    // Fix #1289 — invariant: finalOutput must never be null for any completed session.
-    // If the loop crashed before producing synthesizedOutput (early init failure, 0-2
-    // phases), write a minimal advisory body now so the session is never silently dead.
-    // The existing >=3-phase partial synthesis below may overwrite this with richer content.
-    try {
-      const preCheckSession = await storage.getSession(sessionId);
-      const alreadyHasOutput =
-        preCheckSession?.synthesizedOutput &&
-        preCheckSession.synthesizedOutput.trim().length > 10;
-      if (!alreadyHasOutput) {
-        const initFailureBody =
-          `The system encountered an initialization issue before completing analysis. ` +
-          `This is a system error, not a limitation of the question.\n\n` +
-          `**What this means.** The analysis pipeline was interrupted before it could ` +
-          `generate a response. The question itself is valid and can be answered on a retry.\n\n` +
-          `WHEN TO RETRY: This type of error is transient. Submitting the same question ` +
-          `again will typically produce a full analysis.`;
-        await storage.updateSessionSynthesizedOutput(sessionId, initFailureBody);
-        const { persistCanonicalTerminalState } = await import("./lib/runtime/finalization-gate");
-        await persistCanonicalTerminalState(
-          sessionId,
-          preCheckSession?.status ?? null,
-          "completed_with_errors",
-          "delivered",
-          {
-            reason: "initialization_failure",
-            publicationReasonCodeOverride: "ADVISORY_INITIALIZATION_FAILURE",
-          },
-        );
-        console.log(`[SEQ] Session ${sessionId}: initialization_failure advisory fallback written — finalOutput guaranteed non-null`);
-      }
-    } catch (fallbackErr) {
-      console.error(`[SEQ] Session ${sessionId}: Advisory fallback write failed (non-fatal):`, fallbackErr);
-    }
-
-    if (completedPhaseIds.size >= 3) {
-      try {
-        const synthLogs = await storage.getAuditLogs(sessionId);
-        const synthPhaseOutputs = synthLogs
-          .filter(l => l.action === "phase_passed" && l.output)
-          .sort((a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime())
-          .map(l => ({ phaseId: l.details?.phaseId || "unknown", output: l.output || "" }));
-
-        if (synthPhaseOutputs.length >= 3) {
-          const { synthesizeFinalAnswer } = await import("./lib/runtime/final-answer-synthesizer");
-          const synthInputLog = synthLogs.find(l => l.action === "session_input");
-          const synthOriginalInput = synthInputLog?.prompt || input;
-          const synthRouteProfile = (errSession?.routeProfile as string) || "standard";
-          const _errAI = (errSession?.adaptiveIntelligence as AdaptiveIntelligenceShape) || {};
-
-          // Task #2215 (Slice 3/4): carrier for the init/error rescue path.
-          let _mcdInitErr2215: import("./lib/runtime/merged-capability-document").MergedCapabilityDocument | null = null;
-          if (runtimeFeatureFlags.additiveCapabilityCompositionV1) {
-            try {
-              const { resolveMergedCapabilityDocumentForSynthesis: _resolveMcd2215 } =
-                await import("./lib/runtime/merged-capability-document");
-              _mcdInitErr2215 = _resolveMcd2215(errSession ?? null, synthPhaseOutputs);
-            } catch (_mcdErr2215: unknown) {
-              console.warn(`[MERGED-CAP-DOC][2215] session=${sessionId}: rescue resolve failed (non-fatal):`, _mcdErr2215 instanceof Error ? _mcdErr2215.message : String(_mcdErr2215));
-              _mcdInitErr2215 = null;
-            }
-          }
-
-          const partialResult = await synthesizeFinalAnswer({
-            originalUserInput: synthOriginalInput,
-            phaseOutputs: synthPhaseOutputs,
-            standardOutput: errSession?.standardOutput || "",
-            routeProfile: synthRouteProfile,
-            lockedRouteFamily: (_errAI.lockedRouteFamily as string | null) || null,
-            mergedCapabilityDocument: _mcdInitErr2215 ?? undefined,
-            integrityScore: 0,
-            totalRetries: 0,
-            phaseCount: routePhases.length,
-            completionStatus: "failed",
-          });
-          if (partialResult?.synthesizedOutput) {
-            const partialWarning = `\n\n---\n⚠️ Note: This analysis was generated from partial results (${completedPhaseIds.size} of ${routePhases.length} phases completed). Some sections may be incomplete.`;
-            try {
-              await storage.updateSessionSynthesizedOutput(sessionId, partialResult.synthesizedOutput + partialWarning);
-            } catch (synthWriteErr) {
-              console.error(`[SEQ] Session ${sessionId}: Failed to write partial synthesis output:`, synthWriteErr);
-            }
-            try {
-              await degradeSession(sessionId, errPhaseIndex, "Routes terminal write (route_degraded)");
-            } catch (statusWriteErr) {
-              console.error(`[SEQ] Session ${sessionId}: Failed to update status to completed_with_errors:`, statusWriteErr);
-            }
-            console.log(`[SEQ] Session ${sessionId}: Partial synthesis generated from ${completedPhaseIds.size} completed phases`);
-          }
-        }
-      } catch (synthErr) {
-        console.error(`[SEQ] Session ${sessionId}: Failed to generate partial synthesis:`, synthErr);
-      }
     }
 
     try {
@@ -3398,9 +3323,44 @@ function classifyResumeAction(
 // T004: added `mode` — "resume" preserves the original closing-sequence-backup
 // behavior; "restart_fresh" discards phase route + adaptive-intelligence state
 // and reruns the session from phase 0 under the current code/protocol version.
-async function resumeInterruptedSessionCore(
+type CanonicalInputReceipt =
+  | { disposition: "found"; input: string; receiptValidated: true }
+  | { disposition: "missing" | "invalid_receipt" | "error"; input?: never; receiptValidated?: boolean };
+
+async function recoverDurableSessionInput(sessionId: number): Promise<{ input: string | null; source: "canonical" | "audit_legacy" | "fail_closed" }> {
+  const canonicalReader = (storage as unknown as {
+    getCanonicalSessionInput?: (id: number) => Promise<CanonicalInputReceipt>;
+  }).getCanonicalSessionInput;
+  if (typeof canonicalReader === "function") {
+    try {
+      const receipt = await canonicalReader.call(storage, sessionId);
+      if (
+        receipt?.disposition === "found" &&
+        receipt.receiptValidated === true &&
+        typeof receipt.input === "string" &&
+        receipt.input.trim().length > 0
+      ) {
+        return { input: receipt.input, source: "canonical" };
+      }
+      // Once the canonical API exists, any missing/invalid/ambiguous receipt is
+      // authoritative. Falling back to a mutable audit log would defeat its
+      // receipt guarantee, so recovery fails closed.
+      return { input: null, source: "fail_closed" };
+    } catch {
+      return { input: null, source: "fail_closed" };
+    }
+  }
+  const logs = await storage.getAuditLogs(sessionId, 200);
+  const inputLog = logs.find((l: { action: string; prompt?: string | null }) => l.action === "session_input");
+  return typeof inputLog?.prompt === "string" && inputLog.prompt.trim().length > 0
+    ? { input: inputLog.prompt, source: "audit_legacy" }
+    : { input: null, source: "audit_legacy" };
+}
+
+export async function resumeInterruptedSessionCore(
   sessionId: number,
   mode: "resume" | "restart_fresh" = "resume",
+  startLoop: typeof runSequentialLoop = runSequentialLoop,
 ): Promise<{ ok: boolean; reason?: string }> {
   const session = await storage.getSession(sessionId);
   if (!session) return { ok: false, reason: "session_not_found" };
@@ -3414,6 +3374,9 @@ async function resumeInterruptedSessionCore(
   ]);
   if (TERMINAL_RESUME_STATUSES.has(session.status)) {
     return { ok: false, reason: `session_already_terminal:${session.status}` };
+  }
+  if (session.status !== "interrupted") {
+    return { ok: false, reason: `session_not_interrupted:${session.status}` };
   }
 
   if (activeSequentialLoops.has(sessionId)) {
@@ -3433,9 +3396,8 @@ async function resumeInterruptedSessionCore(
     definition: { phases: protocolJson.phases },
   };
 
-  const logs = await storage.getAuditLogs(sessionId, 200);
-  const inputLog = logs.find((l: { action: string; prompt?: string | null }) => l.action === "session_input");
-  if (!inputLog?.prompt) return { ok: false, reason: "no_input_log" };
+  const recoveredInput = await recoverDurableSessionInput(sessionId);
+  if (!recoveredInput.input) return { ok: false, reason: `no_recoverable_input:${recoveredInput.source}` };
 
   let resumeIndex = session.currentPhaseIndex ?? 0;
 
@@ -3506,7 +3468,7 @@ async function resumeInterruptedSessionCore(
   }
 
   const provider = (session.provider as string) || "openai";
-  runSequentialLoop(sessionId, inputLog.prompt, provider, undefined, protocolDef, "interpretive").catch(err => {
+  startLoop(sessionId, recoveredInput.input, provider, undefined, protocolDef, "interpretive").catch(err => {
     console.error(`[RESUME-CORE] Loop error for session ${sessionId}:`, err);
   });
 
@@ -3911,18 +3873,17 @@ export async function registerRoutes(
         console.log(`[startup] Detected ${interrupted.length} restart-interrupted session(s).`);
         for (const s of interrupted) {
           if (s.synthesizedOutput) {
-            // Task #1610: Route through canonical terminal writer so both status=completed_with_errors
-            // AND publication_state=advisory are set atomically. Direct db.update was a pre-#1610
-            // bypass that left publication_state=null.
-            const { writeCanonicalTerminalStatus: _startupCanonWrite1 } = await import("./lib/runtime/four-layer-contract");
-            await _startupCanonWrite1({
+            const rescueReceiptConfirmed = await persistStartupAdvisoryReceipt({
               sessionId: s.id,
-              reason: "certification_block",
-              inputs: { hasDeliverable: true, hardWithheld: false, certificationBlocked: true, infrastructureFailed: false },
-              storage,
-            }).catch((writeErr: unknown) => {
-              console.error(`[startup] Session ${s.id}: Canonical interrupted rescue write failed — session may remain stuck:`, writeErr instanceof Error ? writeErr.message : String(writeErr));
+              reason: "STARTUP_INTERRUPTED_SYNTHESIS_RESCUE_ADVISORY_CEILING",
             });
+            if (!rescueReceiptConfirmed) {
+              console.error(
+                `[startup] Session ${s.id}: interrupted synthesis rescue receipt was not confirmed; ` +
+                `success audit suppressed`,
+              );
+              continue;
+            }
             console.log(`[startup] Session ${s.id}: Interrupted session has synthesis output — rescued as completed_with_errors (canonical)`);
             await storage.createAuditLog({
               sessionId: s.id,
@@ -3938,36 +3899,28 @@ export async function registerRoutes(
             hasProgress = execs.length > 0;
           }
           if (hasProgress) {
-            const logs = await storage.getAuditLogs(s.id, 200);
-            const inputLog = logs.find(l => l.action === "session_input");
-            if (inputLog?.prompt) {
+            const recoveredInput = await recoverDurableSessionInput(s.id);
+            if (recoveredInput.input) {
               const provider = (s.provider as string) || "openai";
-              sessionsToAutoResume.push({ session: s, input: inputLog.prompt, provider });
+              sessionsToAutoResume.push({ session: s, input: recoveredInput.input, provider });
               console.log(`[startup] Session ${s.id}: Collected for auto-resume from phase ${s.currentPhaseIndex}`);
               continue;
             } else {
               console.warn(`[startup] Session ${s.id}: Has progress but no recoverable input — closing canonically`);
             }
           }
-          // Task #1626: session is in `interrupted` status (set by detectAndMarkInterruptedSessions).
-          // ensureCanonicalTerminalClosure won't act on `interrupted` status, so use
-          // writeCanonicalTerminalStatus directly after a re-read idempotency guard.
-          {
-            const currentSess = await storage.getSession(s.id).catch(() => null);
-            const alreadyClosed = currentSess &&
-              typeof currentSess.publicationState === "string" &&
-              currentSess.publicationState.length > 0;
-            if (!alreadyClosed) {
-              const { writeCanonicalTerminalStatus: _startupCanonWriteInterrupted } = await import("./lib/runtime/four-layer-contract");
-              await _startupCanonWriteInterrupted({
-                sessionId: s.id,
-                reason: "infrastructure_failure",
-                inputs: { hasDeliverable: false, hardWithheld: false, certificationBlocked: false, infrastructureFailed: true },
-                storage,
-              }).catch((writeErr: unknown) => {
-                console.error(`[startup] Session ${s.id}: Interrupted-session canonical closure failed:`, writeErr instanceof Error ? writeErr.message : String(writeErr));
-              });
-            }
+          const interruptedFailureReceiptConfirmed = await persistRouteFailureReceipt({
+            sessionId: s.id,
+            source: "startup.interrupted_session",
+            reason: "RestartInterruptedSession: no recoverable input or deliverable",
+            phaseIndex: s.currentPhaseIndex ?? 0,
+          });
+          if (!interruptedFailureReceiptConfirmed) {
+            console.error(
+              `[startup] Session ${s.id}: interrupted-session failure receipt was not confirmed; ` +
+              `refund and success audit suppressed`,
+            );
+            continue;
           }
           if (!refundedSessionIds.has(s.id)) {
             await storage.restoreSessionCredits(s.id);
@@ -4013,15 +3966,18 @@ export async function registerRoutes(
             sessionsAlreadyProcessed++;
             continue;
           }
-          const { writeCanonicalTerminalStatus: _startupCanonWrite2 } = await import("./lib/runtime/four-layer-contract");
-          await _startupCanonWrite2({
+          const rescueReceiptConfirmed = await persistStartupAdvisoryReceipt({
             sessionId: orphan.id,
-            reason: "certification_block",
-            inputs: { hasDeliverable: true, hardWithheld: false, certificationBlocked: true, infrastructureFailed: false },
-            storage,
-          }).catch((writeErr: unknown) => {
-            console.error(`[startup] Session ${orphan.id}: Canonical orphan synthesis rescue write failed:`, writeErr instanceof Error ? writeErr.message : String(writeErr));
+            reason: "STARTUP_ORPHAN_SYNTHESIS_RESCUE_ADVISORY_CEILING",
           });
+          if (!rescueReceiptConfirmed) {
+            console.error(
+              `[startup] Session ${orphan.id}: orphan synthesis rescue receipt was not confirmed; ` +
+              `success audit suppressed`,
+            );
+            sessionsAlreadyProcessed++;
+            continue;
+          }
           console.log(`[startup] Session ${orphan.id}: Synthesis already complete — rescued as completed_with_errors (canonical)`);
           await storage.createAuditLog({
             sessionId: orphan.id,
@@ -4037,9 +3993,8 @@ export async function registerRoutes(
         const hasProgress = orphan.currentPhaseIndex > 0 || execs.length > 0;
 
         if (hasProgress) {
-          const logs = await storage.getAuditLogs(orphan.id, 200);
-          const inputLog = logs.find(l => l.action === "session_input");
-          if (inputLog?.prompt) {
+          const recoveredInput = await recoverDurableSessionInput(orphan.id);
+          if (recoveredInput.input) {
             const provider = (orphan.provider as string) || "openai";
             // Conditional write: only transition if still in a live state.
             const transitioned = await db.update(sessions)
@@ -4051,7 +4006,7 @@ export async function registerRoutes(
               sessionsAlreadyProcessed++;
               continue;
             }
-            sessionsToAutoResume.push({ session: { ...orphan, status: "interrupted" }, input: inputLog.prompt, provider });
+            sessionsToAutoResume.push({ session: { ...orphan, status: "interrupted" }, input: recoveredInput.input, provider });
             console.log(`[startup] Session ${orphan.id}: Collected for auto-resume from phase ${orphan.currentPhaseIndex} (${execs.length} passed)`);
             sessionsActedOn++;
             continue;
@@ -4070,7 +4025,7 @@ export async function registerRoutes(
             // Any skip reason means we did not act on this session — do not fall through to
             // refund/audit (which should only run when a state transition was actually made).
             // Distinguish "already closed by prior sweep" (clean) from other skip reasons (warning).
-            if (closureResult.skipped) {
+            if (closureResult.persisted !== true) {
               const alreadyClosed =
                 closureResult.skipReason === "publication_state_non_null" ||
                 closureResult.skipReason === "terminal_state_locked" ||
@@ -4204,25 +4159,19 @@ export async function registerRoutes(
         const protocols = await storage.getProtocols();
         if (!protocols.length) {
           console.error(`[startup] No protocols found — cannot auto-resume. Closing canonically for all ${sessionsToAutoResume.length} session(s).`);
-          // Task #1626: sessions were already transitioned to `interrupted` (the transient marker at
-          // lines 3305-3308). ensureCanonicalTerminalClosure won't act on `interrupted` status, so
-          // use writeCanonicalTerminalStatus directly after a re-read idempotency guard to avoid
-          // overwriting sessions that were already closed by a concurrent sweep.
-          const { writeCanonicalTerminalStatus: _startupCanonWriteNoProto } = await import("./lib/runtime/four-layer-contract");
           for (const { session: s } of sessionsToAutoResume) {
-            const currentSession = await storage.getSession(s.id).catch(() => null);
-            const alreadyClosed = currentSession &&
-              typeof currentSession.publicationState === "string" &&
-              currentSession.publicationState.length > 0;
-            if (!alreadyClosed) {
-              await _startupCanonWriteNoProto({
-                sessionId: s.id,
-                reason: "infrastructure_failure",
-                inputs: { hasDeliverable: false, hardWithheld: false, certificationBlocked: false, infrastructureFailed: true },
-                storage,
-              }).catch((writeErr: unknown) => {
-                console.error(`[startup] Session ${s.id}: No-protocol canonical closure failed:`, writeErr instanceof Error ? writeErr.message : String(writeErr));
-              });
+            const terminalReceiptConfirmed = await persistRouteFailureReceipt({
+              sessionId: s.id,
+              source: "startup.no_protocol_available",
+              reason: "StartupAutoResumeFailed: no protocol available",
+              phaseIndex: s.currentPhaseIndex ?? 0,
+            });
+            if (!terminalReceiptConfirmed) {
+              console.error(
+                `[startup] Session ${s.id}: no-protocol failure receipt was not confirmed; ` +
+                `refund and success audit suppressed`,
+              );
+              continue;
             }
             if (!refundedSessionIds.has(s.id)) {
               await storage.restoreSessionCredits(s.id);
@@ -4295,13 +4244,23 @@ export async function registerRoutes(
               // so ensureCanonicalTerminalClosure will act on it. If the session was already closed
               // by a concurrent path, the idempotency re-read inside the closure function skips safely.
               try {
-                await ensureCanonicalTerminalClosure({
+                const closureResult = await ensureCanonicalTerminalClosure({
                   sessionId: s.id,
                   reason: "startup_resume_failed",
                   source: "startup_auto_resume_loop_catch",
                   originalError: err instanceof Error ? err : new Error(String(err)),
                   phaseIndex: s.currentPhaseIndex ?? 0,
-                }).catch(ce => console.error(`[startup] ensureCanonicalTerminalClosure failed for session ${s.id}:`, ce));
+                }).catch(ce => {
+                  console.error(`[startup] ensureCanonicalTerminalClosure failed for session ${s.id}:`, ce);
+                  return null;
+                });
+                if (closureResult?.persisted !== true) {
+                  console.error(
+                    `[startup] Session ${s.id}: auto-resume-loop failure receipt was not confirmed; ` +
+                    `refund and success audit suppressed`,
+                  );
+                  return;
+                }
                 if (!refundedSessionIds.has(s.id)) {
                   await storage.restoreSessionCredits(s.id);
                   refundedSessionIds.add(s.id);
@@ -4332,25 +4291,24 @@ export async function registerRoutes(
               console.error(`[startup] ensureCanonicalTerminalClosure failed for session ${s.id}:`, ce);
               return { skipped: true, skipReason: "closure_threw", persisted: false, attempted: false, publicationState: undefined };
             });
-            // Belt-and-suspenders: if the session was in `interrupted` status (the in_progress
-            // write failed), ensureCanonicalTerminalClosure skips with non_intervening_status.
-            // Use writeCanonicalTerminalStatus directly after re-read guard in that case.
+            let terminalReceiptConfirmed = closureResult.persisted === true;
+            // If the transition to in_progress failed, the session is still the
+            // recoverable `interrupted` marker that terminal-closure intentionally
+            // ignores. Close it through the same receipt-bearing non-delivery writer.
             if (closureResult.skipped && closureResult.skipReason === "non_intervening_status") {
-              const currentSess = await storage.getSession(s.id).catch(() => null);
-              const alreadyClosed = currentSess &&
-                typeof currentSess.publicationState === "string" &&
-                currentSess.publicationState.length > 0;
-              if (!alreadyClosed) {
-                const { writeCanonicalTerminalStatus: _startupCanonWriteSetupFail } = await import("./lib/runtime/four-layer-contract");
-                await _startupCanonWriteSetupFail({
-                  sessionId: s.id,
-                  reason: "infrastructure_failure",
-                  inputs: { hasDeliverable: false, hardWithheld: false, certificationBlocked: false, infrastructureFailed: true },
-                  storage,
-                }).catch((writeErr: unknown) => {
-                  console.error(`[startup] Session ${s.id}: Setup-fail fallback canonical write failed:`, writeErr instanceof Error ? writeErr.message : String(writeErr));
-                });
-              }
+              terminalReceiptConfirmed = await persistRouteFailureReceipt({
+                sessionId: s.id,
+                source: "startup.auto_resume_setup_catch",
+                reason: `StartupAutoResumeSetupFailed: ${String(resumeErr)}`,
+                phaseIndex: s.currentPhaseIndex ?? 0,
+              });
+            }
+            if (!terminalReceiptConfirmed) {
+              console.error(
+                `[startup] Session ${s.id}: auto-resume setup failure receipt was not confirmed; ` +
+                `refund and success audit suppressed`,
+              );
+              continue;
             }
             if (!refundedSessionIds.has(s.id)) {
               await storage.restoreSessionCredits(s.id);
@@ -4373,22 +4331,20 @@ export async function registerRoutes(
       // publication_state=null indefinitely.
       if (sessionsToAutoResume.length > 0) {
         console.error(`[startup] Outer catch: closing ${sessionsToAutoResume.length} queued-but-unlaunched session(s) canonically`);
-        const { writeCanonicalTerminalStatus: _startupCanonWriteOuterCatch } = await import("./lib/runtime/four-layer-contract").catch(() => null) ?? { writeCanonicalTerminalStatus: null };
         for (const { session: s } of sessionsToAutoResume) {
           try {
-            // Re-read before writing: skip if already closed by a concurrent path.
-            const currentSess = await storage.getSession(s.id).catch(() => null);
-            const alreadyClosed = currentSess &&
-              typeof currentSess.publicationState === "string" &&
-              currentSess.publicationState.length > 0;
-            if (alreadyClosed) continue;
-            if (_startupCanonWriteOuterCatch) {
-              await _startupCanonWriteOuterCatch({
-                sessionId: s.id,
-                reason: "infrastructure_failure",
-                inputs: { hasDeliverable: false, hardWithheld: false, certificationBlocked: false, infrastructureFailed: true },
-                storage,
-              });
+            const terminalReceiptConfirmed = await persistRouteFailureReceipt({
+              sessionId: s.id,
+              source: "startup.outer_catch",
+              reason: "StartupOuterCatch: session queued but never launched",
+              phaseIndex: s.currentPhaseIndex ?? 0,
+            });
+            if (!terminalReceiptConfirmed) {
+              console.error(
+                `[startup] Outer catch: session ${s.id} failure receipt was not confirmed; ` +
+                `refund and success audit suppressed`,
+              );
+              continue;
             }
             if (!refundedSessionIds.has(s.id)) {
               await storage.restoreSessionCredits(s.id);
@@ -4985,9 +4941,9 @@ export async function registerRoutes(
                 source: "stuck_session_watchdog",
               }).catch((closureErr) => {
                 console.error(`[WATCHDOG] stale-liveness terminal claim/closure failed for session ${s.id}:`, closureErr);
-                return { claimed: false, closure: null };
+                return { claimed: false, terminalized: false, closure: null };
               });
-              if (!_staleRestartClaim.claimed) continue;
+              if (!_staleRestartClaim.terminalized) continue;
               await storage.createAuditLog({
                 sessionId: s.id,
                 action: "stuck_session_auto_failed",
@@ -5062,9 +5018,9 @@ export async function registerRoutes(
               source: "stuck_session_watchdog_escalation",
             }).catch((closureErr) => {
               console.error(`[WATCHDOG] stale-liveness escalation claim/closure failed for session ${s.id}:`, closureErr);
-              return { claimed: false, closure: null };
+              return { claimed: false, terminalized: false, closure: null };
             });
-            if (!_escalationClaim.claimed) continue;
+            if (!_escalationClaim.terminalized) continue;
             const _escalationClosureResult = _escalationClaim.closure;
             await storage.createAuditLog({
               sessionId: s.id,
@@ -5491,34 +5447,19 @@ export async function registerRoutes(
             // Break the loop by stamping the CPA compat flag then permanently abandoning.
             if (_phaseHeartbeatAge > PERMANENT_ABANDON_MS) {
               try {
-                // Pre-CPA-V1 dead session that will never have a canonicalPublicationDecisionId.
-                // The only code path that accepts canonicalPublicationCompatibility in the PAYLOAD
-                // (satisfying the persistTerminalTruthAtomic CPA check) is to call it directly.
-                // v2RouteTerminal → persistTerminalOutcome builds the payload internally without
-                // the compat flag, so all higher-level helpers (_markFT, _markFR) are permanently
-                // blocked for these sessions. Call persistTerminalTruthAtomic directly.
                 const _abandonedAt = new Date().toISOString();
-                // terminal-write-allow: direct persistTerminalTruthAtomic call — canonical V2 chokepoint; pre-CPA-V1 dead session permanent abandonment path requires calling it directly (higher-level helpers _markFT/_markFR are permanently blocked for legacy sessions without canonicalPublicationCompatibility in their payload)
-                await storage.persistTerminalTruthAtomic({
+                const _abandonReason =
+                  `Pre-CPA-V1 dead session — permanently abandoned after ` +
+                  `${Math.round(_phaseHeartbeatAge / 60000)} min with zero phase progress.`;
+                const _terminalReceiptConfirmed = await persistRouteFailureReceipt({
                   sessionId: s.id,
-                  publicationState: "failed",
-                  publicationReasonCode: "FAILED_TERMINAL",
-                  synthValidationState: "FAILED",
-                  advisoryReason: null,
-                  withholdReason: null,
-                  finalAnswer: null,
-                  finalStatus: "failed",
-                  outputStatus: "failed",
-                  failureReason: `Pre-CPA-V1 dead session — permanently abandoned after ${Math.round(_phaseHeartbeatAge / 60000)} min with zero phase progress.`,
-                  targetStatus: "failed",
-                  mirror: {
-                    publicationState: "failed",
-                    terminalClass: "failed_terminal",
-                    failedTerminalAt: _abandonedAt,
-                    canonicalPublicationCompatibility: "legacy_or_resumed_session",
-                  },
-                  canonicalPublicationCompatibility: "legacy_or_resumed_session",
+                  source: "startup_watchdog_ancient_session_abandonment",
+                  reason: _abandonReason,
+                  phaseIndex: 0,
                 });
+                if (!_terminalReceiptConfirmed) {
+                  throw new Error("terminal decision receipt was not confirmed");
+                }
                 await storage.createAuditLog({
                   sessionId: s.id,
                   action: "watchdog_ancient_session_permanently_abandoned",
@@ -5882,59 +5823,17 @@ export async function registerRoutes(
               },
             });
             if (s.userSessionId) {
-              const userSess = await storage.getUserSessionById(s.userSessionId).catch(() => null);
-              let unmarkFailed = false;
-              const wasMarked = userSess?.sessionToken
-                ? await storage.tryUnmarkSessionTokenUsed(userSess.sessionToken).catch(err => {
-                    unmarkFailed = true;
-                    console.error(`[GHOST-WATCHDOG] Session ${s.id}: credit_restoration_failed — tryUnmarkSessionTokenUsed (stage=no_input_recorded):`, err);
-                    storage.createAuditLog({ sessionId: s.id, action: "credit_restoration_failed", details: { stage: "ghost_session_no_input_recorded", operation: "tryUnmarkSessionTokenUsed", deliveryState: "no_artifact", error: String(err) } }).catch(auditErr => console.error(`[GHOST-WATCHDOG] Session ${s.id}: audit log write failed:`, auditErr));
-                    return false;
-                  })
-                : false;
-              if (!wasMarked) {
-                if (!unmarkFailed && userSess?.sessionToken) {
-                  await storage.createAuditLog({
-                    sessionId: s.id,
-                    action: "ghost_credit_restoration_suppressed",
-                    details: {
-                      stage: "ghost_session_no_input_recorded",
-                      reason: "session_token_already_unmarked",
-                      userSessionId: userSess.id,
-                      accountId: userSess.accountId ?? null,
-                      inviteCodeId: userSess.inviteCodeId ?? null,
-                    },
-                  }).catch(() => undefined);
-                }
-              } else {
-                // Task #2502: write a durable pre-attempt audit row before credit restoration so
-                // any partial failure (e.g. DB drop after the terminal write but before both
-                // restore calls complete) is observable in the audit log, not only on failure.
+              const restored = await storage.restoreSessionCredits(s.id, "ghost_session_no_input_recorded").catch(err => {
+                console.error(`[GHOST-WATCHDOG] Session ${s.id}: credit_restoration_failed — restoreSessionCredits (stage=no_input_recorded):`, err);
+                storage.createAuditLog({ sessionId: s.id, action: "credit_restoration_failed", details: { stage: "ghost_session_no_input_recorded", operation: "restoreSessionCredits", deliveryState: "no_artifact", error: String(err) } }).catch(auditErr => console.error(`[GHOST-WATCHDOG] Session ${s.id}: audit log write failed:`, auditErr));
+                return false;
+              });
+              if (!restored) {
                 await storage.createAuditLog({
                   sessionId: s.id,
-                  action: "credit_restoration_initiated",
-                  details: {
-                    stage: "ghost_session_no_input_recorded",
-                    hasToken: !!userSess?.sessionToken,
-                    hasInviteCode: !!userSess?.inviteCodeId,
-                    extraCreditCost: s.reasoningEscalationOptIn ? REASONING_ESCALATION_EXTRA_CREDIT_COST : 0,
-                  },
-                }).catch(auditErr => console.error(`[GHOST-WATCHDOG] Session ${s.id}: pre-attempt audit log write failed:`, auditErr));
-                // Task #2268: s.reasoningEscalationOptIn is the DB-persisted per-run choice
-                // for THIS session (this watchdog spans multiple sessions/handlers, so it
-                // must read the column rather than rely on a request-scoped closure var).
-                const ghostExtraCost = s.reasoningEscalationOptIn ? REASONING_ESCALATION_EXTRA_CREDIT_COST : 0;
-                if (userSess?.accountId) {
-                  await storage.addAccountRunBalance(userSess.accountId, 1 + ghostExtraCost).catch(err => {
-                    console.error(`[GHOST-WATCHDOG] Session ${s.id}: credit_restoration_failed — addAccountRunBalance (stage=no_input_recorded):`, err);
-                    storage.createAuditLog({ sessionId: s.id, action: "credit_restoration_failed", details: { stage: "ghost_session_no_input_recorded", operation: "addAccountRunBalance", deliveryState: "no_artifact", error: String(err) } }).catch(auditErr => console.error(`[GHOST-WATCHDOG] Session ${s.id}: audit log write failed:`, auditErr));
-                  });
-                } else if (userSess?.inviteCodeId) {
-                  await storage.restoreRunCredits(userSess.inviteCodeId, undefined, ghostExtraCost).catch(err => {
-                    console.error(`[GHOST-WATCHDOG] Session ${s.id}: credit_restoration_failed — restoreRunCredits (stage=no_input_recorded):`, err);
-                    storage.createAuditLog({ sessionId: s.id, action: "credit_restoration_failed", details: { stage: "ghost_session_no_input_recorded", operation: "restoreRunCredits", deliveryState: "no_artifact", error: String(err) } }).catch(auditErr => console.error(`[GHOST-WATCHDOG] Session ${s.id}: audit log write failed:`, auditErr));
-                  });
-                }
+                  action: "ghost_credit_restoration_suppressed",
+                  details: { stage: "ghost_session_no_input_recorded", reason: "session_bound_refund_not_committed" },
+                }).catch(() => undefined);
               }
             } // end if (s.userSessionId)
             } // end else (deliveryState !== "processing")
@@ -6001,57 +5900,17 @@ export async function registerRoutes(
                 },
               });
               if (s.userSessionId) {
-                const userSess = await storage.getUserSessionById(s.userSessionId).catch(() => null);
-                let unmarkFailed = false;
-                const wasMarked = userSess?.sessionToken
-                  ? await storage.tryUnmarkSessionTokenUsed(userSess.sessionToken).catch(err => {
-                      unmarkFailed = true;
-                      console.error(`[GHOST-WATCHDOG] Session ${s.id}: credit_restoration_failed — tryUnmarkSessionTokenUsed (stage=execution_pipeline_stalled):`, err);
-                      storage.createAuditLog({ sessionId: s.id, action: "credit_restoration_failed", details: { stage: "ghost_session_execution_pipeline_stalled", operation: "tryUnmarkSessionTokenUsed", deliveryState: "no_artifact", error: String(err) } }).catch(auditErr => console.error(`[GHOST-WATCHDOG] Session ${s.id}: audit log write failed:`, auditErr));
-                      return false;
-                    })
-                  : false;
-                if (!wasMarked) {
-                  if (!unmarkFailed && userSess?.sessionToken) {
-                    await storage.createAuditLog({
-                      sessionId: s.id,
-                      action: "ghost_credit_restoration_suppressed",
-                      details: {
-                        stage: "ghost_session_execution_pipeline_stalled",
-                        reason: "session_token_already_unmarked",
-                        userSessionId: userSess.id,
-                        accountId: userSess.accountId ?? null,
-                        inviteCodeId: userSess.inviteCodeId ?? null,
-                      },
-                    }).catch(() => undefined);
-                  }
-                } else {
-                  // Task #2502: write a durable pre-attempt audit row before credit restoration so
-                  // any partial failure (e.g. DB drop after the terminal write but before both
-                  // restore calls complete) is observable in the audit log, not only on failure.
+                const restored = await storage.restoreSessionCredits(s.id, "ghost_session_execution_pipeline_stalled").catch(err => {
+                  console.error(`[GHOST-WATCHDOG] Session ${s.id}: credit_restoration_failed — restoreSessionCredits (stage=execution_pipeline_stalled):`, err);
+                  storage.createAuditLog({ sessionId: s.id, action: "credit_restoration_failed", details: { stage: "ghost_session_execution_pipeline_stalled", operation: "restoreSessionCredits", deliveryState: "no_artifact", error: String(err) } }).catch(auditErr => console.error(`[GHOST-WATCHDOG] Session ${s.id}: audit log write failed:`, auditErr));
+                  return false;
+                });
+                if (!restored) {
                   await storage.createAuditLog({
                     sessionId: s.id,
-                    action: "credit_restoration_initiated",
-                    details: {
-                      stage: "ghost_session_execution_pipeline_stalled",
-                      hasToken: !!userSess?.sessionToken,
-                      hasInviteCode: !!userSess?.inviteCodeId,
-                      extraCreditCost: s.reasoningEscalationOptIn ? REASONING_ESCALATION_EXTRA_CREDIT_COST : 0,
-                    },
-                  }).catch(auditErr => console.error(`[GHOST-WATCHDOG] Session ${s.id}: pre-attempt audit log write failed:`, auditErr));
-                  // Task #2268: see comment above — read the persisted column, not a closure var.
-                  const ghostExtraCost = s.reasoningEscalationOptIn ? REASONING_ESCALATION_EXTRA_CREDIT_COST : 0;
-                  if (userSess?.accountId) {
-                    await storage.addAccountRunBalance(userSess.accountId, 1 + ghostExtraCost).catch(err => {
-                      console.error(`[GHOST-WATCHDOG] Session ${s.id}: credit_restoration_failed — addAccountRunBalance (stage=execution_pipeline_stalled):`, err);
-                      storage.createAuditLog({ sessionId: s.id, action: "credit_restoration_failed", details: { stage: "ghost_session_execution_pipeline_stalled", operation: "addAccountRunBalance", deliveryState: "no_artifact", error: String(err) } }).catch(auditErr => console.error(`[GHOST-WATCHDOG] Session ${s.id}: audit log write failed:`, auditErr));
-                    });
-                  } else if (userSess?.inviteCodeId) {
-                    await storage.restoreRunCredits(userSess.inviteCodeId, undefined, ghostExtraCost).catch(err => {
-                      console.error(`[GHOST-WATCHDOG] Session ${s.id}: credit_restoration_failed — restoreRunCredits (stage=execution_pipeline_stalled):`, err);
-                      storage.createAuditLog({ sessionId: s.id, action: "credit_restoration_failed", details: { stage: "ghost_session_execution_pipeline_stalled", operation: "restoreRunCredits", deliveryState: "no_artifact", error: String(err) } }).catch(auditErr => console.error(`[GHOST-WATCHDOG] Session ${s.id}: audit log write failed:`, auditErr));
-                    });
-                  }
+                    action: "ghost_credit_restoration_suppressed",
+                    details: { stage: "ghost_session_execution_pipeline_stalled", reason: "session_bound_refund_not_committed" },
+                  }).catch(() => undefined);
                 }
               } // end if (s.userSessionId)
             }
@@ -6134,57 +5993,17 @@ export async function registerRoutes(
                   // write race. Direct ownership from withholdSession().applied is the
                   // correct signal — a post-write DB re-read cannot distinguish this
                   // watchdog from a finalization-gate that raced and terminated first.
-                  const userSess = await storage.getUserSessionById(s.userSessionId).catch(() => null);
-                  let unmarkFailed = false;
-                  const wasMarked = userSess?.sessionToken
-                    ? await storage.tryUnmarkSessionTokenUsed(userSess.sessionToken).catch(err => {
-                        unmarkFailed = true;
-                        console.error(`[GHOST-WATCHDOG] Session ${s.id}: credit_restoration_failed — tryUnmarkSessionTokenUsed (stage=mid_run_stalled):`, err);
-                        storage.createAuditLog({ sessionId: s.id, action: "credit_restoration_failed", details: { stage: "ghost_session_mid_run_stalled", operation: "tryUnmarkSessionTokenUsed", deliveryState: "no_artifact", error: String(err) } }).catch(auditErr => console.error(`[GHOST-WATCHDOG] Session ${s.id}: audit log write failed:`, auditErr));
-                        return false;
-                      })
-                    : false;
-                  if (!wasMarked) {
-                    if (!unmarkFailed && userSess?.sessionToken) {
-                      await storage.createAuditLog({
-                        sessionId: s.id,
-                        action: "ghost_credit_restoration_suppressed",
-                        details: {
-                          stage: "ghost_session_mid_run_stalled",
-                          reason: "session_token_already_unmarked",
-                          userSessionId: userSess.id,
-                          accountId: userSess.accountId ?? null,
-                          inviteCodeId: userSess.inviteCodeId ?? null,
-                        },
-                      }).catch(() => undefined);
-                    }
-                  } else {
-                    // Task #2501: write a durable pre-attempt audit row before credit restoration so
-                    // any partial failure (e.g. DB drop after the terminal write but before both
-                    // restore calls complete) is observable in the audit log, not only on failure.
+                  const restored = await storage.restoreSessionCredits(s.id, "ghost_session_mid_run_stalled").catch(err => {
+                    console.error(`[GHOST-WATCHDOG] Session ${s.id}: credit_restoration_failed — restoreSessionCredits (stage=mid_run_stalled):`, err);
+                    storage.createAuditLog({ sessionId: s.id, action: "credit_restoration_failed", details: { stage: "ghost_session_mid_run_stalled", operation: "restoreSessionCredits", deliveryState: "no_artifact", error: String(err) } }).catch(auditErr => console.error(`[GHOST-WATCHDOG] Session ${s.id}: audit log write failed:`, auditErr));
+                    return false;
+                  });
+                  if (!restored) {
                     await storage.createAuditLog({
                       sessionId: s.id,
-                      action: "credit_restoration_initiated",
-                      details: {
-                        stage: "ghost_session_mid_run_stalled",
-                        hasToken: !!userSess?.sessionToken,
-                        hasInviteCode: !!userSess?.inviteCodeId,
-                        extraCreditCost: s.reasoningEscalationOptIn ? REASONING_ESCALATION_EXTRA_CREDIT_COST : 0,
-                      },
-                    }).catch(auditErr => console.error(`[GHOST-WATCHDOG] Session ${s.id}: pre-attempt audit log write failed:`, auditErr));
-                    // Task #2268: read the persisted column for this session's extra cost, not a closure var.
-                    const ghostExtraCost = s.reasoningEscalationOptIn ? REASONING_ESCALATION_EXTRA_CREDIT_COST : 0;
-                    if (userSess?.accountId) {
-                      await storage.addAccountRunBalance(userSess.accountId, 1 + ghostExtraCost).catch(err => {
-                        console.error(`[GHOST-WATCHDOG] Session ${s.id}: credit_restoration_failed — addAccountRunBalance (stage=mid_run_stalled):`, err);
-                        storage.createAuditLog({ sessionId: s.id, action: "credit_restoration_failed", details: { stage: "ghost_session_mid_run_stalled", operation: "addAccountRunBalance", deliveryState: "no_artifact", error: String(err) } }).catch(auditErr => console.error(`[GHOST-WATCHDOG] Session ${s.id}: audit log write failed:`, auditErr));
-                      });
-                    } else if (userSess?.inviteCodeId) {
-                      await storage.restoreRunCredits(userSess.inviteCodeId, undefined, ghostExtraCost).catch(err => {
-                        console.error(`[GHOST-WATCHDOG] Session ${s.id}: credit_restoration_failed — restoreRunCredits (stage=mid_run_stalled):`, err);
-                        storage.createAuditLog({ sessionId: s.id, action: "credit_restoration_failed", details: { stage: "ghost_session_mid_run_stalled", operation: "restoreRunCredits", deliveryState: "no_artifact", error: String(err) } }).catch(auditErr => console.error(`[GHOST-WATCHDOG] Session ${s.id}: audit log write failed:`, auditErr));
-                      });
-                    }
+                      action: "ghost_credit_restoration_suppressed",
+                      details: { stage: "ghost_session_mid_run_stalled", reason: "session_bound_refund_not_committed" },
+                    }).catch(() => undefined);
                   }
                 }
               }
@@ -6844,6 +6663,12 @@ export async function registerRoutes(
       res.json({ purged: true, sessionId, ipBanned });
     } catch (err: any) {
       console.error(`[PURGE] Failed to purge session ${req.params.id}:`, err);
+      if (err?.code === "SESSION_FINANCIAL_PURGE_FORBIDDEN") {
+        return res.status(409).json({
+          code: err.code,
+          message: "Session cannot be purged because its parse-run financial ledger must be retained.",
+        });
+      }
       res.status(500).json({ message: "Internal server error." });
     }
   });
@@ -6890,6 +6715,12 @@ export async function registerRoutes(
       const summary = await storage.deleteSessionSafely(sessionId);
       res.json(summary);
     } catch (err: any) {
+      if (err?.code === "SESSION_FINANCIAL_PURGE_FORBIDDEN") {
+        return res.status(409).json({
+          code: err.code,
+          message: "Session cannot be deleted because immutable financial authority must be retained.",
+        });
+      }
       if (err?.code === "23503") {
         let restrictedBy: string[] | undefined;
         try {
@@ -9937,7 +9768,6 @@ export async function registerRoutes(
     try {
       if (!(await requireSessionToken(req, res))) return;
       const { userSession: stopUserSession, isAdmin: stopIsAdmin } = await getAuthorizedUserSession(req);
-      const stopToken = getSessionToken(req);
       const sessionId = Number(req.params.id);
       const session = await storage.getSession(sessionId);
       const stopOwnsSession = stopIsAdmin
@@ -9953,32 +9783,45 @@ export async function registerRoutes(
       const stopIp = (req.headers["x-forwarded-for"] as string | undefined)?.split(",")[0]?.trim() ?? req.socket.remoteAddress ?? "unknown";
       const stopUserAgent = req.headers["user-agent"] ?? "unknown";
       const stopReferer = req.headers["referer"] ?? req.headers["referrer"] ?? "none";
-      console.log(`[STOP] Session ${sessionId} cancelled — ip=${stopIp} ua="${stopUserAgent}" referer="${stopReferer}" phase=${session.currentPhaseIndex} admin=${stopIsAdmin}`);
+      console.log(`[STOP] Session ${sessionId} stop requested — ip=${stopIp} ua="${stopUserAgent}" referer="${stopReferer}" phase=${session.currentPhaseIndex} admin=${stopIsAdmin}`);
 
-      await storage.updateSessionStatus(sessionId, "cancelled", session.currentPhaseIndex);
+      const phaseExecs = await storage.getPhaseExecutions(sessionId);
+      const anyPassed = phaseExecs.some(e => e.status === "passed");
+      const closure = await ensureCanonicalTerminalClosure({
+        sessionId,
+        reason: "user_requested_stop",
+        source: anyPassed ? "public_stop_after_partial_work" : "public_stop_zero_work",
+        phaseIndex: session.currentPhaseIndex,
+        originalError: new Error("User requested that execution stop."),
+      });
+      if (!closure.persisted) {
+        return res.status(409).json({
+          code: "STOP_TERMINAL_DECISION_NOT_COMMITTED",
+          message: "The stop could not be committed safely. The session was not refunded.",
+        });
+      }
 
-      if (stopToken) {
-        const phaseExecs = await storage.getPhaseExecutions(sessionId);
-        const anyPassed = phaseExecs.some(e => e.status === "passed");
-        if (!anyPassed) {
-          const wasMarked = await storage.tryUnmarkSessionTokenUsed(stopToken).catch(err => { console.error(`[SPINE] Failed to unmark session token:`, err); return false; });
-          if (wasMarked && stopUserSession?.inviteCodeId) {
-            // Task #2268: session.reasoningEscalationOptIn is the DB-persisted per-run
-            // choice — read from the session row (not a closure var) since this handler
-            // is reached independently of the run-creation request.
-            const stopExtraCost = session.reasoningEscalationOptIn ? REASONING_ESCALATION_EXTRA_CREDIT_COST : 0;
-            await storage.restoreRunCredits(stopUserSession.inviteCodeId, undefined, stopExtraCost).catch(err => console.error(`[SPINE] Failed to restore invite code credits:`, err));
-          }
-        } else {
-          const notifyEmail = session.notifyEmail ?? null;
-          if (notifyEmail) {
-            const completionEmailClaimed = await storage.createAuditLogIfAbsent({ sessionId, action: "completion_email_sent", details: { status: "cancelled", sentAt: Date.now(), via: "stop_endpoint" } });
-            if (completionEmailClaimed) {
-              sendCompletionNotification(sessionId, "cancelled", notifyEmail).catch(e =>
-                console.error(`[STOP] Failed to send cancellation email for session ${sessionId}:`, e)
-              );
-            }
-          }
+      // The terminal receipt fences further execution writes. Re-read passed
+      // work only after that durable fence; the pre-closure snapshot is not
+      // refund authority because a phase can settle while stop is racing it.
+      const settledPhaseExecs = await storage.getPhaseExecutions(sessionId);
+      const anyPassedAfterClosure = settledPhaseExecs.some(e => e.status === "passed");
+      if (session.publicRunClaimId && !anyPassedAfterClosure) {
+        const refunded = await storage.restoreSessionCredits(
+          sessionId,
+          "user_requested_stop_zero_work",
+          { requireZeroPassedWork: true },
+        ).catch(err => {
+          console.error(`[SPINE] Failed to restore exact session debit:`, err);
+          return false;
+        });
+        if (!refunded) {
+          return res.status(409).json({
+            code: "STOP_COMMITTED_REFUND_PENDING",
+            message: "The session was stopped, but the exact quota refund is still pending reconciliation.",
+            stopped: true,
+            refunded: false,
+          });
         }
       }
 
@@ -10148,7 +9991,7 @@ export async function registerRoutes(
 
       const isCompleted = ["completed", "hardlocked", "hardlocked_reviewable", "knowledge_gap"].includes(session.status);
       const sessionAI = (session.adaptiveIntelligence ?? {}) as Record<string, unknown>;
-      const certData = isCompleted && sessionAI.decisionValidityCertification
+      const certData = statusIsAdmin && isCompleted && sessionAI.decisionValidityCertification
         ? (sessionAI.decisionValidityCertification as {
             status: string;
             publicMessage: string;
@@ -10161,21 +10004,25 @@ export async function registerRoutes(
       // Task #521: deliveryState lets the frontend stop the timer at "delivered".
       // Task #1049: under V2 derive from publicationState (sole truth) instead
       // of sessionAI.deliveryState (which the V2 chokepoint no longer rewrites).
-      let deliveryState: string | null = null;
-      if (isTerminalOutcomeV2Enabled()) {
-        // V2: publicationState is sole truth; null means "not yet finalized".
-        const ps = (session.publicationState as string | null) ?? null;
-        if (ps === "certified") deliveryState = "delivered";
-        else if (ps === "advisory") deliveryState = "delivered_advisory";
-        else if (ps === "withheld") deliveryState = "withheld";
-        else if (ps === "failed") deliveryState = "failed_structural";
-        else deliveryState = null;
-      } else {
-        deliveryState = (sessionAI.deliveryState as string) || null;
+      const statusDelivery = isTerminal
+        ? await resolveCanonicalRoutePublicDelivery(session)
+        : null;
+      if (statusDelivery?.kind === "integrity_error") {
+        return sendCanonicalPublicDeliveryFailure(
+          res,
+          statusDelivery,
+          `auto-run-status:${sessionId}`,
+        );
       }
-      const deliveredAt = (sessionAI.deliveredAt as number) || null;
-      const isDelivered = deliveryState === "delivered" || deliveryState === "post_processing"
-        || deliveryState === "complete" || deliveryState === "complete_with_warnings";
+      const deliveryState: string | null = statusDelivery?.kind === "deliverable"
+        ? (statusDelivery.publicationState === "certified" ? "delivered" : "delivered_advisory")
+        : statusDelivery?.kind === "non_delivery"
+          ? (statusDelivery.publicationState === "withheld" ? "withheld" : "failed_structural")
+          : null;
+      const deliveredAt = statusDelivery?.kind === "deliverable" && session.terminalCommittedAt
+        ? new Date(session.terminalCommittedAt).getTime()
+        : null;
+      const isDelivered = statusDelivery?.kind === "deliverable";
 
       // Task #905: piggyback the structured progress event stream + timing
       // milestones onto the existing 3s status poll. The `since` query param
@@ -10191,13 +10038,32 @@ export async function registerRoutes(
         const sinceRaw = req.query.since;
         const since = typeof sinceRaw === "string" ? Number(sinceRaw) : undefined;
         const sinceSafe = Number.isFinite(since) ? (since as number) : undefined;
-        progressEvents = progressStream.getEvents(sessionId, sinceSafe);
+        progressEvents = progressStream.getEvents(sessionId, sinceSafe).map((event) => ({
+          sessionId: event.sessionId,
+          eventType: event.eventType,
+          timestamp: event.timestamp,
+          monotonicMs: event.monotonicMs,
+          phaseId: event.phaseId,
+          phaseName: event.phaseName,
+          status: event.status,
+          attempt: event.attempt,
+          timingMs: event.timingMs,
+        }));
         progressTimings = progressStream.getTimings(sessionId);
         progressTerminal = progressStream.isTerminal(sessionId);
-        // Draft synthesis is *preview only*. The route surfaces it under a
-        // distinct `draftSynthesis` field so the frontend cannot accidentally
-        // bind it to the canonical final-answer field.
-        draftSynthesis = getDraftSynthesisState(sessionId);
+        const draft = getDraftSynthesisState(sessionId);
+        // Draft sections contain header lines copied from raw phase output.
+        // Public polling exposes progress metadata only; no candidate bytes or
+        // content-derived section text may leave this route.
+        draftSynthesis = draft
+          ? {
+              status: draft.status,
+              preparedPhaseCount: draft.preparedFromPhases.length,
+              startedAt: draft.startedAt,
+              updatedAt: draft.updatedAt,
+              invalidated: draft.invalidated,
+            }
+          : null;
       } catch (streamErr) {
         console.warn(`[PUBLIC] progress stream attach failed for session ${sessionId}:`, streamErr);
       }
@@ -10246,7 +10112,19 @@ export async function registerRoutes(
       if (timing && !timing.testEndMs) {
         testTimingStore.set(sessionId, { ...timing, testEndMs: Date.now() });
       }
-      await storage.updateSessionStatus(sessionId, "cancelled", session.currentPhaseIndex);
+      const closure = await ensureCanonicalTerminalClosure({
+        sessionId,
+        reason: "user_requested_stop",
+        source: "admin_test_stop",
+        phaseIndex: session.currentPhaseIndex,
+        originalError: new Error("Administrator stopped the test run."),
+      });
+      if (!closure.persisted) {
+        return res.status(409).json({
+          code: "STOP_TERMINAL_DECISION_NOT_COMMITTED",
+          message: "The stop could not be committed safely.",
+        });
+      }
       await storage.createAuditLog({
         sessionId,
         action: "test_stopped",
@@ -10931,14 +10809,19 @@ Respond with valid JSON only. Be concise and specific.`,
       const cached = sessionStore.get(sessionId);
       const standardOutput = cached?.output || session.standardOutput || "";
       const logs = await storage.getAuditLogs(sessionId);
-      const summaryAiData = (session.adaptiveIntelligence as Record<string, any>) || {};
-      const summaryHasPublicDecision = !!(summaryAiData.publicDecisionOutput && typeof summaryAiData.publicDecisionOutput === "string" && summaryAiData.publicDecisionOutput.length > 30);
       let protocolOutput: string;
-      if (!summaryIsAdmin && summaryHasPublicDecision) {
-        protocolOutput = summaryAiData.publicDecisionOutput.slice(0, 8000);
-      } else if (!summaryIsAdmin) {
-        protocolOutput = "";
+      if (!summaryIsAdmin) {
+        const delivery = await resolveCanonicalRoutePublicDelivery(session);
+        if (delivery.kind !== "deliverable") {
+          return sendCanonicalPublicDeliveryFailure(
+            res,
+            delivery,
+            `ai-summary:${sessionId}`,
+          );
+        }
+        protocolOutput = delivery.body;
       } else {
+        // Explicit admin-forensic branch.
         const passedLogs = logs.filter(l => l.action === "phase_passed" && l.output);
         const lastPassedLog = passedLogs[0];
         protocolOutput = lastPassedLog?.output?.slice(0, 8000) || "";
@@ -10972,7 +10855,7 @@ Rules:
 - Focus on content quality, accuracy, depth, clarity, and practical utility
 - Do not mention internal systems, protocols, phases, or technical architecture
 - No markdown, no explanation, just the JSON object` },
-          { role: "user", content: `ORIGINAL INPUT:\n${userInput}\n\nSTANDARD RESPONSE (excerpt):\n${standardOutput.slice(0, 4000)}\n\nPROTOCOL-VALIDATED RESPONSE (excerpt):\n${protocolOutput.slice(0, 4000)}\n\nProduce a balanced structured comparison of these outputs.` },
+          { role: "user", content: `ORIGINAL INPUT:\n${userInput}\n\nSTANDARD RESPONSE (excerpt):\n${standardOutput.slice(0, 4000)}\n\nPROTOCOL-VALIDATED RESPONSE:\n${protocolOutput}\n\nProduce a balanced structured comparison of these outputs.` },
         ],
       });
 
@@ -11007,10 +10890,6 @@ Rules:
   // frontend task (PublicResponseCard) consumes this endpoint.
   app.get("/api/sessions/:id/public-response", async (req, res) => {
     try {
-      const { featureFlags } = await import("./lib/runtime/feature-flags");
-      if (!featureFlags.publicResponseV2) {
-        return res.status(404).json({ message: "Not enabled" });
-      }
       const isAdmin = await checkAdminToken(req);
       if (!isAdmin) {
         if (!(await requireSessionToken(req, res))) return;
@@ -11050,6 +10929,15 @@ Rules:
         }
       }
 
+      const initialPublicDelivery = await resolveCanonicalRoutePublicDelivery(session);
+      if (initialPublicDelivery.kind !== "deliverable") {
+        return sendCanonicalPublicDeliveryFailure(
+          res,
+          initialPublicDelivery,
+          `public-response:${sessionId}`,
+        );
+      }
+
       // Task #816: builder logic was extracted into
       // `server/lib/runtime/output/public-response-for-session.ts` so the
       // session-fetch / verify / certificate adapters can reuse the same
@@ -11062,10 +10950,13 @@ Rules:
       const { buildArtifactDocumentForSession } = await import("./lib/runtime/output/artifact-for-session");
       const [publicResponse, artifactDocument] = await Promise.all([
         buildPublicResponseForSession(sessionId),
-        buildArtifactDocumentForSession(sessionId),
+        isAdmin ? buildArtifactDocumentForSession(sessionId) : Promise.resolve(null),
       ]);
       if (!publicResponse) {
-        return res.status(503).json({ message: "PublicResponse unavailable" });
+        return res.status(409).json({
+          error: "CANONICAL_PUBLICATION_INTEGRITY_ERROR",
+          reason: "public_response_projection_unavailable",
+        });
       }
       // Task #2902: freeze only the body that survived the public truth-integrity
       // gate, and only after the persisted terminal tuple is sealed.  This
@@ -11082,28 +10973,52 @@ Rules:
       if (!publicationSession) {
         return res.status(404).json({ message: "Session not found" });
       }
-      const publication = await publishFromSession(
-        publicationSession,
-        typeof publicResponse.answer === "string" ? publicResponse.answer : null,
-      );
-      // Publication remains the immutable delivery authority after creation.
-      if (publication) publicResponse.answer = publication.content;
+      const finalPublicDelivery = await resolveCanonicalRoutePublicDelivery(publicationSession);
+      if (finalPublicDelivery.kind !== "deliverable") {
+        return sendCanonicalPublicDeliveryFailure(
+          res,
+          finalPublicDelivery,
+          `public-response-precommit:${sessionId}`,
+        );
+      }
+      const publication = await publishFromSession(publicationSession);
       const publicationState = publicationSession.publicationState ?? null;
       const sessionStatus = publicationSession.status ?? null;
-      const hasPublicAnswer =
-        typeof publicResponse.answer === "string" && publicResponse.answer.trim().length > 0;
       if (
-        !publication &&
-        (hasPublicAnswer || publicationState === "certified" || publicationState === "advisory")
+        !publication
+        || publication.publicationId !== finalPublicDelivery.publicationId
+        || publication.content !== finalPublicDelivery.body
       ) {
-        return res.status(503).json({
-          message: "Canonical publication unavailable",
+        const { SessionPollResponseSchema } = await import("../shared/session-poll-schema");
+        const responsePayload = {
+          endpointState: "terminal_integrity_error" as const,
+          publicResponse: null,
+          artifactDocument: null,
+          publication: null,
           publicationState,
-          status: sessionStatus,
-        });
+          status: sessionStatus ?? "in_progress",
+        };
+        SessionPollResponseSchema.parse(responsePayload);
+        return res.json(responsePayload);
       }
       const { SessionPollResponseSchema } = await import("../shared/session-poll-schema");
-      const responsePayload = { publicResponse, artifactDocument, publication, publicationState, status: sessionStatus };
+      const endpointState = publicationState === "withheld"
+        ? "terminal_withheld"
+        : publicationState === "failed"
+          ? "terminal_failed"
+          : publication && (publicationState === "certified" || publicationState === "advisory")
+            ? "published"
+            : "pending";
+      const responsePayload = {
+        endpointState,
+        publicResponse: endpointState === "published"
+          ? { ...publicResponse, answer: finalPublicDelivery.body }
+          : null,
+        artifactDocument: endpointState === "published" ? artifactDocument : null,
+        publication: endpointState === "published" ? publication : null,
+        publicationState,
+        status: sessionStatus ?? "in_progress",
+      };
       // Parse before sending — throws and surfaces as 500 if the server assembles a
       // malformed shape, preventing silent field divergence from reaching collectors.
       SessionPollResponseSchema.parse(responsePayload);
@@ -11209,6 +11124,9 @@ Rules:
         source: "owner_phase_models",
         error: persistedCollectiveExecution?.error ?? null,
       });
+      const publicCollectivePlanExecution = collectivePlanExecution
+        ? { ...collectivePlanExecution, error: null }
+        : null;
       const executionFacts = deriveCollectiveExecutionFacts(phaseExecutionRows, auditLogs);
       const _phaseModelsAi = (session.adaptiveIntelligence as Record<string, unknown> | null) ?? {};
       const _phaseModelsNoUsable = (_phaseModelsAi.noUsableAnswerReason as { code?: unknown } | null | undefined)?.code;
@@ -11222,12 +11140,30 @@ Rules:
         : _phaseModelsAuditNoViable
           ? "NO_VIABLE_PHASE_CANDIDATES"
           : null;
+      const phaseModelsIsTerminal = [
+        "completed",
+        "completed_with_errors",
+        "failed",
+        "knowledge_gap",
+        "hardlocked",
+        "hardlocked_reviewable",
+      ].includes(session.status ?? "");
+      const phaseModelsDelivery = phaseModelsIsTerminal
+        ? await resolveCanonicalRoutePublicDelivery(session)
+        : null;
+      if (phaseModelsDelivery?.kind === "integrity_error") {
+        return sendCanonicalPublicDeliveryFailure(
+          res,
+          phaseModelsDelivery,
+          `phase-models:${sessionId}`,
+        );
+      }
       return res.json({
         models,
         providers,
         hasFallback, liveness,
         collectivePhasePlan,
-        collectivePlanExecution,
+        collectivePlanExecution: publicCollectivePlanExecution,
         phaseRoute: Array.isArray(session.phaseRoute)
           ? session.phaseRoute.filter((phaseId) => typeof phaseId === "string" && !phaseId.startsWith("_"))
           : [],
@@ -11243,8 +11179,12 @@ Rules:
         },
         terminalization: {
           sessionStatus: session.status ?? null,
-          publicationState: session.publicationState ?? null,
-          outputStatus: session.outputStatus ?? null,
+          publicationState: phaseModelsDelivery?.publicationState ?? null,
+          outputStatus: phaseModelsDelivery?.kind === "deliverable"
+            ? "delivered"
+            : phaseModelsDelivery?.kind === "non_delivery"
+              ? (phaseModelsDelivery.publicationState === "withheld" ? "withheld" : "failed")
+              : null,
           currentPhaseIndex: session.currentPhaseIndex ?? null,
           synthesisStatus: typeof _phaseModelsAi.synthesisStatus === "string" ? _phaseModelsAi.synthesisStatus : null,
           humanEvaluationRequired:
@@ -11302,8 +11242,8 @@ Rules:
       // Phase degradation tracking from AI blob
       // phaseDegradations is an array of degradation records for phases that
       // completed with degraded output (proxied for canary condition 4).
-      const phaseDegradations = Array.isArray(ai.phaseDegradations)
-        ? (ai.phaseDegradations as unknown[])
+      const phaseDegradationCount = Array.isArray(ai.phaseDegradations)
+        ? ai.phaseDegradations.length
         : null;
 
       // ECPE pipeline status
@@ -11314,13 +11254,29 @@ Rules:
         ai.ecpePipelineResult !== null &&
         (ai.ecpePipelineResult as Record<string, unknown>).timeout === true;
 
-      // Certification diagnostic — extract the overall verdict string
-      const certDiag = (typeof ai.certificationDiagnostic === "object" && ai.certificationDiagnostic !== null)
-        ? (ai.certificationDiagnostic as Record<string, unknown>)
+      const canaryIsTerminal = [
+        "completed",
+        "completed_with_errors",
+        "failed",
+        "knowledge_gap",
+        "hardlocked",
+        "hardlocked_reviewable",
+      ].includes(session.status ?? "");
+      const canaryDelivery = canaryIsTerminal
+        ? await resolveCanonicalRoutePublicDelivery(session)
         : null;
-      const certificationDiagnosticVerdict =
-        typeof certDiag?.overallVerdict === "string" ? certDiag.overallVerdict :
-        certDiag !== null ? "present" : null;
+      if (canaryDelivery?.kind === "integrity_error") {
+        return sendCanonicalPublicDeliveryFailure(
+          res,
+          canaryDelivery,
+          `canary-diagnostics:${sessionId}`,
+        );
+      }
+      const certificationDiagnosticVerdict = canaryDelivery?.kind === "deliverable"
+        ? canaryDelivery.publicationState.toUpperCase()
+        : canaryDelivery?.kind === "non_delivery"
+          ? "NON_DELIVERY"
+          : null;
 
       // Route classifier cascade telemetry fields (Task #2831).
       // NOTE: routeAuthoritySource, routeFamilyClassifierVersion, routeFamilySignalsMatched
@@ -11343,8 +11299,10 @@ Rules:
         sessionId,
         // Session-level fields
         status: session.status ?? null,
-        publicationState: session.publicationState ?? null,
-        publicationReasonCode: (session as unknown as Record<string, unknown>).publicationReasonCode ?? null,
+        publicationState: canaryDelivery?.publicationState ?? null,
+        publicationReasonCode: canaryDelivery?.kind === "deliverable"
+          ? (session as unknown as Record<string, unknown>).publicationReasonCode ?? null
+          : null,
         // AI blob fields
         synthesisStatus: typeof ai.synthesisStatus === "string" ? ai.synthesisStatus : null,
         lockedRouteFamily: typeof ai.lockedRouteFamily === "string" ? ai.lockedRouteFamily : null,
@@ -11357,7 +11315,7 @@ Rules:
         ecpePipelineError,
         ecpePipelineResultTimeout,
         certificationDiagnosticVerdict,
-        phaseDegradations,
+        phaseDegradationCount,
         // Route classifier cascade telemetry (Task #2831)
         routeClassifierPrimaryModel,
         routeClassifierWinningModel,
@@ -11378,7 +11336,12 @@ Rules:
   // Task #960 — live artifact exports. Both endpoints reuse the same
   // deterministic builder + gate that powers the on-screen artifact, so
   // the downloaded file is byte-identical to what the user sees.
-  async function loadArtifactForExport(req: any, res: any): Promise<{ document: any; sessionId: number } | null> {
+  async function loadArtifactForExport(req: any, res: any): Promise<{
+    document: any;
+    sessionId: number;
+    isAdmin: boolean;
+    canonicalPublicAnswer: string | null;
+  } | null> {
     const isAdmin = await checkAdminToken(req);
     if (!isAdmin) {
       if (!(await requireSessionToken(req, res))) return null;
@@ -11395,18 +11358,35 @@ Rules:
         || (session.inviteCodeId && userSession?.inviteCodeId === session.inviteCodeId);
       if (!owns) { res.status(404).json({ message: "Session not found" }); return null; }
     }
-    const { buildArtifactDocumentForSession } = await import("./lib/runtime/output/artifact-for-session");
-    const document = await buildArtifactDocumentForSession(sessionId);
-    if (!document) { res.status(503).json({ message: "Artifact unavailable" }); return null; }
-    return { document, sessionId };
+    let canonicalPublicAnswer: string | null = null;
+    if (!isAdmin) {
+      const delivery = await resolveCanonicalRoutePublicDelivery(session);
+      if (delivery.kind !== "deliverable") {
+        sendCanonicalPublicDeliveryFailure(res, delivery, `artifact-export:${sessionId}`);
+        return null;
+      }
+      canonicalPublicAnswer = delivery.body;
+    }
+    let document: any = null;
+    if (isAdmin) {
+      const { buildArtifactDocumentForSession } = await import("./lib/runtime/output/artifact-for-session");
+      document = await buildArtifactDocumentForSession(sessionId);
+      if (!document) { res.status(503).json({ message: "Artifact unavailable" }); return null; }
+    }
+    return { document, sessionId, isAdmin, canonicalPublicAnswer };
   }
 
   app.get("/api/sessions/:id/artifact.txt", async (req, res) => {
     try {
       const loaded = await loadArtifactForExport(req, res);
       if (!loaded) return;
-      const { renderArtifactAsText } = await import("./lib/artifact-quality/export-text");
-      const body = renderArtifactAsText(loaded.document);
+      let body: string;
+      if (!loaded.isAdmin) {
+        body = loaded.canonicalPublicAnswer!;
+      } else {
+        const { renderArtifactAsText } = await import("./lib/artifact-quality/export-text");
+        body = renderArtifactAsText(loaded.document);
+      }
       res.setHeader("Content-Type", "text/plain; charset=utf-8");
       res.setHeader("Content-Disposition", `attachment; filename="resonance-run-${loaded.sessionId}.txt"`);
       return res.send(body);
@@ -11433,10 +11413,11 @@ Rules:
       // naked `.length > 30` heuristic. That heuristic could disagree with the
       // canonical resolution and let a downloaded PDF diverge from the web view
       // for the same session.
-      const nativePdfFinalAnswer = getCanonicalFinalAnswer(pdfAi);
       let protocolOutput: string;
-      if (nativePdfFinalAnswer) {
-        protocolOutput = nativePdfFinalAnswer;
+      if (!loaded.isAdmin) {
+        protocolOutput = loaded.canonicalPublicAnswer!;
+      } else if (getCanonicalFinalAnswer(pdfAi)) {
+        protocolOutput = getCanonicalFinalAnswer(pdfAi)!;
       } else if (hasV2TerminalOutcome(pdfAi)) {
         // V2 envelope present with a null/empty finalAnswer is a V2-authoritative
         // withhold — do not resurrect synth/baseline content the V2 path declined
@@ -11511,6 +11492,22 @@ Rules:
         if (!bundleOwnsSession) {
           return res.status(404).json({ message: "Session not found" });
         }
+        const delivery = await resolveCanonicalRoutePublicDelivery(session);
+        if (delivery.kind !== "deliverable") {
+          return sendCanonicalPublicDeliveryFailure(
+            res,
+            delivery,
+            `output-bundle:${sessionId}`,
+          );
+        }
+        // Public bundles are a delivery envelope, not a phase-artifact dump.
+        // The legacy structured bundle remains available only to admins.
+        return res.json({
+          sessionId,
+          publicationId: delivery.publicationId,
+          publicationState: delivery.publicationState,
+          protocolOutput: delivery.body,
+        });
       }
 
       if (session.status === "hardlocked" || session.status === "hardlocked_reviewable") {
@@ -11644,14 +11641,19 @@ Rules:
 
       const compAnalysisIsAdmin = await checkAdminToken(req);
       const logs = await storage.getAuditLogs(sessionId);
-      const compAnalysisAiData = (session.adaptiveIntelligence as Record<string, any>) || {};
-      const compAnalysisHasPublicDecision = !!(compAnalysisAiData.publicDecisionOutput && typeof compAnalysisAiData.publicDecisionOutput === "string" && compAnalysisAiData.publicDecisionOutput.length > 30);
       let protocolOutput: string;
-      if (!compAnalysisIsAdmin && compAnalysisHasPublicDecision) {
-        protocolOutput = compAnalysisAiData.publicDecisionOutput;
-      } else if (!compAnalysisIsAdmin) {
-        protocolOutput = "";
+      if (!compAnalysisIsAdmin) {
+        const delivery = await resolveCanonicalRoutePublicDelivery(session);
+        if (delivery.kind !== "deliverable") {
+          return sendCanonicalPublicDeliveryFailure(
+            res,
+            delivery,
+            `comparative-analysis:${sessionId}`,
+          );
+        }
+        protocolOutput = delivery.body;
       } else {
+        // Explicit admin-forensic compatibility source.
         protocolOutput = session.synthesizedOutput || "";
       }
       const standardOutput = session.standardOutput || sessionStore.get(sessionId)?.output || "";
@@ -11698,7 +11700,7 @@ Rules:
           },
           {
             role: "user",
-            content: `STANDARD AI OUTPUT:\n${standardOutput.slice(0, 8000)}\n\nPROTOCOL-VALIDATED OUTPUT:\n${protocolOutput.slice(0, 8000)}`,
+            content: `STANDARD AI OUTPUT:\n${standardOutput.slice(0, 8000)}\n\nPROTOCOL-VALIDATED OUTPUT:\n${protocolOutput}`,
           },
         ],
         maxTokens: 1500,
@@ -11772,7 +11774,7 @@ Rules:
 
       // Cache: only reuse for the product-mode path. Internal-mode always recomputes (no cache
       // pollution across score domains).
-      if (!internalMode && session.objectiveScores) {
+      if (isAdmin && !internalMode && session.objectiveScores) {
         const cached = session.objectiveScores;
         // Only serve cache if it was computed in product mode (same source domain).
         if (cached.verdict && cached.baseline?.outcome && cached.protocol?.outcome && cached.decisiveFactors && cached.scoringSource !== "internal") {
@@ -11794,8 +11796,19 @@ Rules:
         const passedLogs = logs.filter(l => l.action === "phase_passed" && l.output);
         protocolOutput = passedLogs[0]?.output || "";
         scoringSourceLabel = "internal";
+      } else if (!isAdmin) {
+        const delivery = await resolveCanonicalRoutePublicDelivery(session);
+        if (delivery.kind !== "deliverable") {
+          return sendCanonicalPublicDeliveryFailure(
+            res,
+            delivery,
+            `objective-scores:${sessionId}`,
+          );
+        }
+        protocolOutput = delivery.body;
+        scoringSourceLabel = "product";
       } else if (scoringHasPublicDecision) {
-        // Product-truth benchmark: both admin and non-admin measure the same canonical string.
+        // Explicit admin compatibility source.
         protocolOutput = scoringAiData.publicDecisionOutput;
         scoringSourceLabel = "product";
       } else {
@@ -11835,6 +11848,7 @@ Rules:
   app.get("/api/sessions/:id/trustworthiness", async (req, res) => {
     try {
       const isAdmin = await checkAdminToken(req);
+      let trustworthinessDelivery: CanonicalPublicDeliveryResult | null = null;
       if (!isAdmin) {
         if (!(await requireSessionToken(req, res))) return;
       }
@@ -11857,10 +11871,29 @@ Rules:
         if (!ownsViaInvite && !ownsViaUserSession) {
           return res.status(404).json({ message: "Session not found" });
         }
+        trustworthinessDelivery = await resolveCanonicalRoutePublicDelivery(session);
+        if (trustworthinessDelivery.kind !== "deliverable") {
+          return sendCanonicalPublicDeliveryFailure(
+            res,
+            trustworthinessDelivery,
+            `trustworthiness:${sessionId}`,
+          );
+        }
       }
 
       const summary = await buildTrustworthinessSummary(sessionId);
-      return res.json(summary);
+      if (isAdmin) return res.json(summary);
+      return res.json({
+        ...summary,
+        outcome: {
+          ...summary.outcome,
+          confidenceJustification: null,
+          publicationStatus: trustworthinessDelivery!.publicationState,
+          publicationReasonCode: null,
+          publicationId: trustworthinessDelivery!.publicationId,
+          publicationBodySha256: trustworthinessDelivery!.bodySha256,
+        },
+      });
     } catch (err: any) {
       logApiError(req, err, "trustworthiness-summary");
       return res.status(500).json({ message: "Internal server error" });
@@ -11893,11 +11926,23 @@ Rules:
         }
       }
 
+      let comparisonProtocolBody = session.synthesizedOutput;
+      if (!isAdmin) {
+        const delivery = await resolveCanonicalRoutePublicDelivery(session);
+        if (delivery.kind !== "deliverable") {
+          return sendCanonicalPublicDeliveryFailure(
+            res,
+            delivery,
+            `baseline-comparison:${sessionId}`,
+          );
+        }
+        comparisonProtocolBody = delivery.body;
+      }
       const comparison = computeBaselineComparison({
         standardOutput: session.standardOutput,
-        synthesizedOutput: session.synthesizedOutput,
+        synthesizedOutput: comparisonProtocolBody,
         baselineSourceType: session.baselineSourceType,
-        synthesizedOutputStale: session.synthesizedOutputStale,
+        synthesizedOutputStale: isAdmin ? session.synthesizedOutputStale : false,
       });
 
       return res.json(comparison);
@@ -11929,8 +11974,35 @@ Rules:
           (session.userSessionId && userSession?.id === session.userSessionId) ||
           (session.inviteCodeId && userSession?.inviteCodeId === session.inviteCodeId);
         if (!ownsSession) return res.status(404).json({ message: "Session not found" });
+
+        const delivery = await resolveCanonicalRoutePublicDelivery(session);
+        if (delivery.kind === "non_delivery" && delivery.reason === "not_positive_terminal") {
+          return res.status(202).json({ snapshotPending: true, sessionId });
+        }
+        if (delivery.kind !== "deliverable") {
+          return sendCanonicalPublicDeliveryFailure(
+            res,
+            delivery,
+            `final-output:${sessionId}`,
+          );
+        }
+        return res.status(200).json({
+          sessionId,
+          snapshotStatus: "created",
+          publication: {
+            publicationId: delivery.publicationId,
+            publicationState: delivery.publicationState,
+            bodySha256: delivery.bodySha256,
+            renderedBody: delivery.body,
+          },
+          protocolOutput: delivery.body,
+          source: "canonical_publication_record",
+        });
       }
 
+      // Explicit admin-forensic branch: terminal snapshots may retain
+      // diagnostic/candidate fields and are never returned to owner/public
+      // callers above.
       const snapshot = await storage.getTerminalTruthSnapshot(sessionId);
       if (snapshot) {
         return res.status(200).json({
@@ -12940,7 +13012,8 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
         createdAt: inviteCode.createdAt,
         expiresAt: inviteCode.expiresAt,
         sessions: sessionHistory,
-        paypalConfigured: isPaypalConfigured(),
+        paypalConfigured: false,
+        paidBillingStatus: "disabled_pending_exact_settlement",
         isMember,
         memoryEnabled: userSession.memoryEnabled,
       });
@@ -13208,24 +13281,6 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
     }
   });
 
-  const TIER_PRICING: Record<string, { credits: number; price: string; name: string }> = {
-    lite: { credits: 1, price: "4.99", name: "Lite (1 Credit)" },
-    standard: { credits: 3, price: "12.99", name: "Standard (3 Credits)" },
-    full: { credits: 5, price: "19.99", name: "Full (5 Credits)" },
-    verification: { credits: 8, price: "29.99", name: "Verification (8 Credits)" },
-  };
-
-  type PendingOrder = {
-    tier: string;
-    credits: number;
-    price: string;
-    inviteCodeId: number;
-    accountId?: number | null;
-    createdAt: number;
-    isSubscription?: boolean;
-    orgId?: number;
-    planSlug?: string;
-  };
   bindGate.then(() => registerWorker({
     name: "pending-orders-cleanup",
     intervalMs: 5 * 60 * 1000,
@@ -13238,184 +13293,20 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
 
   // --- PUBLIC PURCHASE CREDITS (CREATE ORDER) ---
   app.post("/api/public/purchase-credits/create-order", async (req, res) => {
-    try {
-      if (!(await requireSessionToken(req, res))) return;
-      if (!isPaypalConfigured()) {
-        return res.status(503).json({ error: "PayPal is not configured." });
-      }
-
-      const token = getSessionToken(req) as string;
-      const userSession = await storage.getUserSessionByToken(token);
-      if (!userSession) {
-        return res.status(401).json({ message: "Invalid session." });
-      }
-
-      const schema = z.object({
-        tier: z.enum(["lite", "standard", "full", "verification"]),
-      });
-
-      const parsed = schema.safeParse(req.body);
-      if (!parsed.success) {
-        return res.status(400).json({ error: "Invalid tier." });
-      }
-
-      const tier = TIER_PRICING[parsed.data.tier];
-
-      const domain = process.env.REPLIT_DOMAINS?.split(",")[0] || process.env.REPLIT_DEV_DOMAIN || req.get("host") || "localhost:5000";
-      const protocol = domain.includes("localhost") ? "http" : "https";
-      const baseUrl = `${protocol}://${domain}`;
-      const returnUrl = `${baseUrl}/pricing?paypal_return=true&credits_tier=${parsed.data.tier}`;
-      const cancelUrl = `${baseUrl}/pricing?paypal_cancel=true`;
-
-      const order = await createOrder(tier.price, `Resonance ${tier.name}`, returnUrl, cancelUrl);
-      if (!order) {
-        await storage.createAuditLog({
-          sessionId: null,
-          action: "payment_order_creation_failed",
-          details: { tier: parsed.data.tier, inviteCodeId: userSession.inviteCodeId, context: "purchase-credits: PayPal order creation returned null", timestamp: new Date().toISOString() },
-        });
-        logApiError(req, "PayPal order creation returned null", "paypal");
-        return res.status(500).json({ error: "Failed to create PayPal order." });
-      }
-
-      const createOrderAuthAccount = await getAuthenticatedAccount(req);
-      await storage.createPendingOrder(order.id, {
-        tier: parsed.data.tier,
-        credits: tier.credits,
-        price: tier.price,
-        inviteCodeId: userSession.inviteCodeId,
-        accountId: createOrderAuthAccount?.id ?? null,
-        createdAt: Date.now(),
-      });
-
-      return res.json({ orderId: order.id, approvalUrl: order.approvalUrl, tier: parsed.data.tier, credits: tier.credits, price: tier.price });
-    } catch (err: any) {
-      console.error("POST /api/public/purchase-credits/create-order error:", err);
-      return res.status(500).json({ error: "Internal server error." });
-    }
+    if (!(await requireSessionToken(req, res))) return;
+    return res.status(423).json({
+      code: "CREDIT_PACK_PURCHASE_DISABLED",
+      error: "Credit-pack checkout is disabled until durable payment fulfillment is available.",
+    });
   });
 
   // --- PUBLIC PURCHASE CREDITS (CAPTURE ORDER) ---
   app.post("/api/public/purchase-credits/capture-order", async (req, res) => {
-    try {
-      if (!(await requireSessionToken(req, res))) return;
-      if (!isPaypalConfigured()) {
-        return res.status(503).json({ error: "PayPal is not configured." });
-      }
-
-      const token = getSessionToken(req) as string;
-      const userSession = await storage.getUserSessionByToken(token);
-      if (!userSession) {
-        return res.status(401).json({ message: "Invalid session." });
-      }
-
-      const schema = z.object({
-        orderId: z.string().min(1),
-      });
-
-      const parsed = schema.safeParse(req.body);
-      if (!parsed.success) {
-        return res.status(400).json({ error: "Invalid request." });
-      }
-
-      const pendingOrder = await storage.getPendingOrder(parsed.data.orderId);
-      if (!pendingOrder) {
-        return res.status(400).json({ error: "Unknown or expired order." });
-      }
-
-      if (pendingOrder.inviteCodeId !== userSession.inviteCodeId) {
-        return res.status(403).json({ error: "Order does not belong to this account." });
-      }
-
-      const inviteCode = await storage.getInviteCodeById(userSession.inviteCodeId);
-      if (!inviteCode) {
-        return res.status(404).json({ message: "Invite code not found." });
-      }
-
-      const captured = await captureOrder(parsed.data.orderId);
-      if (!captured || captured.status !== "COMPLETED") {
-        await storage.createAuditLog({
-          sessionId: null,
-          action: "payment_capture_failed",
-          details: {
-            orderId: parsed.data.orderId,
-            tier: pendingOrder.tier,
-            captureStatus: captured?.status || "null_response",
-            inviteCodeId: userSession.inviteCodeId,
-            context: "purchase-credits/capture: PayPal capture did not return COMPLETED",
-            timestamp: new Date().toISOString(),
-          },
-        });
-        return res.status(400).json({ error: "Payment could not be captured." });
-      }
-
-      const amountCheck = validateCapturedAmount(captured, pendingOrder.price);
-      if (!amountCheck.valid) {
-        await storage.createAuditLog({
-          sessionId: null,
-          action: "payment_amount_mismatch",
-          details: {
-            orderId: parsed.data.orderId,
-            tier: pendingOrder.tier,
-            expectedPrice: pendingOrder.price,
-            reason: amountCheck.reason,
-            inviteCodeId: userSession.inviteCodeId,
-            context: "purchase-credits/capture: Captured amount does not match expected order amount",
-            timestamp: new Date().toISOString(),
-          },
-        });
-        await storage.deletePendingOrder(parsed.data.orderId);
-        return res.status(400).json({ error: "Payment amount verification failed. Please contact support." });
-      }
-
-      await storage.deletePendingOrder(parsed.data.orderId);
-
-      const credits = pendingOrder.credits;
-
-      if (pendingOrder.accountId) {
-        await storage.addAccountRunBalance(pendingOrder.accountId, credits);
-        const newBalance = await storage.getAccountRunBalance(pendingOrder.accountId);
-        await storage.createAuditLog({
-          sessionId: null,
-          action: "credits_purchased",
-          details: {
-            accountId: pendingOrder.accountId,
-            tier: pendingOrder.tier,
-            credits,
-            orderId: parsed.data.orderId,
-            newBalance,
-            timestamp: new Date().toISOString(),
-          },
-        });
-        return res.json({ success: true, credits, newBalance });
-      } else {
-        const newMaxUses = inviteCode.maxUses + credits;
-        await storage.updateInviteCodeMaxUses(inviteCode.id, newMaxUses);
-        await storage.createAuditLog({
-          sessionId: null,
-          action: "credits_purchased",
-          details: {
-            inviteCodeId: inviteCode.id,
-            code: inviteCode.code,
-            tier: pendingOrder.tier,
-            credits,
-            orderId: parsed.data.orderId,
-            previousMaxUses: inviteCode.maxUses,
-            newMaxUses,
-            timestamp: new Date().toISOString(),
-          },
-        });
-        return res.json({
-          success: true,
-          credits,
-          newMaxUses,
-          remainingUses: newMaxUses - inviteCode.useCount,
-        });
-      }
-    } catch (err: any) {
-      console.error("POST /api/public/purchase-credits/capture-order error:", err);
-      return res.status(500).json({ error: "Internal server error." });
-    }
+    if (!(await requireSessionToken(req, res))) return;
+    return res.status(423).json({
+      code: "CREDIT_PACK_PURCHASE_DISABLED",
+      error: "Credit-pack capture is disabled; no payment or credit grant was attempted.",
+    });
   });
 
   // --- PUBLIC REVIEWS ---
@@ -13901,31 +13792,31 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
           };
         });
       const phasesIsAdmin = await checkAdminToken(req);
-
-      const phaseAiData = (session.adaptiveIntelligence as AdaptiveIntelligenceShape) || {};
-      const phaseHasPublicDecision = !!(phaseAiData.publicDecisionOutput && typeof phaseAiData.publicDecisionOutput === "string" && phaseAiData.publicDecisionOutput.length > 30);
+      const phasePublicDelivery = phasesIsAdmin
+        ? null
+        : await resolveCanonicalRoutePublicDelivery(session);
+      if (phasePublicDelivery?.kind === "integrity_error") {
+        return sendCanonicalPublicDeliveryFailure(
+          res,
+          phasePublicDelivery,
+          `public-phases:${sessionId}`,
+        );
+      }
 
       const sanitizedPhaseOutputs = phasesIsAdmin
         ? phaseOutputs
-        : phaseOutputs.map((po, idx, arr) => {
-            let sanitizedOutput: string | null;
-            if (idx === arr.length - 1 && phaseHasPublicDecision) {
-              sanitizedOutput = phaseAiData.publicDecisionOutput as string;
-            } else if (idx === arr.length - 1) {
-              sanitizedOutput = "Decision output is being finalized.";
-            } else {
-              sanitizedOutput = po.output ? (sanitizeProtocolOutput(po.output) || "Phase analysis complete.") : po.output;
-            }
-            return {
+        : phaseOutputs.map((po) => ({
               phaseId: po.phaseId ? sanitizePhaseId(po.phaseId, session.routeProfile as string | undefined) : po.phaseId,
-              output: sanitizedOutput,
+              // Phase bodies are candidate/internal work, never public answer
+              // authority. Only the top-level canonical publication may carry
+              // answer bytes.
+              output: null,
               createdAt: po.createdAt,
               // Task #902 — phaseTimings are non-sensitive wall-clock metadata
               // (durations, retry/continuation counts, route type) used by the
               // benchmark harness; safe to surface to the public sanitized view.
               phaseTimings: po.phaseTimings,
-            };
-          });
+            }));
 
       // Task #951 — public response uses `phases` (not `phaseOutputs`) because
       // the literal key `"phaseOutputs":` is on the admin-leak regex denylist
@@ -13938,6 +13829,12 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
         routeProfile: phasesIsAdmin ? session.routeProfile : sanitizeRouteProfile(session.routeProfile as string),
         ...(phasesIsAdmin ? { phaseRoute: session.phaseRoute } : {}),
         phases: sanitizedPhaseOutputs,
+        ...(!phasesIsAdmin ? {
+          protocolOutput: phasePublicDelivery?.kind === "deliverable"
+            ? phasePublicDelivery.body
+            : null,
+          publicationState: phasePublicDelivery?.publicationState ?? session.publicationState ?? null,
+        } : {}),
       });
     } catch (err: any) {
       console.error("[PUBLIC] Error fetching public session phases:", err);
@@ -14419,14 +14316,10 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
   });
 
   app.get("/api/public/credit-packs", async (_req, res) => {
-    try {
-      const packs = await storage.listCreditPacks();
-      const activePacks = packs.filter(p => p.isActive);
-      return res.json(activePacks);
-    } catch (err: any) {
-      console.error("[PUBLIC] Error fetching credit packs:", err);
-      res.status(500).json({ message: "Internal server error." });
-    }
+    // The catalog is hidden with the checkout surface. Returning an empty
+    // array preserves the existing client response shape without advertising
+    // packs that cannot be fulfilled into the authoritative V1 ledger.
+    return res.json([]);
   });
 
   app.get("/api/public/system-stats", async (_req, res) => {
@@ -15044,6 +14937,7 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
   app.post("/api/public/run", publicRunRateLimit, async (req, res) => {
     let _sessionRef: Session | null = null;
     let _restoreRunDebit: ((stage?: string, deliveryState?: string) => Promise<void>) | null = null;
+    let _publicRunDebitClaimId: string | null = null;
     const publicRunLifecycle = new PublicRunRequestLifecycle({
       onDetachAfterAcceptance: (sessionId) => {
         storage.createAuditLog({
@@ -15886,35 +15780,27 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
               viewOnly: true,
             });
           }
+          _publicRunDebitClaimId = claimed.claimId ?? null;
+          if (!_publicRunDebitClaimId) {
+            return res.status(503).json({ message: "Run debit claim could not be established." });
+          }
         } else {
-          let runInvite = runUserSession?.inviteCodeId
-            ? await storage.getInviteCodeById(runUserSession.inviteCodeId)
-            : null;
-
-          const claimed = await storage.tryMarkSessionTokenUsed(runToken);
-          if (!claimed) {
+          if (!runUserSession?.inviteCodeId) {
+            return res.status(403).json({ message: "Invite-backed run authority is missing.", viewOnly: true });
+          }
+          const claimed = await storage.atomicClaimInviteRun(
+            runToken,
+            runUserSession.inviteCodeId,
+            1 + escalationExtraCost,
+            1,
+          );
+          if (!claimed.ok || !claimed.claimId) {
             return res.status(403).json({
-              message: "This access code has already been used for a run. Your results are still viewable.",
+              message: claimed.reason ?? "This access code cannot fund another run.",
               viewOnly: true,
             });
           }
-          if (runUserSession?.inviteCodeId) {
-            const isCreditGrant = (runInvite?.creditGrant ?? 0) > 0;
-            const deducted = isCreditGrant
-              ? await storage.deductInviteCodeCredits(runUserSession.inviteCodeId, 1 + escalationExtraCost)
-              : await storage.incrementInviteCodeUseCount(runUserSession.inviteCodeId, 1 + escalationExtraCost);
-            if (!deducted) {
-              await storage.unmarkSessionTokenUsed(runToken);
-              return res.status(403).json({
-                message: isCreditGrant
-                  ? (escalationExtraCost > 0
-                    ? "Not enough credits remaining on this invite code for this run with deeper reasoning escalation enabled."
-                    : "Not enough credits remaining on this invite code.")
-                  : "This access code has reached its maximum number of uses.",
-                viewOnly: true,
-              });
-            }
-          }
+          _publicRunDebitClaimId = claimed.claimId;
         }
       }
 
@@ -15951,39 +15837,23 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
           return;
         }
         const sessionIdForLog = _sessionRef?.id ?? null;
-        const wasMarked = await storage.tryUnmarkSessionTokenUsed(runToken).catch(err => {
-          console.error(`[PUBLIC-RUN] credit_restoration_failed — tryUnmarkSessionTokenUsed (stage=${stage}, deliveryState=${deliveryState}):`, err);
-          if (sessionIdForLog) {
-            storage.createAuditLog({ sessionId: sessionIdForLog, action: "credit_restoration_failed", details: { stage, operation: "tryUnmarkSessionTokenUsed", deliveryState, error: String(err) } }).catch(auditErr => console.error(`[PUBLIC-RUN] Session ${sessionIdForLog}: audit log write failed:`, auditErr));
-          }
-          return false;
-        });
-        if (!wasMarked) {
+        if (sessionIdForLog) {
+          await storage.restoreSessionCredits(sessionIdForLog, stage).catch(err => {
+            console.error(`[PUBLIC-RUN] credit_restoration_failed — restoreSessionCredits (stage=${stage}, deliveryState=${deliveryState}):`, err);
+            storage.createAuditLog({ sessionId: sessionIdForLog, action: "credit_restoration_failed", details: { stage, operation: "restoreSessionCredits", deliveryState, error: String(err) } }).catch(auditErr => console.error(`[PUBLIC-RUN] Session ${sessionIdForLog}: audit log write failed:`, auditErr));
+          });
           return;
         }
-        if (runUserSession?.accountId) {
-          // Task #2268: restore the combined base + escalation-extra amount that was
-          // deducted above (escalationExtraCost is in scope for this whole handler).
-          await storage.addAccountRunBalance(runUserSession.accountId, 1 + escalationExtraCost).catch(err => {
-            console.error(`[PUBLIC-RUN] credit_restoration_failed — addAccountRunBalance (stage=${stage}, deliveryState=${deliveryState}):`, err);
-            if (sessionIdForLog) {
-              storage.createAuditLog({ sessionId: sessionIdForLog, action: "credit_restoration_failed", details: { stage, operation: "addAccountRunBalance", deliveryState, error: String(err) } }).catch(auditErr => console.error(`[PUBLIC-RUN] Session ${sessionIdForLog}: audit log write failed:`, auditErr));
-            }
-          });
-        } else if (runUserSession?.inviteCodeId) {
-          await storage.restoreRunCredits(runUserSession.inviteCodeId, undefined, escalationExtraCost).catch(err => {
-            console.error(`[PUBLIC-RUN] credit_restoration_failed — restoreRunCredits (stage=${stage}, deliveryState=${deliveryState}):`, err);
-            if (sessionIdForLog) {
-              storage.createAuditLog({ sessionId: sessionIdForLog, action: "credit_restoration_failed", details: { stage, operation: "restoreRunCredits", deliveryState, error: String(err) } }).catch(auditErr => console.error(`[PUBLIC-RUN] Session ${sessionIdForLog}: audit log write failed:`, auditErr));
-            }
+        if (_publicRunDebitClaimId) {
+          await storage.cancelPublicRunDebit(_publicRunDebitClaimId, stage).catch(err => {
+            console.error(`[PUBLIC-RUN] credit_restoration_failed — cancelPublicRunDebit (stage=${stage}, deliveryState=${deliveryState}):`, err);
           });
         }
       };
       _restoreRunDebit = restoreRunDebit;
 
       // A disconnect that arrived after token/credit claim but before durable
-      // session creation must restore the debit and stop.  tryUnmark... makes
-      // this idempotent if another error path races the same restoration.
+      // session creation must restore the exact claim and stop.
       if (publicRunLifecycle.shouldCancelBeforeAcceptance()) {
         await restoreRunDebit("client_disconnect_pre_acceptance", "no_artifact");
         return;
@@ -16140,6 +16010,7 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
             clientIp,
             inviteCodeId: runUserSession?.inviteCodeId ?? null,
             userSessionId: runUserSession?.id ?? null,
+            publicRunClaimId: isAdminSession ? null : _publicRunDebitClaimId,
             analysisType: analysisType ?? null,
             deviceInfo,
             executionMode: isAdminSession ? "admin" : "user",
@@ -16180,6 +16051,26 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
             },
           },
         );
+        if (!isAdminSession) {
+          if (!_publicRunDebitClaimId) {
+            throw new Error("[PUBLIC_RUN_DEBIT_CLAIM_MISSING] session created without debit identity");
+          }
+          const bound = await storage.bindPublicRunDebit(_publicRunDebitClaimId, { sessionId: _sessionRef.id });
+          if (!bound) {
+            await ensureCanonicalTerminalClosure({
+              sessionId: _sessionRef.id,
+              reason: "uncaught_iife_error",
+              source: "public_run_debit_bind_failed",
+              phaseIndex: 0,
+              originalError: new Error("Public run debit could not bind to its session."),
+            }).catch(() => null);
+            // Always attempt the exact cancellation. Storage locks both the
+            // claim and any associated session and refuses cancellation unless
+            // every associated session is durably non-deliverable.
+            await storage.cancelPublicRunDebit(_publicRunDebitClaimId, "session_bind_failed");
+            throw new Error(`[PUBLIC_RUN_DEBIT_BIND_FAILED] session=${_sessionRef.id}`);
+          }
+        }
       } catch (sessionSetupErr: any) {
         console.error(`[PUBLIC RUN] Transactional session creation failed:`, sessionSetupErr?.message || sessionSetupErr);
         await restoreRunDebit();
@@ -17006,41 +16897,44 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
           sessionStore.set(session.id, { output: "", loading: false, createdAt: Date.now(), input, error: blockMsg });
           sessionStore.delete(session.id);
           await storage.updateSessionExecutionPath(session.id, "BLOCKED_UNRECOVERABLE");
-          hardlockSession(session.id, 0, "Routes terminal write (route_hardlock)").catch(err => console.error(`[SC] Failed to mark session ${session.id} hardlocked:`, err));
-          storage.updateSessionStandardError(session.id, blockMsg).catch(err => console.error(`[SC] Failed to save error for session ${session.id}:`, err));
-          if (runToken && !isAdminSession) {
-            const wasUnmarked = await storage.tryUnmarkSessionTokenUsed(runToken).catch(err => { console.error(`[SC] Failed to unmark session token:`, err); return false; });
-            let creditsRestored = false;
-            if (wasUnmarked) {
-              if (runUserSession?.accountId) {
-                await storage.addAccountRunBalance(runUserSession.accountId, 1 + escalationExtraCost).catch(err => { console.error(`[SC] Failed to restore account run balance:`, err); });
-              } else if (runUserSession?.inviteCodeId) {
-                await storage.restoreRunCredits(runUserSession.inviteCodeId, undefined, escalationExtraCost).catch(err => { console.error(`[SC] Failed to restore invite code credits:`, err); });
-              }
-              creditsRestored = true;
-            }
-            if (wasUnmarked) {
+          const hardlockResult = await hardlockSession(session.id, 0, blockMsg).catch(err => {
+            console.error(`[SC] Failed to mark session ${session.id} hardlocked:`, err);
+            return null;
+          });
+          const hardlockReceiptConfirmed = hardlockResult?.applied === true;
+          if (hardlockReceiptConfirmed && runToken && !isAdminSession) {
+            const creditsRestored = await storage.restoreSessionCredits(session.id, "blocked_unrecoverable").catch(err => {
+              console.error(`[SC] Failed to restore exact session debit:`, err);
+              return false;
+            });
+            if (creditsRestored) {
               await logSessionEvent(session.id, "token_restored", {
                 inviteCodeId: runUserSession?.inviteCodeId ?? null,
                 userSessionId: runUserSession?.id ?? null,
                 creditsRestored,
-                tokenUnmarked: true,
                 reason: "blocked_unrecoverable",
                 timestamp: new Date().toISOString(),
               });
               console.log(`[SC] Restored token usage on BLOCKED_UNRECOVERABLE run, session ${session.id}`);
             }
           }
-          await storage.createAuditLog({
-            sessionId: session.id,
-            action: "self_correction_block",
-            prompt: input,
-            details: {
-              execution_path: selfCorrectionResult.executionPath,
-              block_reason: selfCorrectionResult.blockReason,
-              recoverability_score: selfCorrectionResult.recoverabilityScore,
-            },
-          });
+          if (hardlockReceiptConfirmed) {
+            await storage.createAuditLog({
+              sessionId: session.id,
+              action: "self_correction_block",
+              prompt: input,
+              details: {
+                execution_path: selfCorrectionResult.executionPath,
+                block_reason: selfCorrectionResult.blockReason,
+                recoverability_score: selfCorrectionResult.recoverabilityScore,
+              },
+            });
+          } else {
+            console.error(
+              `[SC] Session ${session.id}: hardlock receipt was not confirmed; ` +
+              `refund and terminal-success audit suppressed`,
+            );
+          }
           sendPublicRunResponse(200, { sessionId: session.id, inputContentType, routePhaseCount: phaseRoute.length });
           return;
         }
@@ -17413,10 +17307,8 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
             deliveryState = "protocol_only";
           }
 
-          // Refund is eligible when (a) no phases completed OR (b) the final delivered
-          // body is the canned envelope — in both cases the user received no usable
-          // answer. Both triggers use the same tryUnmarkSessionTokenUsed idempotency
-          // gate, so a session can never be refunded twice regardless of trigger.
+          // Eligibility is still determined from delivered work, but the actual
+          // restoration is owned by the session-bound transactional refund CAS.
           const refundEligible = passedCount === 0 || deliveredCannedEnvelope;
           const refundTrigger: string = deliveredCannedEnvelope
             ? "no_real_answer_delivered"
@@ -17424,54 +17316,13 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
           console.log(`[PUBLIC RUN] Session ${session.id}: tryRefundStandardRun — stage=${failedStage} deliveryState=${deliveryState} passedPhases=${passedCount}/${totalCount} refundEligible=${refundEligible} refundTrigger=${refundTrigger}`);
 
           if (refundEligible) {
-            const wasMarked = await storage.tryUnmarkSessionTokenUsed(runToken!).catch(err => {
-              console.error(`[SPINE] Session ${session.id}: credit_restoration_failed — tryUnmarkSessionTokenUsed (stage=${failedStage}, deliveryState=${deliveryState}):`, err);
-              storage.createAuditLog({ sessionId: session.id, action: "credit_restoration_failed", details: { stage: failedStage, operation: "tryUnmarkSessionTokenUsed", deliveryState, passedPhases: passedCount, totalPhases: totalCount, error: String(err) } }).catch(auditErr => console.error(`[SPINE] Session ${session.id}: audit log write failed:`, auditErr));
+            const restored = await storage.restoreSessionCredits(session.id, refundTrigger).catch(err => {
+              console.error(`[SPINE] Session ${session.id}: credit_restoration_failed — restoreSessionCredits (stage=${failedStage}, deliveryState=${deliveryState}):`, err);
+              storage.createAuditLog({ sessionId: session.id, action: "credit_restoration_failed", details: { stage: failedStage, operation: "restoreSessionCredits", deliveryState, passedPhases: passedCount, totalPhases: totalCount, error: String(err) } }).catch(auditErr => console.error(`[SPINE] Session ${session.id}: audit log write failed:`, auditErr));
               return false;
             });
-            if (wasMarked) {
-              // Track actual success of each sub-step so the final audit entry
-              // reflects real outcome — not an optimistic assumption.
-              let restorationOutcome = "token_unmarked";
-              let quotaRestoreSucceeded = false;
-
-              if (runUserSession?.accountId) {
-                await storage.addAccountRunBalance(runUserSession.accountId, 1 + escalationExtraCost)
-                  .then(() => {
-                    quotaRestoreSucceeded = true;
-                    restorationOutcome = "quota_restored_account";
-                  })
-                  .catch(err => {
-                    restorationOutcome = "quota_restore_failed_account";
-                    console.error(`[SPINE] Session ${session.id}: credit_restoration_failed — addAccountRunBalance (stage=${failedStage}, deliveryState=${deliveryState}):`, err);
-                    storage.createAuditLog({ sessionId: session.id, action: "credit_restoration_failed", details: { stage: failedStage, operation: "addAccountRunBalance", deliveryState, passedPhases: passedCount, totalPhases: totalCount, error: String(err) } }).catch(auditErr => console.error(`[SPINE] Session ${session.id}: audit log write failed:`, auditErr));
-                  });
-              } else if (runUserSession?.inviteCodeId) {
-                await storage.restoreRunCredits(runUserSession.inviteCodeId, undefined, escalationExtraCost)
-                  .then(() => {
-                    quotaRestoreSucceeded = true;
-                    restorationOutcome = "quota_restored_invite";
-                  })
-                  .catch(err => {
-                    restorationOutcome = "quota_restore_failed_invite";
-                    console.error(`[SPINE] Session ${session.id}: credit_restoration_failed — restoreRunCredits (stage=${failedStage}, deliveryState=${deliveryState}):`, err);
-                    storage.createAuditLog({ sessionId: session.id, action: "credit_restoration_failed", details: { stage: failedStage, operation: "restoreRunCredits", deliveryState, passedPhases: passedCount, totalPhases: totalCount, error: String(err) } }).catch(auditErr => console.error(`[SPINE] Session ${session.id}: audit log write failed:`, auditErr));
-                  });
-              } else {
-                // No quota to restore — token unmark alone is sufficient.
-                quotaRestoreSucceeded = true;
-                restorationOutcome = "token_unmarked_only";
-              }
-
-              // Emit a single authoritative outcome record — granted only if the
-              // full chain (token unmark + quota restore) actually succeeded.
-              if (quotaRestoreSucceeded) {
-                console.log(`[PUBLIC RUN] Session ${session.id}: credit_refund_granted (stage=${failedStage}, deliveryState=${deliveryState}, restorationOutcome=${restorationOutcome}, refundTrigger=${refundTrigger})`);
-                await storage.createAuditLog({ sessionId: session.id, action: "credit_refund_granted", details: { stage: failedStage, deliveryState, passedPhases: passedCount, totalPhases: totalCount, restorationOutcome, refundTrigger } }).catch(auditErr => console.error(`[SPINE] Session ${session.id}: audit log write failed (credit_refund_granted):`, auditErr));
-              } else {
-                console.error(`[SPINE] Session ${session.id}: credit_refund_partial — token unmarked but quota restore failed (stage=${failedStage}, deliveryState=${deliveryState}, restorationOutcome=${restorationOutcome}, refundTrigger=${refundTrigger})`);
-                await storage.createAuditLog({ sessionId: session.id, action: "credit_refund_partial", details: { stage: failedStage, deliveryState, passedPhases: passedCount, totalPhases: totalCount, restorationOutcome, refundTrigger } }).catch(auditErr => console.error(`[SPINE] Session ${session.id}: audit log write failed (credit_refund_partial):`, auditErr));
-              }
+            if (restored) {
+              console.log(`[PUBLIC RUN] Session ${session.id}: credit_refund_granted (stage=${failedStage}, deliveryState=${deliveryState}, refundTrigger=${refundTrigger})`);
             }
           } else {
             console.log(`[PUBLIC RUN] Session ${session.id}: no refund — ${passedCount} phase(s) passed, deliveryState=${deliveryState} (stage=${failedStage})`);
@@ -17774,6 +17625,13 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
             // Canonical hard_withhold envelope already persisted by the
             // helper. Run the route-branch downstream side-effects and
             // return early — do NOT fall through to failSession.
+            if (!_safetyOutcome.terminalReceiptConfirmed) {
+              console.error(
+                `[PUBLIC RUN] Session ${session.id}: route-withhold receipt was not confirmed; ` +
+                `refund and notification suppressed`,
+              );
+              return;
+            }
             await tryRefundStandardRun("phase_execution").catch(refundErr =>
               console.error(`[SPINE] tryRefundStandardRun failed for session ${session.id} (route-withhold):`, refundErr),
             );
@@ -17796,20 +17654,16 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
             return; // safety net handled it
           }
 
-          // Failed-status path: the safety net infra branch already called
-          // ensureCanonicalTerminalClosure (Task #1610), which routes through
-          // canonical terminal persistence and sets publication_state. This
-          // call is idempotent — it re-reads the session and skips if already
-          // closed, so it is safe to invoke again as a belt-and-suspenders guard
-          // in case the safety net's closure attempt was skipped or failed.
-          await ensureCanonicalTerminalClosure({
-            sessionId: session.id,
-            reason: "phase_loop_safety_net",
-            source: "public_run_iife_infra_branch",
-            phaseIndex: lastPhaseIndex,
-          }).catch(statusErr =>
-            console.error(`[PUBLIC RUN] ensureCanonicalTerminalClosure failed for session ${session.id}:`, statusErr),
-          );
+          // The safety-net owns the one terminal write and propagates its exact
+          // receipt. A second call would only see an already-terminal skip and
+          // cannot prove which decision committed.
+          if (!_safetyOutcome.terminalReceiptConfirmed) {
+            console.error(
+              `[PUBLIC RUN] Session ${session.id}: infrastructure-failure receipt was not confirmed; ` +
+              `refund and notification suppressed`,
+            );
+            return;
+          }
 
           const _failedPhaseId = liveRoute[lastPhaseIndex] ?? "";
           const _execFailStage: BillingFailureStage = await (async (): Promise<BillingFailureStage> => {
@@ -17859,33 +17713,32 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
             if (currentSess && currentSess.status === "in_progress") {
               // Task #1610 — Integration Point: fast-fail gate routes through canonical
               // terminal closure so publication_state is set (not just status=failed).
-              await ensureCanonicalTerminalClosure({
+              const fastFailClosure = await ensureCanonicalTerminalClosure({
                 sessionId: session.id,
                 reason: "early_phase_stall",
                 source: "fast_fail_execution_pipeline_not_started",
                 phaseIndex: 0,
-              }).catch(closureErr => console.error(`[FAST-FAIL] ensureCanonicalTerminalClosure failed for session ${session.id}:`, closureErr));
+              }).catch(closureErr => {
+                console.error(`[FAST-FAIL] ensureCanonicalTerminalClosure failed for session ${session.id}:`, closureErr);
+                return null;
+              });
+              if (fastFailClosure?.persisted !== true) {
+                console.error(
+                  `[FAST-FAIL] Session ${session.id}: terminal receipt was not confirmed; ` +
+                  `audit and credit restoration suppressed`,
+                );
+                return;
+              }
               await storage.createAuditLog({
                 sessionId: session.id,
                 action: "execution_pipeline_not_started",
                 details: { reason: "execution_pipeline_not_started", timeoutMs: 10000, timestamp: Date.now() },
               });
               if (runToken && !isAdminSession) {
-                await storage.tryUnmarkSessionTokenUsed(runToken).catch(err => {
-                  console.error(`[FAST-FAIL] Session ${session.id}: credit_restoration_failed — tryUnmarkSessionTokenUsed (stage=execution_pipeline_not_started, deliveryState=no_artifact):`, err);
-                  storage.createAuditLog({ sessionId: session.id, action: "credit_restoration_failed", details: { stage: "execution_pipeline_not_started", operation: "tryUnmarkSessionTokenUsed", deliveryState: "no_artifact", error: String(err) } }).catch(auditErr => console.error(`[FAST-FAIL] Session ${session.id}: audit log write failed:`, auditErr));
+                await storage.restoreSessionCredits(session.id, "execution_pipeline_not_started").catch(err => {
+                  console.error(`[FAST-FAIL] Session ${session.id}: credit_restoration_failed — restoreSessionCredits (stage=execution_pipeline_not_started, deliveryState=no_artifact):`, err);
+                  storage.createAuditLog({ sessionId: session.id, action: "credit_restoration_failed", details: { stage: "execution_pipeline_not_started", operation: "restoreSessionCredits", deliveryState: "no_artifact", error: String(err) } }).catch(auditErr => console.error(`[FAST-FAIL] Session ${session.id}: audit log write failed:`, auditErr));
                 });
-                if (runUserSession?.accountId) {
-                  await storage.addAccountRunBalance(runUserSession.accountId, 1 + escalationExtraCost).catch(err => {
-                    console.error(`[FAST-FAIL] Session ${session.id}: credit_restoration_failed — addAccountRunBalance (stage=execution_pipeline_not_started, deliveryState=no_artifact):`, err);
-                    storage.createAuditLog({ sessionId: session.id, action: "credit_restoration_failed", details: { stage: "execution_pipeline_not_started", operation: "addAccountRunBalance", deliveryState: "no_artifact", error: String(err) } }).catch(auditErr => console.error(`[FAST-FAIL] Session ${session.id}: audit log write failed:`, auditErr));
-                  });
-                } else if (runUserSession?.inviteCodeId) {
-                  await storage.restoreRunCredits(runUserSession.inviteCodeId, undefined, escalationExtraCost).catch(err => {
-                    console.error(`[FAST-FAIL] Session ${session.id}: credit_restoration_failed — restoreRunCredits (stage=execution_pipeline_not_started, deliveryState=no_artifact):`, err);
-                    storage.createAuditLog({ sessionId: session.id, action: "credit_restoration_failed", details: { stage: "execution_pipeline_not_started", operation: "restoreRunCredits", deliveryState: "no_artifact", error: String(err) } }).catch(auditErr => console.error(`[FAST-FAIL] Session ${session.id}: audit log write failed:`, auditErr));
-                  });
-                }
               }
             }
           } catch (ffErr) {
@@ -17977,6 +17830,8 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
 
   // --- PUBLIC MULTI-MODEL COMPARISON RUN ---
   app.post("/api/public/run-comparison", publicRunComparisonRateLimit, async (req, res) => {
+    let comparisonDebitClaimId: string | null = null;
+    const comparisonSessionIds: number[] = [];
     try {
       if (isDrainingMode()) {
         return res.status(503).json({ message: "Server is restarting. Please try again in a moment." });
@@ -18226,7 +18081,12 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
           // via prepareNewRun (SELECT … FOR UPDATE + inline UPDATE in one transaction).
           // Here we only need to claim the token. See the single-session run handler
           // for the full rationale.
-          const claimed = await storage.atomicClaimSessionToken(runToken, runUserSession.accountId, 1 + escalationExtraCost);
+          const claimed = await storage.atomicClaimSessionToken(
+            runToken,
+            runUserSession.accountId,
+            1 + escalationExtraCost,
+            requestedProviders.length,
+          );
           if (!claimed.ok) {
             const isAlreadyUsed = claimed.reason?.includes("already been used") ?? false;
             return res.status(403).json({
@@ -18238,32 +18098,27 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
               viewOnly: true,
             });
           }
+          comparisonDebitClaimId = claimed.claimId ?? null;
+          if (!comparisonDebitClaimId) {
+            return res.status(503).json({ message: "Comparison debit claim could not be established." });
+          }
         } else {
-          const claimed = await storage.tryMarkSessionTokenUsed(runToken);
-          if (!claimed) {
+          if (!runUserSession?.inviteCodeId) {
+            return res.status(403).json({ message: "Invite-backed run authority is missing.", viewOnly: true });
+          }
+          const claimed = await storage.atomicClaimInviteRun(
+            runToken,
+            runUserSession.inviteCodeId,
+            1 + escalationExtraCost,
+            requestedProviders.length,
+          );
+          if (!claimed.ok || !claimed.claimId) {
             return res.status(403).json({
-              message: "This access code has already been used for a run.",
+              message: claimed.reason ?? "This access code cannot fund another run.",
               viewOnly: true,
             });
           }
-          if (runUserSession?.inviteCodeId) {
-            const compInviteForDeduct = await storage.getInviteCodeById(runUserSession.inviteCodeId);
-            const compIsCreditGrant = (compInviteForDeduct?.creditGrant ?? 0) > 0;
-            const deducted = compIsCreditGrant
-              ? await storage.deductInviteCodeCredits(runUserSession.inviteCodeId, 1 + escalationExtraCost)
-              : await storage.incrementInviteCodeUseCount(runUserSession.inviteCodeId, 1 + escalationExtraCost);
-            if (!deducted) {
-              await storage.unmarkSessionTokenUsed(runToken);
-              return res.status(403).json({
-                message: compIsCreditGrant
-                  ? (escalationExtraCost > 0
-                    ? "Not enough credits remaining on this invite code for this run with deeper reasoning escalation enabled."
-                    : "Not enough credits remaining on this invite code.")
-                  : "This access code has reached its maximum number of uses.",
-                viewOnly: true,
-              });
-            }
-          }
+          comparisonDebitClaimId = claimed.claimId;
         }
       }
 
@@ -18279,7 +18134,11 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
         : null;
 
       const comparisonGroupId = randomUUID();
-      const sessionIds: number[] = [];
+      const sessionIds = comparisonSessionIds;
+      // Debit membership is a two-phase protocol: create/preflight every
+      // member, seal the exact group receipt, and only then launch work. A
+      // provider must never race ahead of an incomplete financial binding.
+      const comparisonLaunchers: Array<() => void> = [];
 
       const protocolDef = {
         id: protocol.id,
@@ -18304,6 +18163,7 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
           clientIp,
           inviteCodeId: runUserSession?.inviteCodeId ?? null,
           userSessionId: runUserSession?.id ?? null,
+          publicRunClaimId: isAdminSession ? null : comparisonDebitClaimId,
           comparisonGroupId,
           analysisType: analysisType ?? null,
           deviceInfo: compDeviceInfo,
@@ -18351,30 +18211,36 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
           sessionStore.set(session.id, { output: "", loading: false, createdAt: Date.now(), input, error: compBlockMsg });
           sessionStore.delete(session.id);
           await storage.updateSessionExecutionPath(session.id, "BLOCKED_UNRECOVERABLE");
-          hardlockSession(session.id, 0, "Routes terminal write (route_hardlock)").catch(err => console.error(`[SC] Failed to mark comparison session ${session.id} hardlocked:`, err));
-          storage.updateSessionStandardError(session.id, compBlockMsg).catch(err => console.error(`[SC] Failed to save error for comparison session ${session.id}:`, err));
-          if (runToken && !isAdminSession) {
-            const wasUnmarked = await storage.tryUnmarkSessionTokenUsed(runToken).catch(err => { console.error(`[SC] Failed to unmark session token:`, err); return false; });
-            let creditsRestored = false;
-            if (wasUnmarked) {
-              if (runUserSession?.accountId) {
-                await storage.addAccountRunBalance(runUserSession.accountId, 1 + escalationExtraCost).catch(err => { console.error(`[SC] Failed to restore account run balance:`, err); });
-              } else if (runUserSession?.inviteCodeId) {
-                await storage.restoreRunCredits(runUserSession.inviteCodeId, undefined, escalationExtraCost).catch(err => { console.error(`[SC] Failed to restore invite code credits:`, err); });
-              }
-              creditsRestored = true;
-            }
-            if (wasUnmarked) {
+          const compHardlockResult = await hardlockSession(session.id, 0, compBlockMsg).catch(err => {
+            console.error(`[SC] Failed to mark comparison session ${session.id} hardlocked:`, err);
+            return null;
+          });
+          const compHardlockReceiptConfirmed = compHardlockResult?.applied === true;
+          if (compHardlockReceiptConfirmed && runToken && !isAdminSession) {
+            const creditsRestored = await storage.restoreSessionCredits(
+              session.id,
+              "comparison_blocked_unrecoverable",
+            ).catch(err => {
+              console.error(`[SC] Failed exact comparison debit refund:`, err);
+              return false;
+            });
+            if (creditsRestored) {
               await logSessionEvent(session.id, "token_restored", {
                 inviteCodeId: runUserSession?.inviteCodeId ?? null,
                 userSessionId: runUserSession?.id ?? null,
                 creditsRestored,
-                tokenUnmarked: true,
+                exactDebitReceipt: true,
                 reason: "blocked_unrecoverable",
                 timestamp: new Date().toISOString(),
               });
-              console.log(`[SC] Restored token usage on BLOCKED_UNRECOVERABLE comparison run, session ${session.id}`);
+              console.log(`[SC] Restored exact debit on BLOCKED_UNRECOVERABLE comparison run, session ${session.id}`);
             }
+          }
+          if (!compHardlockReceiptConfirmed) {
+            console.error(
+              `[SC] Session ${session.id}: comparison hardlock receipt was not confirmed; ` +
+              `refund and terminal-success audit suppressed`,
+            );
           }
           continue;
         }
@@ -18469,8 +18335,10 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
         if (isMetaInput(input)) {
           sessionStore.set(session.id, { output: META_RESPONSE, loading: false, createdAt: Date.now(), input });
           sessionStore.delete(session.id);
-          storage.updateSessionStandardOutput(session.id, META_RESPONSE, "formatted").catch(err => console.error(`[SPINE] Failed to save meta output for session ${session.id}:`, err));
-          markSessionCompleted(session.id, 0).catch(err => console.error(`[SPINE] Failed to mark session ${session.id} completed:`, err));
+          comparisonLaunchers.push(() => {
+            storage.updateSessionStandardOutput(session.id, META_RESPONSE, "formatted").catch(err => console.error(`[SPINE] Failed to save meta output for session ${session.id}:`, err));
+            markSessionCompleted(session.id, 0).catch(err => console.error(`[SPINE] Failed to mark session ${session.id} completed:`, err));
+          });
           continue;
         }
 
@@ -18483,53 +18351,39 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
         // Task #1103 — Same refactor as the single-run IIFE above; both call
         // sites now share `runBaselineWithLifecycle` so the lifecycle
         // semantics, retry policy, and audit rows are identical.
-        (async () => {
-          const compBaselineProvider = providerName as ProviderName;
-          const { runBaselineWithLifecycle } = await import("./lib/runtime/baseline-runner");
-          await runBaselineWithLifecycle({
-            sessionId: sid,
-            provider: compBaselineProvider,
-            model: getDefaultModelForProvider(compBaselineProvider),
-            userInput: input,
-            imageDataUrl: imageData ?? null,
-            userApiKey: userApiKey ?? null,
-            callSite: "comparison-run",
-            standardOutputConfig: buildBaselineConfig({ provider: compBaselineProvider, input, hasImage: !!imageData, messageCount: 1 }),
-            onSuccess: (output) => {
-              sessionStore.set(sid, { output, loading: false, createdAt: Date.now(), input });
-              sessionStore.delete(sid);
-            },
-            onFailure: (finalError, baselineFailureReason) => {
-              sessionStore.set(sid, { output: "", loading: false, createdAt: Date.now(), error: finalError, baselineFailureReason, input });
-              sessionStore.delete(sid);
-            },
-          });
-        })().catch(err => console.error(`[COMPARISON RUN] Unhandled error in baseline lifecycle helper for session ${sid}:`, err));
+        comparisonLaunchers.push(() => {
+          (async () => {
+            const compBaselineProvider = providerName as ProviderName;
+            const { runBaselineWithLifecycle } = await import("./lib/runtime/baseline-runner");
+            await runBaselineWithLifecycle({
+              sessionId: sid,
+              provider: compBaselineProvider,
+              model: getDefaultModelForProvider(compBaselineProvider),
+              userInput: input,
+              imageDataUrl: imageData ?? null,
+              userApiKey: userApiKey ?? null,
+              callSite: "comparison-run",
+              standardOutputConfig: buildBaselineConfig({ provider: compBaselineProvider, input, hasImage: !!imageData, messageCount: 1 }),
+              onSuccess: (output) => {
+                sessionStore.set(sid, { output, loading: false, createdAt: Date.now(), input });
+                sessionStore.delete(sid);
+              },
+              onFailure: (finalError, baselineFailureReason) => {
+                sessionStore.set(sid, { output: "", loading: false, createdAt: Date.now(), error: finalError, baselineFailureReason, input });
+                sessionStore.delete(sid);
+              },
+            });
+          })().catch(err => console.error(`[COMPARISON RUN] Unhandled error in baseline lifecycle helper for session ${sid}:`, err));
+        });
 
-        ((currentSid: number) => {
+        comparisonLaunchers.push(() => ((currentSid: number) => {
           const tryRefundComparisonGroup = async () => {
             if (isAdminSession) return;
-            const terminalStatuses = ["completed", "failed", "hardlocked", "hardlocked_reviewable", "knowledge_gap", "cancelled"];
-            const groupSessions = await storage.getSessionsByComparisonGroup(comparisonGroupId);
-            const allTerminal = groupSessions.length > 0 && groupSessions.every(gs => terminalStatuses.includes(gs.status));
-            if (!allTerminal) return;
-            let groupHasAnyPassed = false;
-            for (const gs of groupSessions) {
-              const gsExecs: PhaseExecution[] = await storage.getPhaseExecutions(gs.id);
-              if (gsExecs.some(e => e.status === "passed")) {
-                groupHasAnyPassed = true;
-                break;
-              }
-            }
-            if (!groupHasAnyPassed) {
-              const wasMarked = await storage.tryUnmarkSessionTokenUsed(runToken!).catch(err => { console.error(`[SPINE] Failed to unmark session token:`, err); return false; });
-              if (wasMarked) {
-                if (runUserSession?.accountId) {
-                  await storage.addAccountRunBalance(runUserSession.accountId, 1 + escalationExtraCost).catch(err => console.error(`[SPINE] Failed to restore account run balance:`, err));
-                } else if (runUserSession?.inviteCodeId) {
-                  await storage.restoreRunCredits(runUserSession.inviteCodeId, undefined, escalationExtraCost).catch(err => console.error(`[SPINE] Failed to restore invite code credits:`, err));
-                }
-              }
+            const restored = await storage.restoreSessionCredits(
+              currentSid,
+              "comparison_group_terminal_non_delivery",
+            );
+            if (restored) {
               console.log(`[COMPARISON RUN] Restored quota on zero-execution group failure, group ${comparisonGroupId}`);
             }
           };
@@ -18616,8 +18470,48 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
               await tryRefundComparisonGroup().catch(refundErr => console.error(`[SPINE] tryRefundComparisonGroup failed for session ${currentSid}:`, refundErr));
             }
           })().catch(err => console.error(`[COMPARISON RUN] Unhandled error in background IIFE for session ${currentSid}:`, err));
-        })(sid);
+        })(sid));
       }
+
+      if (!isAdminSession) {
+        if (!comparisonDebitClaimId) {
+          throw new Error("[PUBLIC_RUN_DEBIT_CLAIM_MISSING] comparison group created without debit identity");
+        }
+        const bound = await storage.bindPublicRunDebit(comparisonDebitClaimId, {
+          comparisonGroupId,
+          expectedSessionCount: requestedProviders.length,
+        });
+        if (!bound) {
+          const closures = await Promise.all(sessionIds.map((sessionId) =>
+            ensureCanonicalTerminalClosure({
+              sessionId,
+              reason: "uncaught_iife_error",
+              source: "public_comparison_debit_bind_failed",
+              phaseIndex: 0,
+              originalError: new Error("Comparison debit could not bind to its complete session group."),
+            }).catch(() => null),
+          ));
+          // Always attempt the exact cancellation. The storage CAS refuses a
+          // live/positive or already-bound claim, so this cannot refund work
+          // that remains executable after a closure conflict.
+          await storage.cancelPublicRunDebit(comparisonDebitClaimId, "comparison_group_bind_failed");
+          throw new Error(
+            `[PUBLIC_RUN_COMPARISON_DEBIT_BIND_FAILED] group=${comparisonGroupId} closures=${closures.filter((entry) => entry?.persisted === true).length}/${sessionIds.length}`,
+          );
+        }
+        // All members may have terminalized before the last member was created
+        // and the group binding sealed. Re-run the exact group refund check now.
+        if (sessionIds.length > 0) {
+          await storage.restoreSessionCredits(
+            sessionIds[sessionIds.length - 1],
+            "comparison_group_binding_complete_terminal_check",
+          );
+        }
+      }
+
+      // Launch only after the non-admin receipt is durably sealed (or after
+      // all admin members are created, since admin runs carry no debit).
+      for (const launch of comparisonLaunchers) launch();
 
       res.json({
         comparisonGroupId,
@@ -18627,6 +18521,25 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
       });
     } catch (err: any) {
       console.error("[PUBLIC] Error starting comparison run:", err);
+      if (comparisonDebitClaimId) {
+        for (const sessionId of comparisonSessionIds) {
+          await ensureCanonicalTerminalClosure({
+            sessionId,
+            reason: "uncaught_iife_error",
+            source: "public_comparison_setup_failed",
+            phaseIndex: 0,
+            originalError: err,
+          }).catch(() => null);
+        }
+        // Safe for both pre-session and partially-created groups: the exact
+        // cancellation CAS refuses any associated live/positive session.
+        await storage.cancelPublicRunDebit(
+          comparisonDebitClaimId,
+          "comparison_setup_failed",
+        ).catch((refundErr) => {
+          console.error("[PUBLIC] Exact comparison debit cancellation failed:", refundErr);
+        });
+      }
       res.status(500).json({ message: "Internal server error." });
     }
   });
@@ -18653,6 +18566,23 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
         }
       }
 
+      const publicDeliveries = new Map<number, CanonicalPublicDeliveryResult>();
+      if (!isCompAdmin) {
+        const resolved = await Promise.all(groupSessions.map(async (session) => ({
+          sessionId: session.id,
+          delivery: await resolveCanonicalRoutePublicDelivery(session),
+        })));
+        const integrityFailure = resolved.find(({ delivery }) => delivery.kind === "integrity_error");
+        if (integrityFailure?.delivery.kind === "integrity_error") {
+          return sendCanonicalPublicDeliveryFailure(
+            res,
+            integrityFailure.delivery,
+            `comparison-group-status:${integrityFailure.sessionId}`,
+          );
+        }
+        for (const entry of resolved) publicDeliveries.set(entry.sessionId, entry.delivery);
+      }
+
       const results = await Promise.all(groupSessions.map(async (session) => {
         const phaseExecs = await storage.getPhaseExecutions(session.id);
         const passedPhases = phaseExecs.filter(pe => pe.status === "passed" || pe.status === "degraded");
@@ -18662,7 +18592,7 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
         const completedCount = Math.min(passedPhases.length, totalPhases);
 
         let status: "running" | "completed" | "hardlocked" | "hardlocked_reviewable" | "failed" | "knowledge_gap" = "running";
-        if (session.status === "completed") status = "completed";
+        if (session.status === "completed" || session.status === "completed_with_errors") status = "completed";
         else if (session.status === "knowledge_gap") status = "knowledge_gap";
         else if (session.status === "hardlocked_reviewable") status = "hardlocked_reviewable";
         else if (session.status === "hardlocked") status = "hardlocked";
@@ -18684,22 +18614,11 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
           ? await storage.getAuditLogs(session.id)
           : [];
 
-        const compAiData = (session.adaptiveIntelligence as Record<string, any>) || {};
-        const _compCanonicalAnswer = getCanonicalFinalAnswer(compAiData);
-        const compHasPublicDecision = !!_compCanonicalAnswer;
+        const compDelivery = isAdmin ? null : publicDeliveries.get(session.id) ?? null;
+        const compHasPublicDecision = compDelivery?.kind === "deliverable";
 
-        if (!isAdmin && compHasPublicDecision) {
-          protocolOutput = _compCanonicalAnswer;
-        } else if (!isAdmin && !compHasPublicDecision && isSynthesizedOutputSafeToDisplay(session.synthesizedOutput)) {
-          const _scaffoldMatch = detectScaffoldLeak(session.synthesizedOutput!);
-          if (_scaffoldMatch) {
-            console.warn(`[COMP-GROUP] Session ${session.id}: synthesizedOutput suppressed — scaffold detected (${_scaffoldMatch})`);
-            protocolOutput = null;
-          } else {
-            protocolOutput = sanitizeProtocolOutput(session.synthesizedOutput!);
-          }
-        } else if (!isAdmin) {
-          protocolOutput = null;
+        if (!isAdmin) {
+          protocolOutput = compDelivery?.kind === "deliverable" ? compDelivery.body : null;
         } else if (logs.length > 0) {
           const passedLogs = logs.filter(l => l.action === "phase_passed" && l.output);
           const lastPassedLog = passedLogs[0];
@@ -18737,7 +18656,7 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
         let compressedProtocolOutput = protocolOutput;
         let compressedStdOutput = standardOutput;
         let protocolCompressionResult = null as ReturnType<typeof compressOutput> | null;
-        if (protocolOutput && status === "completed") {
+        if (isAdmin && protocolOutput && status === "completed") {
           const sanitizedProto = sanitizeProtocolOutput(protocolOutput) || protocolOutput;
           protocolCompressionResult = compressOutput(sanitizedProto, protocolOutput, compGroupEffectiveMode);
           compressedProtocolOutput = protocolCompressionResult.renderedOutput ?? protocolOutput;
@@ -18754,6 +18673,11 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
         // Task #650 global read rule: read deliveryState from snapshot exclusively when available
         const compGroupSnap = await storage.getTerminalTruthSnapshot(session.id).catch(() => null) as Record<string, unknown> | null;
         const compGroupSnapshotStatus = (session.snapshotStatus as string | null) || null;
+        const compPublicOutputStatus = compDelivery?.kind === "deliverable"
+          ? "delivered"
+          : compDelivery?.kind === "non_delivery"
+            ? (compDelivery.publicationState === "withheld" ? "withheld" : "failed")
+            : null;
         return {
           sessionId: session.id,
           provider: session.provider,
@@ -18765,15 +18689,21 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
           standardError,
           baselineFailureReason,
           protocolOutput: compressedProtocolOutput,
-          protocolComplete: session.finalStatus
-            ? session.finalStatus === "completed_successfully"
-            : (status === "completed" && compHasActualOutput && (normalizeOutputStatusSnapshotFirst(compGroupSnap, session.outputStatus, compGroupSnapshotStatus) || "delivered") === "delivered"),
+          protocolComplete: isAdmin
+            ? (session.finalStatus
+                ? session.finalStatus === "completed_successfully"
+                : (status === "completed" && compHasActualOutput && (normalizeOutputStatusSnapshotFirst(compGroupSnap, session.outputStatus, compGroupSnapshotStatus) || "delivered") === "delivered"))
+            : compDelivery?.kind === "deliverable",
           hardlockReason,
           displayMode: compGroupEffectiveMode,
           renderedCompressionLevel: compGroupCompressionLevel,
-          outputStatus: normalizeOutputStatusSnapshotFirst(compGroupSnap, session.outputStatus, compGroupSnapshotStatus) || (status === "completed" && compHasActualOutput ? "delivered" : status === "completed" ? "missing" : null),
-          deliveryState: normalizeOutputStatusSnapshotFirst(compGroupSnap, session.outputStatus, compGroupSnapshotStatus) || (status === "completed" && compHasActualOutput ? "delivered" : status === "completed" ? "missing" : null),
-          failureReason: session.failureReason || null,
+          outputStatus: isAdmin
+            ? normalizeOutputStatusSnapshotFirst(compGroupSnap, session.outputStatus, compGroupSnapshotStatus) || (status === "completed" && compHasActualOutput ? "delivered" : status === "completed" ? "missing" : null)
+            : compPublicOutputStatus,
+          deliveryState: isAdmin
+            ? normalizeOutputStatusSnapshotFirst(compGroupSnap, session.outputStatus, compGroupSnapshotStatus) || (status === "completed" && compHasActualOutput ? "delivered" : status === "completed" ? "missing" : null)
+            : compPublicOutputStatus,
+          failureReason: isAdmin ? session.failureReason || null : null,
           // Task #2248: the actual model that generated this session's baseline
           // answer, read back from the recorded BaselineConfig snapshot — never
           // a hardcoded guess. Null for legacy sessions with no recorded model.
@@ -18823,15 +18753,19 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
 
       const modelOutputs: string[] = [];
       for (const session of completedSessions) {
-        const crossAiData = (session.adaptiveIntelligence as Record<string, any>) || {};
-        const _crossCanonicalAnswer = getCanonicalFinalAnswer(crossAiData);
-        const crossHasPublicDecision = !!_crossCanonicalAnswer;
         let protocolOutput: string;
-        if (!isCrossAdmin && crossHasPublicDecision) {
-          protocolOutput = (_crossCanonicalAnswer ?? "").slice(0, 6000);
-        } else if (!isCrossAdmin) {
-          protocolOutput = "";
+        if (!isCrossAdmin) {
+          const delivery = await resolveCanonicalRoutePublicDelivery(session);
+          if (delivery.kind !== "deliverable") {
+            return sendCanonicalPublicDeliveryFailure(
+              res,
+              delivery,
+              `cross-model-summary:${session.id}`,
+            );
+          }
+          protocolOutput = delivery.body;
         } else {
+          // Explicit admin-forensic branch: phase output is not public delivery.
           const logs = await storage.getAuditLogs(session.id);
           const passedLogs = logs.filter(l => l.action === "phase_passed" && l.output);
           protocolOutput = passedLogs[0]?.output?.slice(0, 6000) || "";
@@ -18907,6 +18841,19 @@ Be specific about content differences, not process details. Do not mention inter
         || (session?.inviteCodeId && userSession?.inviteCodeId === session.inviteCodeId);
       if (!statusOwnsSession) {
         return res.status(404).json({ message: "Session not found" });
+      }
+
+      const isAdmin = await checkIsAdmin(req);
+      let statusPublicDelivery: CanonicalPublicDeliveryResult | null = null;
+      if (!isAdmin) {
+        statusPublicDelivery = await resolveCanonicalRoutePublicDelivery(session);
+        if (statusPublicDelivery.kind === "integrity_error") {
+          return sendCanonicalPublicDeliveryFailure(
+            res,
+            statusPublicDelivery,
+            `public-status:${sessionId}`,
+          );
+        }
       }
 
       const phaseExecutions = await storage.getPhaseExecutions(sessionId);
@@ -19024,8 +18971,10 @@ Be specific about content differences, not process details. Do not mention inter
 
       // Derive output status before timeline so it can be referenced safely
       const aiDataForCompletion = (session.adaptiveIntelligence as Record<string, any>) || {};
-      const hasPublicDecisionOutput = !!getCanonicalFinalAnswer(aiDataForCompletion);
-      const hasActualOutput = hasPublicDecisionOutput;
+      const hasActualOutput =
+        (session.publicationState === "certified" || session.publicationState === "advisory")
+        && typeof session.terminalDecisionId === "string"
+        && session.terminalDecisionId.length > 0;
       // Task #1255 §4: source label is read via the canonical V2-first
       // helper so the V2 envelope is the authority once present, with
       // explicit V1 fallback only for pre-V2 sessions.
@@ -19133,6 +19082,10 @@ Be specific about content differences, not process details. Do not mention inter
         && session.status !== "hardlocked"
         && session.status !== "hardlocked_reviewable"
         && !isHardWithheldForStatusGuard
+        // An exact active-publication resolution (including an exact canonical
+        // non-delivery tuple) is the public authority. A legacy comparison
+        // baseline cannot quarantine or override that committed decision.
+        && statusPublicDelivery === null
         && !statusV2TerminalOutcomeBypass
         && !(persistedBaselineSourceType && acknowledgedBaselineAbsenceStatus.has(persistedBaselineSourceType));
       if (statusBaselineQuarantineTriggered) {
@@ -19171,8 +19124,6 @@ Be specific about content differences, not process details. Do not mention inter
         });
       }
 
-      const isAdmin = await checkIsAdmin(req);
-
       let protocolOutput: string | null = null;
       let resolvedFinalPublicAnswerSource: string | null = null;
       // TASK #613: resolver version distinguishes native delivery-time resolution ("v1")
@@ -19197,7 +19148,24 @@ Be specific about content differences, not process details. Do not mention inter
         }
       }
       const isTerminal = status === "completed" || status === "finalizing" || status === "hardlocked" || status === "knowledge_gap" || status === "completed_with_errors";
-      if (isAdmin || isTerminal) {
+      if (!isAdmin) {
+        // Resolved once, before any legacy comparison-baseline guard, so a
+        // committed publication cannot be denied or changed by stale mirrors.
+        const delivery = statusPublicDelivery!;
+        if (delivery.kind === "deliverable") {
+          // Exact active-publication bytes. Do not sanitize, trim, compress, or
+          // reconstruct from any session mirror.
+          protocolOutput = delivery.body;
+          resolvedFinalPublicAnswerSource = "canonical_publication_record";
+          resolvedFinalPublicAnswerResolverVersion = "publication-v1";
+        } else {
+          protocolOutput = null;
+          resolvedFinalPublicAnswerSource = "canonical_non_delivery";
+          resolvedFinalPublicAnswerResolverVersion = "publication-v1";
+        }
+      } else if (isTerminal) {
+        // Explicit admin-forensic branch. Public callers never enter this
+        // compatibility resolver or its synthesis/mirror fallbacks.
         const aiData = (session.adaptiveIntelligence as Record<string, any>) || {};
         // Task #1255 §4: V2-first canonical reads. The helper returns the
         // V2 envelope value when present and falls back to the V1 mirror
@@ -19247,9 +19215,12 @@ Be specific about content differences, not process details. Do not mention inter
       }
       const derivedFinalStatus = session.finalStatus || null;
       const hasSynthesizedOutput = isSynthesizedOutputSafeToDisplay(session.synthesizedOutput);
-      const protocolComplete = derivedFinalStatus
-        ? derivedFinalStatus === "completed_successfully"
-        : (status === "completed" && (hasActualOutput || hasSynthesizedOutput) && (derivedOutputStatus === "delivered" || (hasSynthesizedOutput && !hasActualOutput)));
+      const protocolComplete = !isAdmin
+        ? protocolOutput !== null
+          && (session.publicationState === "certified" || session.publicationState === "advisory")
+        : derivedFinalStatus
+          ? derivedFinalStatus === "completed_successfully"
+          : (status === "completed" && (hasActualOutput || hasSynthesizedOutput) && (derivedOutputStatus === "delivered" || (hasSynthesizedOutput && !hasActualOutput)));
       const synthesisInProgress = synthPhaseExec?.status === "executing";
       const synthesisPassed = synthPhaseExec?.status === "passed";
 
@@ -19573,7 +19544,7 @@ Be specific about content differences, not process details. Do not mention inter
           return null;
         })(),
         emergencyFallbackOutput: (() => {
-          if (status !== "failed") return null;
+          if (!isAdmin || status !== "failed") return null;
           // Prefer adaptiveIntelligence.publicDecisionOutput — the canonical emergency
           // fallback field populated by the runtime's graceful-degradation path.
           const aiData = session.adaptiveIntelligence as AdaptiveIntelligenceShape | null;
@@ -19594,7 +19565,7 @@ Be specific about content differences, not process details. Do not mention inter
         // "Recovered Partial Output" — last completed phase audit log output
         // "Fallback Output"          — any other recovered artifact
         emergencyFallbackLabel: (() => {
-          if (status !== "failed") return null;
+          if (!isAdmin || status !== "failed") return null;
           const aiData = session.adaptiveIntelligence as AdaptiveIntelligenceShape | null;
           const publicDecisionOutput = aiData?.publicDecisionOutput;
           // If we're serving from publicDecisionOutput, label it "Emergency Summary"
@@ -19800,11 +19771,15 @@ Be specific about content differences, not process details. Do not mention inter
             return { type: t, body };
           };
           return {
-            failureSummary: scrub(ai?.failureSummary),
-            failureReasons: scrubList(ai?.failureReasons),
-            deliverable: scrubDeliverable(ai?.deliverable),
-            scenarios: scrubScenarios(ai?.scenarios),
-            nextSteps: scrubList(ai?.nextSteps),
+            failureSummary: isAdmin ? scrub(ai?.failureSummary) : null,
+            failureReasons: isAdmin ? scrubList(ai?.failureReasons) : null,
+            deliverable: isAdmin
+              ? scrubDeliverable(ai?.deliverable)
+              : protocolOutput
+                ? { type: "canonical_publication", body: protocolOutput }
+                : null,
+            scenarios: isAdmin ? scrubScenarios(ai?.scenarios) : null,
+            nextSteps: isAdmin ? scrubList(ai?.nextSteps) : null,
           };
         })(),
         // Canonical public verdict for the Run Outcome card.
@@ -19891,8 +19866,49 @@ Be specific about content differences, not process details. Do not mention inter
       } else {
         const sanitized = sanitizeSessionForPublic(statusPayload);
         const serialized = serializeSessionStatusForPublic(sanitized) as Record<string, unknown>;
-        if (v2CanonicalPublicState !== null) {
-          serialized.publicState = v2CanonicalPublicState;
+        const exactPublicState = statusPublicDelivery?.publicationState ?? null;
+        serialized.publicState = exactPublicState;
+        serialized.publicationState = exactPublicState;
+        serialized.certificationStatusLabel = statusPublicDelivery?.kind === "deliverable"
+          ? (statusPublicDelivery.publicationState === "certified" ? "Certified" : "Advisory")
+          : null;
+        serialized.certificationStatusDetail = null;
+        serialized.reportSummary = null;
+        serialized.terminalAssessment = null;
+        serialized.publicOutcome = null;
+        serialized.public_outcome = null;
+        serialized.confidenceScore = null;
+        serialized.failureSummary = null;
+        serialized.failureReasons = null;
+        serialized.scenarios = null;
+        serialized.nextSteps = null;
+        serialized.emergencyFallbackOutput = null;
+        serialized.emergencyFallbackLabel = null;
+        serialized.deliverable = statusPublicDelivery?.kind === "deliverable"
+          ? { type: "canonical_publication", body: statusPublicDelivery.body }
+          : null;
+        serialized.outputStatus = statusPublicDelivery?.kind === "deliverable"
+          ? session.outputStatus
+          : statusPublicDelivery?.publicationState ?? null;
+        serialized.deliveryState = statusPublicDelivery?.kind === "deliverable"
+          ? "delivered"
+          : "not_delivered";
+        if (serialized.proof && typeof serialized.proof === "object") {
+          serialized.proof = statusPublicDelivery?.kind === "deliverable"
+            ? {
+                ...(serialized.proof as Record<string, unknown>),
+                validationResult: statusPublicDelivery.publicationState === "certified"
+                  ? "CERTIFIED"
+                  : "ADVISORY",
+                publicationId: statusPublicDelivery.publicationId,
+                publicationBodySha256: statusPublicDelivery.bodySha256,
+                publicationState: statusPublicDelivery.publicationState,
+              }
+            : null;
+        }
+        if (Array.isArray(serialized.synthesisProgressSteps)) {
+          serialized.synthesisProgressSteps = (serialized.synthesisProgressSteps as Array<Record<string, unknown>>)
+            .map(({ sanitizedSummary: _summary, ...metadata }) => metadata);
         }
         res.json(serialized);
       }
@@ -19941,6 +19957,18 @@ Be specific about content differences, not process details. Do not mention inter
 
       if (!isAdmin && !isAdminRaw && !ownsSession && !isPublicViewable) {
         return res.status(404).json({ message: "Session not found" });
+      }
+
+      let viewPublicDelivery: CanonicalPublicDeliveryResult | null = null;
+      if (!isAdmin) {
+        viewPublicDelivery = await resolveCanonicalRoutePublicDelivery(session);
+        if (viewPublicDelivery.kind === "integrity_error") {
+          return sendCanonicalPublicDeliveryFailure(
+            res,
+            viewPublicDelivery,
+            `public-session-view:${sessionId}`,
+          );
+        }
       }
 
       const viewableStatuses = ["completed", "hardlocked", "hardlocked_reviewable", "knowledge_gap", "completed_with_errors"];
@@ -20088,74 +20116,63 @@ Be specific about content differences, not process details. Do not mention inter
 
       const logs = await storage.getAuditLogs(sessionId);
       let rawProtocolOutput: string | null = null;
-      const passedLogs = logs.filter(l => l.action === "phase_passed" && l.output);
-      if (passedLogs[0]?.output) {
-        rawProtocolOutput = passedLogs[0].output.slice(0, 50000);
+      if (isAdminViewer) {
+        const passedLogs = logs.filter(l => l.action === "phase_passed" && l.output);
+        if (passedLogs[0]?.output) {
+          rawProtocolOutput = sanitizeProtocolOutput(passedLogs[0].output.slice(0, 50000));
+        }
       }
 
-      if (rawProtocolOutput) {
-        rawProtocolOutput = sanitizeProtocolOutput(rawProtocolOutput);
-      }
-
-      // TASK #613: Canonical Final Answer Unification for /api/public/session/:id/view.
-      // protocolOutput must always equal adaptiveIntelligence.finalPublicAnswer for
-      // both admin and non-admin. Role must never change the answer body.
       let resolvedFinalPublicAnswerSource: string | null = null;
-      // TASK #613: resolver version distinguishes native delivery-time resolution ("v1")
-      // from compatibility backfill resolution ("v1-backfill", computed at serialization time
-      // for sessions that predate finalPublicAnswer persistence).
       let resolvedFinalPublicAnswerResolverVersion: string | null = null;
       const viewAiData = (session.adaptiveIntelligence as Record<string, any>) || {};
-      // Task #1257 §7 — single canonical accessor read. The accessor
-      // returns the V2 envelope's finalAnswer when present, falls back
-      // to V1 mirror only for pre-V2 sessions, and honours
-      // FORCE_V1_FALLBACK. No more direct envelope reads or
-      // V1-vs-V2 branch ladders here.
-      const nativeViewFinalAnswer = getCanonicalFinalAnswer(viewAiData);
-
-      const resolverViewUserInput = (logs.find(l => l.action === "session_input")?.prompt || "").slice(0, 2000);
-
-      let viewFinalPublicAnswer: string;
-      const v2OnFinalAnswer = isTerminalOutcomeV2Enabled();
-      if (nativeViewFinalAnswer) {
-        viewFinalPublicAnswer = nativeViewFinalAnswer;
-        resolvedFinalPublicAnswerSource = getCanonicalFinalAnswerSource(viewAiData);
-        resolvedFinalPublicAnswerResolverVersion = typeof viewAiData.finalPublicAnswerResolverVersion === "string"
-          ? (viewAiData.finalPublicAnswerResolverVersion as string)
-          : null;
-      } else if (v2OnFinalAnswer && hasV2TerminalOutcome(viewAiData)) {
-        // Task #1257 §7 — V2 envelope present with null/empty finalAnswer
-        // is a V2-AUTHORITATIVE withhold. Falling back to synthesizedOutput
-        // would let a stale synth body bypass the V2 withhold.
-        viewFinalPublicAnswer = "";
-        resolvedFinalPublicAnswerSource = "withhold_message";
-        resolvedFinalPublicAnswerResolverVersion = "v2";
-      } else if (v2OnFinalAnswer) {
-        // No V2 envelope at all → pre-V2 legacy session. Synthesis
-        // passthrough is the protocol-answer source; the raw baseline
-        // (#1193 contract) is never promoted to the protocol slot.
-        viewFinalPublicAnswer = (session.synthesizedOutput || "") as string;
-        resolvedFinalPublicAnswerSource = viewFinalPublicAnswer ? "v2_synth_passthrough" : "withhold_message";
-        resolvedFinalPublicAnswerResolverVersion = "v2";
-            } else {
-        // TASK #614 / Canonical Wiring: use resolveCanonicalFinalPublicAnswer for legacy view sessions
-        // that predate finalPublicAnswer persistence. Single-source resolver from phase-controller.ts.
-        // Version tag is "v1-backfill".
-        const legacyViewResolved = resolveCanonicalFinalPublicAnswer({
-          synthesizedOutput: session.synthesizedOutput || null,
-          publicDecisionOutput: typeof viewAiData.publicDecisionOutput === "string"
-            ? (viewAiData.publicDecisionOutput as string)
-            : null,
-          userInput: resolverViewUserInput,
-        });
-        viewFinalPublicAnswer = legacyViewResolved.finalPublicAnswer;
-        resolvedFinalPublicAnswerSource = legacyViewResolved.finalPublicAnswerSource;
-        resolvedFinalPublicAnswerResolverVersion = "v1-backfill";
+      let protocolOutput: string | null;
+      if (!isAdminViewer) {
+        const delivery = viewPublicDelivery!;
+        if (delivery.kind !== "deliverable") {
+          return sendCanonicalPublicDeliveryFailure(
+            res,
+            delivery,
+            `public-session-view:${sessionId}`,
+          );
+        }
+        protocolOutput = delivery.body;
+        resolvedFinalPublicAnswerSource = "canonical_publication_record";
+        resolvedFinalPublicAnswerResolverVersion = "publication-v1";
+      } else {
+        // Explicit admin-forensic compatibility view. Only administrators may
+        // inspect legacy mirrors/synthesis when no publication record exists.
+        const nativeViewFinalAnswer = getCanonicalFinalAnswer(viewAiData);
+        const resolverViewUserInput = (logs.find(l => l.action === "session_input")?.prompt || "").slice(0, 2000);
+        const v2OnFinalAnswer = isTerminalOutcomeV2Enabled();
+        if (nativeViewFinalAnswer) {
+          protocolOutput = nativeViewFinalAnswer;
+          resolvedFinalPublicAnswerSource = getCanonicalFinalAnswerSource(viewAiData);
+          resolvedFinalPublicAnswerResolverVersion = typeof viewAiData.finalPublicAnswerResolverVersion === "string"
+            ? (viewAiData.finalPublicAnswerResolverVersion as string)
+            : null;
+        } else if (v2OnFinalAnswer && hasV2TerminalOutcome(viewAiData)) {
+          protocolOutput = null;
+          resolvedFinalPublicAnswerSource = "withhold_message";
+          resolvedFinalPublicAnswerResolverVersion = "v2";
+        } else if (v2OnFinalAnswer) {
+          protocolOutput = (session.synthesizedOutput || null) as string | null;
+          resolvedFinalPublicAnswerSource = protocolOutput ? "v2_synth_passthrough" : "withhold_message";
+          resolvedFinalPublicAnswerResolverVersion = "v2";
+        } else {
+          const legacyViewResolved = resolveCanonicalFinalPublicAnswer({
+            synthesizedOutput: session.synthesizedOutput || null,
+            publicDecisionOutput: typeof viewAiData.publicDecisionOutput === "string"
+              ? (viewAiData.publicDecisionOutput as string)
+              : null,
+            userInput: resolverViewUserInput,
+          });
+          protocolOutput = legacyViewResolved.finalPublicAnswer;
+          resolvedFinalPublicAnswerSource = legacyViewResolved.finalPublicAnswerSource;
+          resolvedFinalPublicAnswerResolverVersion = "v1-backfill";
+        }
       }
-
-      // protocolOutput: set unconditionally from canonical resolver (role-neutral).
-      let protocolOutput: string | null = viewFinalPublicAnswer;
-      const viewHasPublicDecision = resolvedFinalPublicAnswerSource !== "withhold_message" && !!protocolOutput;
+      const viewHasPublicDecision = !!protocolOutput;
 
       const storedInput = logs.find(l => l.action === "session_input")?.prompt || "";
       // Task #1070 + Task #766 privacy gate: when the viewer is reaching this
@@ -20244,17 +20261,28 @@ Be specific about content differences, not process details. Do not mention inter
 
       const hasSynthesizedOutput = !!session.synthesizedOutput;
       const compressionResult = (() => {
-        // TASK #613: Use canonical viewFinalPublicAnswer as renderedOutput when available.
-        // viewHasPublicDecision = source is not withhold_message and protocolOutput is set.
-        // This removes the role-based renderedOutput selection — same answer for all viewers.
-        if (viewHasPublicDecision && viewFinalPublicAnswer) {
-          return { renderedOutput: sanitizeProtocolOutput(viewFinalPublicAnswer), renderedCompressionLevel: "NONE" as const, decisiveReasoningElements: [], compressionIntegrityPass: true };
+        if (viewHasPublicDecision && protocolOutput) {
+          return {
+            renderedOutput: isAdminViewer
+              ? sanitizeProtocolOutput(protocolOutput)
+              : protocolOutput,
+            renderedCompressionLevel: "NONE" as const,
+            decisiveReasoningElements: [],
+            compressionIntegrityPass: true,
+          };
         }
-        // When the canonical answer is the withhold message, renderedOutput comes from
-        // rawProtocolOutput (phase_passed log) if available — preserves admin diagnostic view.
+        if (!isAdminViewer) {
+          return {
+            renderedOutput: null,
+            renderedCompressionLevel: "NONE" as const,
+            decisiveReasoningElements: [],
+            compressionIntegrityPass: true,
+          };
+        }
+        // Explicit admin-forensic fallback only.
         return compressOutput(
             rawProtocolOutput,
-            passedLogs[0]?.output?.slice(0, 50000) || null,
+            rawProtocolOutput,
             effectiveDisplayMode,
             { executionPath: session.executionPath || undefined }
           );
@@ -20880,7 +20908,24 @@ Be specific about content differences, not process details. Do not mention inter
       // Task #816 / #1049: under V2 the projector already attached the typed
       // PublicResponse; flag-OFF path runs the legacy assembler.
       let attachedPublicResponse: import("@shared/canonical-types").PublicResponse | null = null;
-      if (isTerminalOutcomeV2Enabled()) {
+      if (!isAdminViewer) {
+        try {
+          const { buildPublicResponseForSession } = await import("./lib/runtime/output/public-response-for-session");
+          attachedPublicResponse = await buildPublicResponseForSession(sessionId);
+        } catch (e) {
+          console.warn(`[PUBLIC-RESPONSE] canonical view projection failed for session ${sessionId}:`, e);
+        }
+        if (!attachedPublicResponse) {
+          return res.status(409).json({
+            error: "CANONICAL_PUBLICATION_INTEGRITY_ERROR",
+            reason: "canonical_public_response_unavailable",
+          });
+        }
+        // Replace the projector-produced response wholesale. Rebinding only
+        // `answer` is insufficient because its optional narrative fields may
+        // carry stale AI/audit candidate text.
+        (responsePayload as Record<string, unknown>).publicResponse = attachedPublicResponse;
+      } else if (isTerminalOutcomeV2Enabled()) {
         attachedPublicResponse =
           (responsePayload.publicResponse as import("@shared/canonical-types").PublicResponse | null) ?? null;
       } else {
@@ -20977,6 +21022,51 @@ Be specific about content differences, not process details. Do not mention inter
         // Re-attach the PublicResponse: serializeSessionViewForPublic strips
         // unknown keys, so we surface the typed contract explicitly.
         publicView.publicResponse = attachedPublicResponse;
+        // Rebind every answer/attestation slot after the legacy projector and
+        // serializer. The exact active publication is the only user-visible
+        // answer; AI mirrors and read-time assessments cannot contribute
+        // alternate narrative or a second publication verdict.
+        const exactDelivery = viewPublicDelivery!;
+        if (exactDelivery.kind !== "deliverable") {
+          return sendCanonicalPublicDeliveryFailure(
+            res,
+            exactDelivery,
+            `public-session-view-final:${sessionId}`,
+          );
+        }
+        publicView.protocolOutput = exactDelivery.body;
+        publicView.publicationState = exactDelivery.publicationState;
+        publicView.publicState = exactDelivery.publicationState;
+        publicView.certificationTier = exactDelivery.publicationState;
+        publicView.outputStatus = session.outputStatus;
+        publicView.deliveryState = "delivered";
+        publicView.certificationStatusLabel = exactDelivery.publicationState === "certified"
+          ? "Certified"
+          : "Advisory";
+        publicView.certificationStatusDetail = null;
+        publicView.reportSummary = null;
+        publicView.terminalAssessment = null;
+        publicView.partialOutput = null;
+        publicView.confidenceScore = null;
+        publicView.failureSummary = null;
+        publicView.failureReasons = null;
+        publicView.scenarios = null;
+        publicView.nextSteps = null;
+        publicView.deliverable = {
+          type: "canonical_publication",
+          body: exactDelivery.body,
+        };
+        if (publicView.proof && typeof publicView.proof === "object") {
+          publicView.proof = {
+            ...(publicView.proof as Record<string, unknown>),
+            validationResult: exactDelivery.publicationState === "certified"
+              ? "CERTIFIED"
+              : "ADVISORY",
+            publicationId: exactDelivery.publicationId,
+            publicationBodySha256: exactDelivery.bodySha256,
+            publicationState: exactDelivery.publicationState,
+          };
+        }
         // Task #1738 — re-attach guidance and calibration profile after public
         // serializer (which strips unknown keys).
         publicView.guidance = _guidancePayload;
@@ -21185,17 +21275,49 @@ Be specific about content differences, not process details. Do not mention inter
         return res.status(404).json({ message: "Session not found" });
       }
 
-      let decisionCert = await storage.getDecisionCertificateBySession(sessionId);
-      if (!decisionCert && session.status === "completed") {
-        const certResult = await generateDecisionCertificate(sessionId);
-        decisionCert = certResult.certificate ?? undefined;
+      const canonicalCertificateDelivery = await resolveCanonicalRoutePublicDelivery(session);
+      if (canonicalCertificateDelivery.kind !== "deliverable") {
+        return sendCanonicalPublicDeliveryFailure(
+          res,
+          canonicalCertificateDelivery,
+          `certificate-download:${sessionId}`,
+        );
       }
 
+      // Always enter through the generator. It validates any existing row
+      // against the current active publication before returning it.
+      const certResult = await generateDecisionCertificate(sessionId);
+      const decisionCert = certResult.certificate ?? undefined;
+
       if (decisionCert) {
+        const { isDecisionCertificateBoundToDelivery } = await import(
+          "./lib/runtime/decision-certificate-generator"
+        );
+        if (!isDecisionCertificateBoundToDelivery(decisionCert, {
+          sessionId,
+          publicationId: canonicalCertificateDelivery.publicationId,
+          body: canonicalCertificateDelivery.body,
+          bodySha256: canonicalCertificateDelivery.bodySha256,
+          publicationState: canonicalCertificateDelivery.publicationState,
+        })) {
+          return res.status(409).json({
+            error: "CANONICAL_PUBLICATION_INTEGRITY_ERROR",
+            reason: "certificate_publication_binding_mismatch",
+          });
+        }
         const certHtml = isAdmin ? renderCertificateHtml(decisionCert) : renderCertificateHtmlPublic(decisionCert);
         res.setHeader("Content-Type", "text/html; charset=utf-8");
         res.setHeader("Content-Disposition", `attachment; filename="decision-certificate-${sessionId}.html"`);
         return res.send(certHtml);
+      }
+      if (
+        certResult.skipCode === "CANONICAL_PUBLICATION_INTEGRITY_ERROR"
+        || certResult.skipCode === "EXISTING_CERTIFICATE_PUBLICATION_MISMATCH"
+      ) {
+        return res.status(409).json({
+          error: "CANONICAL_PUBLICATION_INTEGRITY_ERROR",
+          reason: certResult.skipReason ?? "certificate_publication_binding_mismatch",
+        });
       }
 
       const baseUrl = process.env.REPLIT_DEV_DOMAIN
@@ -21215,6 +21337,12 @@ Be specific about content differences, not process details. Do not mention inter
     } catch (err: any) {
       console.error("[PUBLIC] Error generating proof certificate:", err);
       const msg = (err instanceof Error ? err.message : "") || "";
+      if (/canonical publication|publication binding|PUBLICATION_INTEGRITY/i.test(msg)) {
+        return res.status(409).json({
+          error: "CANONICAL_PUBLICATION_INTEGRITY_ERROR",
+          reason: "certificate_publication_binding_failed",
+        });
+      }
       if (msg.includes("not found")) {
         return res.status(404).json({ message: "Session not found" });
       }
@@ -21273,8 +21401,6 @@ Be specific about content differences, not process details. Do not mention inter
       const completedCount = passedPhases.length;
 
       const aiData = (matchedSession.adaptiveIntelligence as AdaptiveIntelligenceShape | null) || {};
-      // Task #1255 §4: V2-first canonical read for the public verification share.
-      const finalPublicAnswerNative = getCanonicalFinalAnswer(aiData as unknown as Record<string, unknown>);
 
       const auditLogsList = await storage.getAuditLogs(sessionId);
       const inputLog = auditLogsList.find(l => l.action === "session_input");
@@ -21287,60 +21413,17 @@ Be specific about content differences, not process details. Do not mention inter
         ? (sanitizeProtocolOutput(userInputRaw) || "").slice(0, 4000)
         : null;
 
-      // Task #1193 — protocol-answer extraction contract for the public
-      // verification-share payload. Source precedence (must match the
-      // /api/public/session/:id/view route exactly so the two surfaces
-      // expose the same answer for the same session):
-      //   1. native `finalPublicAnswer` persisted on adaptiveIntelligence
-      //   2. V2 terminal-outcome envelope `finalAnswer`
-      //   3. `synthesizedOutput` passthrough (gate-approved synth body)
-      //   4. legacy resolver — but with `standardOutput: null` so the
-      //      legacy backfill cannot promote the raw baseline as the
-      //      protocol answer (the previous regression).
-      // The raw baseline (`matchedSession.standardOutput`) is exposed
-      // separately on the payload as `standardOutput` for explicit
-      // comparison rendering, which is wrapped in the canonical
-      // unvalidated-baseline warning on the public viewer.
-      const v2OnVerifyShare = isTerminalOutcomeV2Enabled();
-      let protocolOutput: string | null;
-      if (finalPublicAnswerNative) {
-        // Task #1257 §7 — canonical accessor returned the V2/V1 body.
-        protocolOutput = finalPublicAnswerNative;
-      } else if (v2OnVerifyShare && hasV2TerminalOutcome(aiData as unknown as Record<string, unknown>)) {
-        // Task #1257 §7 — V2 envelope present with null/empty finalAnswer
-        // is a V2-AUTHORITATIVE withhold. Do not fall back to synth body.
-        protocolOutput = null;
-      } else if (v2OnVerifyShare) {
-        // No V2 envelope at all → pre-V2 legacy session. Synth
-        // passthrough only (per #1193 contract — never promote the
-        // unvalidated baseline).
-        protocolOutput = matchedSession.synthesizedOutput || null;
-      } else {
-        const legacyResolved = resolveFinalPublicAnswerV2({
-          sessionId,
-          synthesizedOutput: matchedSession.synthesizedOutput || null,
-          publicDecisionOutput: typeof aiData.publicDecisionOutput === "string"
-            ? (aiData.publicDecisionOutput as string)
-            : null,
-          // #1193 — DO NOT pass standardOutput here. The legacy resolver
-          // would otherwise treat the raw baseline as a viable
-          // protocol-answer source on rows whose synth never persisted,
-          // re-introducing the public-share P0 this contract closes.
-          standardOutput: null,
-          userInput: userInputRaw.slice(0, 2000),
-          routeProfile: typeof aiData.routeProfile === "string"
-            ? (aiData.routeProfile as string)
-            : (matchedSession.routeProfile as string | null) || null,
-          // Task #2318 — thread the stable output-contract family so the
-          // resolver's internal `lockedRouteFamily ?? routeProfile` precedence
-          // (Task #1775) receives the stable policy signal instead of
-          // silently degrading to the stale routeProfile-only path.
-          lockedRouteFamily: (aiData.lockedRouteFamily as string | null) ?? null,
-          isLegacyContext: true,
-        });
-        protocolOutput = legacyResolved.finalPublicAnswer || null;
+      const publicDelivery = await resolveCanonicalRoutePublicDelivery(matchedSession);
+      if (publicDelivery.kind !== "deliverable") {
+        return sendCanonicalPublicDeliveryFailure(
+          res,
+          publicDelivery,
+          `public-verification:${sessionId}`,
+        );
       }
-      if (protocolOutput) protocolOutput = sanitizeProtocolOutput(protocolOutput);
+      // Exact active-publication bytes; verification shares never sanitize,
+      // trim, truncate, or reconstruct the answer.
+      const protocolOutput: string = publicDelivery.body;
 
       let standardOutput: string | null = matchedSession.standardOutput || null;
       if (standardOutput) standardOutput = sanitizeProtocolOutput(standardOutput);
@@ -21391,8 +21474,18 @@ Be specific about content differences, not process details. Do not mention inter
       // Decision certificate hash (if available) — purely identifying, safe to expose.
       let certificateHash: string | null = null;
       try {
-        const cert = await storage.getDecisionCertificateBySession(sessionId);
-        if (cert?.certificateHash) certificateHash = cert.certificateHash;
+        const certificateResult = await generateDecisionCertificate(sessionId);
+        if (certificateResult.certificate?.certificateHash) {
+          certificateHash = certificateResult.certificate.certificateHash;
+        } else if (
+          certificateResult.skipCode === "CANONICAL_PUBLICATION_INTEGRITY_ERROR"
+          || certificateResult.skipCode === "EXISTING_CERTIFICATE_PUBLICATION_MISMATCH"
+        ) {
+          return res.status(409).json({
+            error: "CANONICAL_PUBLICATION_INTEGRITY_ERROR",
+            reason: certificateResult.skipReason ?? "certificate_publication_binding_mismatch",
+          });
+        }
       } catch (err: unknown) { console.warn('[ROUTES] non-fatal operation failed:', err instanceof Error ? err.message : String(err)); }
 
       // Baseline reproduce-config — strip any provider keys; only keep
@@ -21434,11 +21527,24 @@ Be specific about content differences, not process details. Do not mention inter
         userInput,
         standardOutput,
         protocolOutput,
-        proof,
+        proof: {
+          ...proof,
+          validationResult: publicDelivery.publicationState === "certified"
+            ? "CERTIFIED"
+            : "ADVISORY",
+          publicationId: publicDelivery.publicationId,
+          publicationBodySha256: publicDelivery.bodySha256,
+          publicationState: publicDelivery.publicationState,
+        },
+        publicationId: publicDelivery.publicationId,
+        publicationBodySha256: publicDelivery.bodySha256,
+        publicationState: publicDelivery.publicationState,
         certificateHash,
         reproduceBaseline,
         integrityScore: proof.integrityScore,
-        validationResult: proof.validationResult,
+        validationResult: publicDelivery.publicationState === "certified"
+          ? "CERTIFIED"
+          : "ADVISORY",
         phasesCompleted: completedCount,
         phasesInRoute: routePhaseCount,
         publicExplanation,
@@ -21467,12 +21573,10 @@ Be specific about content differences, not process details. Do not mention inter
       }
       const sess = await storage.getSessionByVerificationId(verificationId);
       const isViewable = !!sess && (sess.status === "completed" || sess.status === "completed_with_errors");
-      // Task #2233 step 4: withheld AND failed publication outcomes both fall
-      // through to the neutral card — a non-published session must never render
-      // a positive label on the OG preview.
-      const ogPubState = sess ? ((sess as { publicationState?: string | null }).publicationState ?? null) : null;
-      const isNonPublishable = ogPubState === "withheld" || ogPubState === "failed";
-      if (!sess || !isViewable || sess.isPublic === false || isNonPublishable) {
+      const ogDelivery = sess
+        ? await resolveCanonicalRoutePublicDelivery(sess)
+        : null;
+      if (!sess || !isViewable || sess.isPublic === false || ogDelivery?.kind !== "deliverable") {
         // Fall through to a generic neutral card so previews still render but
         // do not leak that the session exists.
         const generic = renderOgCardSvg({
@@ -21487,6 +21591,7 @@ Be specific about content differences, not process details. Do not mention inter
       }
 
       const aiData = (sess.adaptiveIntelligence as AdaptiveIntelligenceShape | null) || {};
+      const ogPubState = ogDelivery.publicationState;
       // Task #2233 step 4: the OG verdict is the CANONICAL publication label
       // (locked publication_state → trust-copy badge), not an independent
       // computation. Legacy fallback chain applies only when the session
@@ -21494,10 +21599,7 @@ Be specific about content differences, not process details. Do not mention inter
       const ogTrustCopy = ogPubState
         ? (pubContractModule.PUBLICATION_TRUST_COPY as Record<string, { badge: string }>)[ogPubState]
         : undefined;
-      const verdict = ogTrustCopy?.badge
-        || (typeof aiData.certificationStatusLabel === "string" && aiData.certificationStatusLabel)
-        || (typeof aiData.deliveryState === "string" && aiData.deliveryState)
-        || sess.status;
+      const verdict = ogTrustCopy?.badge ?? "Published result";
       const integrity = typeof aiData.integrityScore === "number" ? (aiData.integrityScore as number) : null;
       const runId = `RUN-${String(sess.id).padStart(5, "0")}`;
       const subtitle = (sess.provider || "").toUpperCase() + " · " + (sess.routeProfile || "full");
@@ -21539,6 +21641,8 @@ Be specific about content differences, not process details. Do not mention inter
     sessionId: number;
     recordId: string;
     publicationState: string;
+    publicationId: string;
+    publicationBodySha256: string;
     certificationTimestamp: string;
     outputSnippet: string;
     proofRootHash: string | null;
@@ -21594,10 +21698,30 @@ Be specific about content differences, not process details. Do not mention inter
         }
       }
 
+      const shareDelivery = await resolveCanonicalRoutePublicDelivery(session);
+      if (shareDelivery.kind !== "deliverable") {
+        return sendCanonicalPublicDeliveryFailure(
+          res,
+          shareDelivery,
+          `share-record-create:${sessionId}`,
+        );
+      }
+
       // Idempotency: return existing record for this session if present.
       const existing = await storage.listSharedRecordsForSession(sessionId);
       if (existing.length > 0 && existing[0].isActive) {
         const rec = existing[0];
+        const existingPayload = rec.canonicalPayload as Record<string, unknown>;
+        if (
+          existingPayload.publicationId !== shareDelivery.publicationId
+          || existingPayload.publicationBodySha256 !== shareDelivery.bodySha256
+          || existingPayload.outputSnippet !== shareDelivery.body
+        ) {
+          return res.status(409).json({
+            error: "CANONICAL_PUBLICATION_INTEGRITY_ERROR",
+            reason: "shared_record_publication_binding_mismatch",
+          });
+        }
         return res.json({
           recordId: rec.recordId,
           verificationUrl: rec.verificationUrl,
@@ -21613,17 +21737,18 @@ Be specific about content differences, not process details. Do not mention inter
       const verificationUrl = `${origin}/r/${recordId}`;
 
       const aiData = (session.adaptiveIntelligence as AdaptiveIntelligenceShape | null) ?? {};
-      const pubState = (session.publicationState as string | null) ?? "unknown";
+      const pubState = shareDelivery.publicationState;
       const certTs = new Date().toISOString();
       const proofRootHash = (aiData.proofRootHash as string | null) ?? null;
       const verificationId = (session.verificationId as string | null) ?? null;
-      const rawOutput = (session.synthesizedOutput as string | null) ?? (session.standardOutput as string | null) ?? "";
-      const outputSnippet = rawOutput.slice(0, 400);
+      const outputSnippet = shareDelivery.body;
 
       const canonicalStr = buildCanonicalPayload({
         sessionId,
         recordId,
         publicationState: pubState,
+        publicationId: shareDelivery.publicationId,
+        publicationBodySha256: shareDelivery.bodySha256,
         certificationTimestamp: certTs,
         outputSnippet,
         proofRootHash,
@@ -21668,6 +21793,29 @@ Be specific about content differences, not process details. Do not mention inter
 
       // Fetch the parent session for any additional public fields.
       const session = await storage.getSession(record.sessionId);
+      if (!session) return res.status(404).json({ message: "Record not found" });
+      const sharedDelivery = await resolveCanonicalRoutePublicDelivery(session);
+      if (sharedDelivery.kind !== "deliverable") {
+        if (sharedDelivery.kind === "integrity_error") {
+          return sendCanonicalPublicDeliveryFailure(
+            res,
+            sharedDelivery,
+            `shared-record-read:${record.sessionId}`,
+          );
+        }
+        return res.status(404).json({ message: "Record not found" });
+      }
+      const boundPayload = record.canonicalPayload as Record<string, unknown>;
+      if (
+        boundPayload.publicationId !== sharedDelivery.publicationId
+        || boundPayload.publicationBodySha256 !== sharedDelivery.bodySha256
+        || boundPayload.outputSnippet !== sharedDelivery.body
+      ) {
+        return res.status(409).json({
+          error: "CANONICAL_PUBLICATION_INTEGRITY_ERROR",
+          reason: "shared_record_publication_binding_mismatch",
+        });
+      }
       const aiData = (session?.adaptiveIntelligence as AdaptiveIntelligenceShape | null) ?? {};
       const runId = session ? `RUN-${String(session.id).padStart(5, "0")}` : null;
 
@@ -21675,12 +21823,7 @@ Be specific about content differences, not process details. Do not mention inter
       // publication label. If the session has since moved to a withheld/failed
       // outcome, the record is no longer publicly presentable (mirrors the
       // /api/public/v withheld gate).
-      const liveSharePubState = session
-        ? ((session as { publicationState?: string | null }).publicationState ?? null)
-        : null;
-      if (liveSharePubState === "withheld" || liveSharePubState === "failed") {
-        return res.status(404).json({ message: "Record not found" });
-      }
+      const liveSharePubState = sharedDelivery.publicationState;
       const shareTrustCopy = liveSharePubState
         ? (pubContractModule.PUBLICATION_TRUST_COPY as Record<string, { badge: string }>)[liveSharePubState]
         : undefined;
@@ -21719,18 +21862,37 @@ Be specific about content differences, not process details. Do not mention inter
       const record = await storage.getSharedRecord(recordId);
       if (!record || !record.isActive) return res.status(404).json({ message: "Record not found" });
 
+      const session = await storage.getSession(record.sessionId);
+      if (!session) return res.status(404).json({ message: "Record not found" });
+      const sharedDelivery = await resolveCanonicalRoutePublicDelivery(session);
+      if (sharedDelivery.kind !== "deliverable") {
+        if (sharedDelivery.kind === "integrity_error") {
+          return sendCanonicalPublicDeliveryFailure(
+            res,
+            sharedDelivery,
+            `shared-record-verify:${record.sessionId}`,
+          );
+        }
+        return res.status(404).json({ message: "Record not found" });
+      }
+
       const payload = record.canonicalPayload as Record<string, unknown>;
       const canonicalStr = buildCanonicalPayload({
         sessionId: payload.sessionId as number,
         recordId: payload.recordId as string,
         publicationState: payload.publicationState as string,
+        publicationId: payload.publicationId as string,
+        publicationBodySha256: payload.publicationBodySha256 as string,
         certificationTimestamp: payload.certificationTimestamp as string,
         outputSnippet: payload.outputSnippet as string,
         proofRootHash: (payload.proofRootHash as string | null) ?? null,
         verificationId: (payload.verificationId as string | null) ?? null,
       });
       const expectedHmac = computeSharedRecordHmac(canonicalStr);
-      const intact = expectedHmac === record.hmac;
+      const intact = expectedHmac === record.hmac
+        && payload.publicationId === sharedDelivery.publicationId
+        && payload.publicationBodySha256 === sharedDelivery.bodySha256
+        && payload.outputSnippet === sharedDelivery.body;
 
       res.setHeader("Cache-Control", "no-store");
       return res.json({
@@ -21759,15 +21921,37 @@ Be specific about content differences, not process details. Do not mention inter
       if (!record || !record.isActive) return res.status(404).json({ message: "Record not found" });
 
       const session = await storage.getSession(record.sessionId);
+      if (!session) return res.status(404).json({ message: "Record not found" });
+      const sharedDelivery = await resolveCanonicalRoutePublicDelivery(session);
+      if (sharedDelivery.kind !== "deliverable") {
+        if (sharedDelivery.kind === "integrity_error") {
+          return sendCanonicalPublicDeliveryFailure(
+            res,
+            sharedDelivery,
+            `shared-record-export:${record.sessionId}`,
+          );
+        }
+        return res.status(404).json({ message: "Record not found" });
+      }
+      const payload = record.canonicalPayload as Record<string, unknown>;
+      if (
+        payload.publicationId !== sharedDelivery.publicationId
+        || payload.publicationBodySha256 !== sharedDelivery.bodySha256
+        || payload.outputSnippet !== sharedDelivery.body
+      ) {
+        return res.status(409).json({
+          error: "CANONICAL_PUBLICATION_INTEGRITY_ERROR",
+          reason: "shared_record_publication_binding_mismatch",
+        });
+      }
       const aiData = (session?.adaptiveIntelligence as AdaptiveIntelligenceShape | null) ?? {};
       const runId = session ? `RUN-${String(session.id).padStart(5, "0")}` : "—";
-      const rawOutput = (session?.synthesizedOutput as string | null) ?? (session?.standardOutput as string | null) ?? "";
+      const rawOutput = sharedDelivery.body;
       const integrityScore = typeof aiData.integrityScore === "number" ? aiData.integrityScore : null;
 
-      const payload = record.canonicalPayload as Record<string, unknown>;
       const payloadJson = JSON.stringify(payload, null, 2);
       const certTs = new Date(record.certificationTimestamp).toUTCString();
-      const pubState = record.publicationState.toUpperCase();
+      const pubState = sharedDelivery.publicationState.toUpperCase();
       const pubStateColor = pubState === "CERTIFIED" ? "#00e5ff" : pubState === "ADVISORY" ? "#f59e0b" : "#ef4444";
       // SECURITY: hmacKey intentionally NOT embedded in the exported HTML.
       // Client-side HMAC verification would require exposing the signing key, which
@@ -22020,12 +22204,40 @@ Be specific about content differences, not process details. Do not mention inter
         return res.status(400).json({ message: "Invalid certificate hash" });
       }
 
-      const cert = await storage.getDecisionCertificateByHash(certificateHash);
-      if (!cert) {
+      const storedCert = await storage.getDecisionCertificateByHash(certificateHash);
+      if (!storedCert) {
         return res.json({ verified: false, message: "Certificate not found" });
+      }
+      const generated = await generateDecisionCertificate(storedCert.sessionId);
+      const cert = generated.certificate;
+      if (!cert) {
+        return res.status(409).json({
+          verified: false,
+          error: generated.skipCode === "CANONICAL_PUBLICATION_NOT_DELIVERABLE"
+            ? "CANONICAL_PUBLICATION_NOT_DELIVERABLE"
+            : "CANONICAL_PUBLICATION_INTEGRITY_ERROR",
+          reason: generated.skipReason ?? "certificate_publication_binding_unavailable",
+          publicResponse: null,
+        });
+      }
+      if (cert.certificateHash !== certificateHash) {
+        return res.status(409).json({
+          verified: false,
+          error: "CANONICAL_PUBLICATION_INTEGRITY_ERROR",
+          reason: "certificate_hash_is_not_current_canonical_certificate",
+          publicResponse: null,
+        });
       }
 
       const integrityValid = verifyCertificateIntegrity(cert);
+      if (!integrityValid) {
+        return res.status(409).json({
+          verified: false,
+          error: "CANONICAL_PUBLICATION_INTEGRITY_ERROR",
+          reason: "certificate_integrity_validation_failed",
+          publicResponse: null,
+        });
+      }
 
       // Task #816: surface the typed PublicResponse alongside the verify
       // payload so the verify page can render the new card without a
@@ -22039,14 +22251,26 @@ Be specific about content differences, not process details. Do not mention inter
       } catch (e) {
         console.warn(`[CERT-VERIFY] PublicResponse assembly failed for session ${cert.sessionId}:`, e);
       }
+      if (!certVerifyPublicResponse) {
+        return res.status(409).json({
+          verified: false,
+          error: "CANONICAL_PUBLICATION_INTEGRITY_ERROR",
+          reason: "canonical_public_response_unavailable",
+          publicResponse: null,
+        });
+      }
+
+      const certFields = cert.validatedFields as Record<string, unknown>;
 
       return res.json({
-        verified: integrityValid,
+        verified: true,
         sessionId: cert.sessionId,
         certificateHash: cert.certificateHash,
         generatedAt: new Date(cert.generatedAt).toISOString(),
-        integrityStatus: integrityValid ? "INTACT" : "TAMPERED",
-        narration: (cert.publicNarration as unknown[]) ?? [],
+        integrityStatus: "INTACT",
+        publicationId: certFields.publicationId ?? null,
+        publicationBodySha256: certFields.publicationBodySha256 ?? null,
+        narration: [],
         publicResponse: certVerifyPublicResponse,
       });
     } catch (err: any) {
@@ -22061,13 +22285,16 @@ Be specific about content differences, not process details. Do not mention inter
       const sessionId = Number(req.params.sessionId);
       if (isNaN(sessionId)) return res.status(400).json({ message: "Invalid session ID" });
 
-      let cert = await storage.getDecisionCertificateBySession(sessionId);
+      const certResult = await generateDecisionCertificate(sessionId);
+      const cert = certResult.certificate ?? undefined;
       if (!cert) {
-        const certResult = await generateDecisionCertificate(sessionId);
-        cert = certResult.certificate ?? undefined;
-      }
-      if (!cert) {
-        return res.status(404).json({ message: "No certificate available for this session" });
+        const integrityFailure = certResult.skipCode === "CANONICAL_PUBLICATION_INTEGRITY_ERROR"
+          || certResult.skipCode === "EXISTING_CERTIFICATE_PUBLICATION_MISMATCH";
+        return res.status(integrityFailure ? 409 : 404).json({
+          message: "No certificate available for this session",
+          error: integrityFailure ? "CANONICAL_PUBLICATION_INTEGRITY_ERROR" : undefined,
+          reason: certResult.skipReason,
+        });
       }
 
       const integrityValid = verifyCertificateIntegrity(cert);
@@ -22096,13 +22323,16 @@ Be specific about content differences, not process details. Do not mention inter
       const sessionId = Number(req.params.sessionId);
       if (isNaN(sessionId)) return res.status(400).json({ message: "Invalid session ID" });
 
-      let cert = await storage.getDecisionCertificateBySession(sessionId);
+      const certResult = await generateDecisionCertificate(sessionId);
+      const cert = certResult.certificate ?? undefined;
       if (!cert) {
-        const certResult = await generateDecisionCertificate(sessionId);
-        cert = certResult.certificate ?? undefined;
-      }
-      if (!cert) {
-        return res.status(404).json({ message: "No certificate available for this session" });
+        const integrityFailure = certResult.skipCode === "CANONICAL_PUBLICATION_INTEGRITY_ERROR"
+          || certResult.skipCode === "EXISTING_CERTIFICATE_PUBLICATION_MISMATCH";
+        return res.status(integrityFailure ? 409 : 404).json({
+          message: "No certificate available for this session",
+          error: integrityFailure ? "CANONICAL_PUBLICATION_INTEGRITY_ERROR" : undefined,
+          reason: certResult.skipReason,
+        });
       }
 
       const certHtml = renderCertificateHtml(cert);
@@ -22128,7 +22358,10 @@ Be specific about content differences, not process details. Do not mention inter
         certs = certs.reverse();
       }
 
-      const enriched = await Promise.all(certs.map(async (cert) => {
+      const enrichedWithNulls = await Promise.all(certs.map(async (storedCert) => {
+        const generated = await generateDecisionCertificate(storedCert.sessionId);
+        const cert = generated.certificate;
+        if (!cert || cert.certificateHash !== storedCert.certificateHash) return null;
         let questionSummary = "";
         try {
           const logs = await storage.getAuditLogs(cert.sessionId);
@@ -22145,6 +22378,7 @@ Be specific about content differences, not process details. Do not mention inter
           integrityValid: verifyCertificateIntegrity(cert),
         };
       }));
+      const enriched = enrichedWithNulls.filter((entry): entry is NonNullable<typeof entry> => entry !== null);
 
       let filtered = enriched;
       if (search) {
@@ -22193,6 +22427,31 @@ Be specific about content differences, not process details. Do not mention inter
         return res.status(404).json({ message: "Session not found" });
       }
 
+      if (!isAdmin) {
+        const delivery = await resolveCanonicalRoutePublicDelivery(session);
+        if (delivery.kind !== "deliverable") {
+          return sendCanonicalPublicDeliveryFailure(
+            res,
+            delivery,
+            `synthesized-report:${sessionId}`,
+          );
+        }
+        // A public report is a thin envelope around the exact sealed answer.
+        // Do not build the legacy report first: phase/bundle/executive-summary
+        // reads can both leak alternate text and deny a valid publication.
+        return res.json(serializeReportForPublic({
+          sections: [{ title: "Final Answer", content: delivery.body }],
+          metadata: {
+            phaseCount: session.phaseRoute?.length ?? 0,
+            routeProfile: sanitizeRouteProfile(session.routeProfile),
+            runtimeDuration: null,
+            status: session.status,
+            executionMode: null,
+            riskLevel: null,
+          },
+        }));
+      }
+
       if (session.status !== "completed" && session.status !== "hardlocked" && session.status !== "hardlocked_reviewable" && session.status !== "knowledge_gap") {
         return res.status(403).json({ message: "Session is still in progress" });
       }
@@ -22231,6 +22490,7 @@ Be specific about content differences, not process details. Do not mention inter
       const sections: Array<{ title: string; content: string }> = [];
 
       if (session.synthesizedOutput) {
+        // Explicit admin-forensic report may retain legacy synthesis sections.
         const synthText = session.synthesizedOutput;
         const synthSections = synthText.split(/^## /m).filter((s: string) => s.trim());
         for (const sec of synthSections) {
@@ -22362,7 +22622,7 @@ Be specific about content differences, not process details. Do not mention inter
       // Canonical scoring source: publicDecisionOutput for both admin and non-admin on this endpoint.
       // Admin raw-phase-log scoring is available only via the ?internal=true flag on
       // /api/sessions/:id/objective-scores. This endpoint always measures user-visible output.
-      if (session.objectiveScores) {
+      if (isAdmin && session.objectiveScores) {
         const cached = session.objectiveScores;
         if (cached.verdict && cached.baseline?.outcome && cached.protocol?.outcome && cached.decisiveFactors && cached.scoringSource !== "internal") {
           // Task #2233 step 4: a withheld/failed publication outcome must never
@@ -22374,15 +22634,23 @@ Be specific about content differences, not process details. Do not mention inter
       const logs = await storage.getAuditLogs(sessionId);
       const inputLog = logs.find(l => l.action === "session_input");
       const input = inputLog?.prompt || "";
-      const pubScoringAiData = (session.adaptiveIntelligence as Record<string, any>) || {};
-      const pubScoringHasPublicDecision = !!(pubScoringAiData.publicDecisionOutput && typeof pubScoringAiData.publicDecisionOutput === "string" && pubScoringAiData.publicDecisionOutput.length > 30);
       let protocolOutput: string;
-      if (pubScoringHasPublicDecision) {
-        // Both admin and non-admin use the same canonical product-truth source.
-        protocolOutput = pubScoringAiData.publicDecisionOutput;
+      if (!isAdmin) {
+        const delivery = await resolveCanonicalRoutePublicDelivery(session);
+        if (delivery.kind !== "deliverable") {
+          return sendCanonicalPublicDeliveryFailure(
+            res,
+            delivery,
+            `public-objective-scores:${sessionId}`,
+          );
+        }
+        protocolOutput = delivery.body;
       } else {
-        // Non-decision session: use synthesized deep-analysis output.
-        protocolOutput = session.synthesizedOutput || "";
+        // Explicit admin-forensic compatibility source.
+        const pubScoringAiData = (session.adaptiveIntelligence as Record<string, any>) || {};
+        protocolOutput = typeof pubScoringAiData.publicDecisionOutput === "string"
+          ? pubScoringAiData.publicDecisionOutput
+          : session.synthesizedOutput || "";
       }
       const standardOutput = session.standardOutput || sessionStore.get(sessionId)?.output || "";
 
@@ -22436,14 +22704,19 @@ Be specific about content differences, not process details. Do not mention inter
       const cached = sessionStore.get(sessionId);
       const standardOutput = cached?.output || session.standardOutput || "";
       const logs = await storage.getAuditLogs(sessionId);
-      const pubSummaryAiData = (session.adaptiveIntelligence as Record<string, any>) || {};
-      const pubSummaryHasPublicDecision = !!(pubSummaryAiData.publicDecisionOutput && typeof pubSummaryAiData.publicDecisionOutput === "string" && pubSummaryAiData.publicDecisionOutput.length > 30);
       let protocolOutput: string;
-      if (!isAdmin && pubSummaryHasPublicDecision) {
-        protocolOutput = pubSummaryAiData.publicDecisionOutput.slice(0, 8000);
-      } else if (!isAdmin) {
-        protocolOutput = "";
+      if (!isAdmin) {
+        const delivery = await resolveCanonicalRoutePublicDelivery(session);
+        if (delivery.kind !== "deliverable") {
+          return sendCanonicalPublicDeliveryFailure(
+            res,
+            delivery,
+            `public-ai-summary:${sessionId}`,
+          );
+        }
+        protocolOutput = delivery.body;
       } else {
+        // Explicit admin-forensic branch.
         const passedLogs = logs.filter(l => l.action === "phase_passed" && l.output);
         const lastPassedLog = passedLogs[0];
         protocolOutput = lastPassedLog?.output?.slice(0, 8000) || "";
@@ -22477,7 +22750,7 @@ Rules:
 - Focus on content quality, accuracy, depth, clarity, and practical utility
 - Do not mention internal systems, protocols, phases, or technical architecture
 - No markdown, no explanation, just the JSON object` },
-          { role: "user", content: `ORIGINAL INPUT:\n${userInput}\n\nSTANDARD RESPONSE (excerpt):\n${standardOutput.slice(0, 4000)}\n\nPROTOCOL-VALIDATED RESPONSE (excerpt):\n${protocolOutput.slice(0, 4000)}\n\nProduce a balanced structured comparison of these outputs.` },
+          { role: "user", content: `ORIGINAL INPUT:\n${userInput}\n\nSTANDARD RESPONSE (excerpt):\n${standardOutput.slice(0, 4000)}\n\nPROTOCOL-VALIDATED RESPONSE:\n${protocolOutput}\n\nProduce a balanced structured comparison of these outputs.` },
         ],
       });
 
@@ -22525,8 +22798,13 @@ Rules:
       if (session.isPublic === false) {
         return res.status(404).json({ message: "Session not found" });
       }
-      if ((session as { publicationState?: string | null }).publicationState === "withheld") {
-        return res.status(404).json({ message: "Session not found" });
+      const proofDelivery = await resolveCanonicalRoutePublicDelivery(session);
+      if (proofDelivery.kind !== "deliverable") {
+        return sendCanonicalPublicDeliveryFailure(
+          res,
+          proofDelivery,
+          `proof-payload:${sessionId}`,
+        );
       }
 
       const phaseExecutions = await storage.getPhaseExecutions(sessionId);
@@ -22554,7 +22832,7 @@ Rules:
       const proofIntegrityScore = computeIntegrityScore(normalizedStatus, totalRetries, completedPhases.length, routePhaseCount, totalExternalConstraintRetries, tier);
       const proofPayloadAI = (session.adaptiveIntelligence as unknown as Record<string, unknown>) || null;
       const proofPayloadQuality = deriveAnswerQuality(proofPayloadAI, proofIntegrityScore);
-      const proof = buildProof(sessionId, session.provider, normalizedStatus, totalRetries, completedPhases, storedInput, totalExternalConstraintRetries, routePhaseCount, wasAutoCorrected, tier, phaseExecutions, undefined, proofPayloadQuality, (session as { publicationState?: string | null }).publicationState ?? null);
+      const proof = buildProof(sessionId, session.provider, normalizedStatus, totalRetries, completedPhases, storedInput, totalExternalConstraintRetries, routePhaseCount, wasAutoCorrected, tier, phaseExecutions, undefined, proofPayloadQuality, proofDelivery.publicationState);
 
       const { inputHash, executionHash, provider: _p, ...safeProof } = proof;
 
@@ -22562,6 +22840,9 @@ Rules:
         sessionId,
         status: session.status,
         proof: safeProof,
+        publicationId: proofDelivery.publicationId,
+        publicationBodySha256: proofDelivery.bodySha256,
+        publicationState: proofDelivery.publicationState,
       }));
     } catch (err: any) {
       console.error("[PUBLIC] Error fetching proof payload:", err);

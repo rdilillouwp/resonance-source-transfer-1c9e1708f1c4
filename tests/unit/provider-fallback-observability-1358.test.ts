@@ -31,6 +31,7 @@ import {
 import {
   runSynthesisRecoveryLadder,
 } from "../../server/lib/runtime/output/synthesis-recovery-ladder";
+import { committedTerminalTruthReceipt } from "./terminal-truth-write-receipt-fixture";
 
 // ── Helper ─────────────────────────────────────────────────────────────────
 function str(n: number): string { return "x".repeat(n); }
@@ -78,6 +79,20 @@ vi.mock("../../server/storage", () => {
         payload.publicationReasonCode as string,
       );
       calls.push({ fn: "persistTerminalTruthAtomic", args: [payload] });
+      return committedTerminalTruthReceipt(payload);
+    },
+    async persistNonDeliveryTerminalDecision(payload: Record<string, unknown>) {
+      assertTerminalOutcomeReasonCodeForWrite(
+        payload.publicationState as any,
+        payload.publicationReasonCode as string,
+      );
+      calls.push({ fn: "persistNonDeliveryTerminalDecision", args: [payload] });
+      return committedTerminalTruthReceipt({
+        sessionId: payload.sessionId,
+        canonicalPublicationDecisionId: `storage-test-${String(payload.sessionId)}`,
+        selectedBodySha256:
+          "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      });
     },
     async recordSessionAggregate() {},
     async setSessionOutputStatus() {},
@@ -186,7 +201,7 @@ describe("markSessionFailedRecoverable — V2 path stamps and reason code", () =
     expect(typeof aiCall.args[1].failedRecoverableAt).toBe("string");
   });
 
-  it("passes FAILED_RECOVERABLE to persistTerminalTruthAtomic (validator must accept it)", async () => {
+  it("passes FAILED_RECOVERABLE to the canonical non-delivery writer", async () => {
     const { markSessionFailedRecoverable } = await import(
       "../../server/lib/runtime/session-state-transitions"
     );
@@ -198,7 +213,7 @@ describe("markSessionFailedRecoverable — V2 path stamps and reason code", () =
     });
 
     const atomicCall = storageMock._calls.find(
-      (c: any) => c.fn === "persistTerminalTruthAtomic",
+      (c: any) => c.fn === "persistNonDeliveryTerminalDecision",
     );
     expect(atomicCall).toBeDefined();
     expect(atomicCall.args[0].publicationReasonCode).toBe("FAILED_RECOVERABLE");
@@ -254,7 +269,7 @@ describe("markSessionFailedTerminal — V2 path stamps and reason code", () => {
     expect(typeof aiCall.args[1].failedTerminalAt).toBe("string");
   });
 
-  it("passes FAILED_TERMINAL to persistTerminalTruthAtomic (validator must accept it)", async () => {
+  it("passes FAILED_TERMINAL to the canonical non-delivery writer", async () => {
     const { markSessionFailedTerminal } = await import(
       "../../server/lib/runtime/session-state-transitions"
     );
@@ -266,7 +281,7 @@ describe("markSessionFailedTerminal — V2 path stamps and reason code", () => {
     });
 
     const atomicCall = storageMock._calls.find(
-      (c: any) => c.fn === "persistTerminalTruthAtomic",
+      (c: any) => c.fn === "persistNonDeliveryTerminalDecision",
     );
     expect(atomicCall).toBeDefined();
     expect(atomicCall.args[0].publicationReasonCode).toBe("FAILED_TERMINAL");

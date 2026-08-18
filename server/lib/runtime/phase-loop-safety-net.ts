@@ -22,9 +22,13 @@ import {
   classifyPhaseLoopError,
   type PhaseLoopErrorClassification,
 } from "./phase-loop-error-classifier";
-import { writeCanonicalTerminalStatus } from "./four-layer-contract";
 import type { AuditLogDetails } from "@shared/schema";
 import type { AdaptiveIntelligenceShape } from "@shared/adaptive-intelligence-shape";
+import {
+  isSuccessfulTerminalTruthWriteReceipt,
+  parseTerminalTruthWriteReceipt,
+} from "@shared/terminal-write-receipt";
+import { createHash } from "node:crypto";
 
 /**
  * Minimal storage surface needed by the safety net. Defined locally so
@@ -32,15 +36,32 @@ import type { AdaptiveIntelligenceShape } from "@shared/adaptive-intelligence-sh
  * IStorage contract (which transitively imports the entire schema).
  */
 export interface SafetyNetStorage {
-  getSession(sessionId: number): Promise<{ adaptiveIntelligence?: unknown } | null | undefined>;
+  getSession(sessionId: number): Promise<{
+    status?: string | null;
+    publicationState?: string | null;
+    terminalDecisionId?: string | null;
+    terminalDecisionBodySha256?: string | null;
+    adaptiveIntelligence?: unknown;
+  } | null | undefined>;
   updateSessionAdaptiveIntelligence(sessionId: number, ai: Record<string, unknown>): Promise<unknown>;
   createAuditLog(entry: {
     sessionId: number;
     action: string;
     details?: AuditLogDetails | null;
   }): Promise<unknown>;
-  // Required by `writeCanonicalTerminalStatus` on the route branch.
+  // Retained only because terminal-closure's narrow compatibility surface
+  // still exposes the generic writer; this safety net never invokes it.
   updateSessionStatus(sessionId: number, status: string, phaseIndex: number): Promise<unknown>;
+  persistNonDeliveryTerminalDecision?(args: {
+    sessionId: number;
+    publicationState: "withheld" | "failed";
+    terminalClass?: "failed" | "knowledge_gap" | "hardlocked" | "hardlocked_reviewable";
+    failureReason: string | null;
+    publicationReasonCode?: string;
+    source: string;
+    currentPhaseIndex?: number;
+    standardError?: string;
+  }): Promise<unknown>;
 }
 
 export interface SafetyNetInputs {
@@ -54,10 +75,6 @@ export interface SafetyNetInputs {
    *  wrapper. */
   source: string;
   storage: SafetyNetStorage;
-  /** Optional override so tests can inject a mocked
-   *  `writeCanonicalTerminalStatus` and verify the call without standing
-   *  up the four-layer contract's downstream consumers. */
-  writeCanonicalTerminalStatusFn?: typeof writeCanonicalTerminalStatus;
 }
 
 export interface SafetyNetOutcome {
@@ -73,7 +90,13 @@ export interface SafetyNetOutcome {
   /** Stack preview persisted on the failed-status branch — exposed so
    *  callers can also include it in their own logs. */
   stackPreview: string;
+  /** True only when the exact non-delivery decision receipt and its empty
+   * body hash were durably observed. Downstream refunds/notifications must
+   * gate on this value, never merely on `action`. */
+  terminalReceiptConfirmed: boolean;
 }
+
+const EMPTY_BODY_SHA256 = createHash("sha256").update("", "utf8").digest("hex");
 
 /**
  * Top-level decision tree for an uncaught throw from the phase loop.
@@ -91,7 +114,6 @@ export interface SafetyNetOutcome {
  */
 export async function handlePhaseLoopFailure(inputs: SafetyNetInputs): Promise<SafetyNetOutcome> {
   const { sessionId, err, lastPhaseIndex, lastPhaseId, source, storage } = inputs;
-  const writeCanonical = inputs.writeCanonicalTerminalStatusFn ?? writeCanonicalTerminalStatus;
 
   // Mutable so the canonical-write-failure branch can promote a route
   // classification to infra without losing the canonErr attribution.
@@ -111,18 +133,38 @@ export async function handlePhaseLoopFailure(inputs: SafetyNetInputs): Promise<S
   // ─── Route branch: known prompt/route exception → canonical envelope ──
   if (classification.class === "route") {
     try {
-      await writeCanonical({
+      let terminalReceiptConfirmed = false;
+      if (!storage.persistNonDeliveryTerminalDecision) {
+        throw new Error("canonical non-delivery terminal writer unavailable");
+      }
+      const rawReceipt = await storage.persistNonDeliveryTerminalDecision({
         sessionId,
-        reason: "hard_withhold",
-        inputs: {
-          hasDeliverable: false,
-          hardWithheld: true,
-          certificationBlocked: false,
-          infrastructureFailed: false,
-        },
-        storage: storage as never, // four-layer-contract uses the full IStorage
-        phaseIndex: lastPhaseIndex,
+        publicationState: "withheld",
+        terminalClass: "hardlocked",
+        failureReason: classification.errorMessage,
+        publicationReasonCode: "WITHHELD_VALIDATOR_BLOCKING",
+        source: `phase-loop-safety-net.${source}`,
+        currentPhaseIndex: lastPhaseIndex,
+        standardError: classification.errorMessage,
       });
+      const receipt = parseTerminalTruthWriteReceipt(rawReceipt);
+      if (
+        !receipt ||
+        !isSuccessfulTerminalTruthWriteReceipt(receipt) ||
+        receipt.sessionId !== sessionId ||
+        receipt.selectedBodySha256 !== EMPTY_BODY_SHA256
+      ) {
+        throw new Error("canonical hard-withhold terminal receipt was absent, conflicted, or invalid");
+      }
+      const durable = await storage.getSession(sessionId);
+      terminalReceiptConfirmed =
+        durable?.status === "hardlocked" &&
+        durable.publicationState === "withheld" &&
+        durable.terminalDecisionId === receipt.canonicalPublicationDecisionId &&
+        durable.terminalDecisionBodySha256 === receipt.selectedBodySha256;
+      if (!terminalReceiptConfirmed) {
+        throw new Error("canonical hard-withhold receipt was not durably observed");
+      }
       await storage
         .createAuditLog({
           sessionId,
@@ -136,7 +178,12 @@ export async function handlePhaseLoopFailure(inputs: SafetyNetInputs): Promise<S
           },
         })
         .catch((err: unknown) => console.warn('[PHASE-LOOP-SAFETY-NET] audit log write failed (non-fatal):', err instanceof Error ? err.message : String(err)));
-      return { classification, action: "route_withhold", stackPreview: previewStack(stack) };
+      return {
+        classification,
+        action: "route_withhold",
+        stackPreview: previewStack(stack),
+        terminalReceiptConfirmed,
+      };
     } catch (canonErr) {
       // Canonical-withhold write itself failed — that IS infra. Reclassify
       // with canonErr (NOT the original err) so the persisted attribution
@@ -209,16 +256,19 @@ export async function handlePhaseLoopFailure(inputs: SafetyNetInputs): Promise<S
   // The infra branch must route through canonical terminal persistence so
   // publication_state is never left null. ensureCanonicalTerminalClosure
   // re-reads the session, skips if already closed, and falls back to a
-  // failure envelope if the primary writeCanonicalTerminalStatus throws.
+  // failure envelope if the primary canonical non-delivery writer throws.
   // It never throws — any inner failure is audit-logged and swallowed.
+  let terminalReceiptConfirmed = false;
   try {
     const { ensureCanonicalTerminalClosure } = await import("./terminal-closure");
-    await ensureCanonicalTerminalClosure({
+    const closure = await ensureCanonicalTerminalClosure({
       sessionId,
       reason: "phase_loop_safety_net",
       source,
       phaseIndex: lastPhaseIndex,
+      _storage: storage,
     });
+    terminalReceiptConfirmed = closure.persisted === true;
   } catch (closureErr) {
     // Belt-and-suspenders: ensureCanonicalTerminalClosure should never throw,
     // but if the dynamic import itself fails, log and continue so the caller
@@ -229,7 +279,12 @@ export async function handlePhaseLoopFailure(inputs: SafetyNetInputs): Promise<S
     );
   }
 
-  return { classification, action: "failed_status", stackPreview: previewStack(stack) };
+  return {
+    classification,
+    action: "failed_status",
+    stackPreview: previewStack(stack),
+    terminalReceiptConfirmed,
+  };
 }
 
 function previewStack(stack: string): string {

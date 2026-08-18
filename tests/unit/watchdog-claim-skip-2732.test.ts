@@ -1,9 +1,9 @@
 // ═══════════════════════════════════════════════════════════════════════════
 // WATCHDOG CLAIM SKIP — Task #2732
 //
-// Verifies the invariant: when persistTerminalOutcome returns {skipped:true}
-// (finalization claim denied — another writer holds the lock), the result
-// propagates all the way back through v2RouteTerminal →
+// Verifies the invariant: when persistNonDeliveryTerminalDecision returns a
+// conflict receipt (another terminal writer won), the rejection propagates
+// all the way back through v2RouteTerminal →
 // markSessionFailedRecoverable so the watchdog caller sees skipped:true
 // instead of a silent void success.
 //
@@ -12,9 +12,9 @@
 // claim gate rejected it.
 //
 // Three invariants:
-//   INV-1  markSessionFailedRecoverable with V2 enabled + claim denied
+//   INV-1  markSessionFailedRecoverable + canonical receipt conflict
 //          returns {status:"failed", skipped:true}, not void/success
-//   INV-2  markSessionFailedTerminal with V2 enabled + claim denied
+//   INV-2  markSessionFailedTerminal + canonical receipt conflict
 //          returns {status:"failed", skipped:true}, not void/success
 //   INV-3  a successfully-committed write (claim granted) returns no
 //          skipped flag, confirming skipped is not always set
@@ -36,6 +36,9 @@ interface FakeSession {
   finalStatus: string | null;
   outputStatus: string | null;
   failureReason: string | null;
+  publicationState: string | null;
+  terminalDecisionId: string | null;
+  terminalDecisionBodySha256: string | null;
 }
 
 const _sessions = new Map<number, FakeSession>();
@@ -54,16 +57,20 @@ function makeSession(id: number, overrides: Partial<FakeSession> = {}): FakeSess
     finalStatus: null,
     outputStatus: null,
     failureReason: null,
+    publicationState: null,
+    terminalDecisionId: null,
+    terminalDecisionBodySha256: null,
     ...overrides,
   };
 }
 
 // ── Mutable flags (set per-test) ─────────────────────────────────────────────
 
-// Whether persistTerminalOutcome simulates a claim-denied skip.
-let _persistShouldSkip = true;
-// Whether the V2 flag is on.
-let _v2Enabled = true;
+// Whether the canonical non-delivery writer simulates a race-lost conflict.
+let _terminalWriteShouldConflict = true;
+
+const EMPTY_BODY_SHA256 =
+  "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855";
 
 // ── Module mocks ─────────────────────────────────────────────────────────────
 
@@ -87,50 +94,41 @@ vi.mock("../../server/storage", () => ({
     reclaimStaleFinalization: vi.fn(async () => 0),
     touchLastPhaseCompleted: vi.fn().mockResolvedValue(undefined),
     updateSessionPhaseRoute: vi.fn().mockResolvedValue(undefined),
-  },
-}));
-
-vi.mock("../../server/lib/runtime/terminal-outcome", () => ({
-  isTerminalOutcomeV2Enabled: vi.fn(() => _v2Enabled),
-  persistTerminalOutcome: vi.fn(async (storage: unknown, outcome: { sessionId: number; publicationState: string }) => {
-    if (_persistShouldSkip) {
+    persistNonDeliveryTerminalDecision: vi.fn(async (args: {
+      sessionId: number;
+      publicationState: string;
+    }) => {
+      const decisionId = `watchdog-test-${args.sessionId}`;
+      if (_terminalWriteShouldConflict) {
+        return {
+          disposition: "conflict" as const,
+          committed: false as const,
+          sessionId: args.sessionId,
+          canonicalPublicationDecisionId: decisionId,
+          selectedBodySha256: EMPTY_BODY_SHA256,
+          conflictReason: "existing_decision_differs" as const,
+          existingCanonicalPublicationDecisionId: "winning-decision",
+          existingSelectedBodySha256: EMPTY_BODY_SHA256,
+        };
+      }
+      const session = _sessions.get(args.sessionId);
+      if (session) {
+        session.status = "failed";
+        session.publicationState = args.publicationState;
+        session.terminalDecisionId = decisionId;
+        session.terminalDecisionBodySha256 = EMPTY_BODY_SHA256;
+      }
       return {
-        sessionId: outcome.sessionId,
-        publicationState: outcome.publicationState,
-        skipped: true as const,
+        disposition: "committed" as const,
+        committed: true as const,
+        sessionId: args.sessionId,
+        canonicalPublicationDecisionId: decisionId,
+        selectedBodySha256: EMPTY_BODY_SHA256,
+        terminalCommittedAt: "2026-08-18T00:00:00.000Z",
+        routeExecutionGeneration: 1,
       };
-    }
-    return {
-      sessionId: outcome.sessionId,
-      publicationState: outcome.publicationState,
-    };
-  }),
-  buildFailureEnvelopeOutcome: vi.fn((args: { sessionId: number }) => ({
-    sessionId: args.sessionId,
-    publicationState: "failed",
-    publicationReasonCode: "RUNTIME_FAILURE",
-    finalAnswer: "Session could not be completed.",
-    validationResult: "FAILED",
-    advisoryCauses: [],
-    withheldCauses: [],
-    failureCause: "test",
-    suppressedCandidates: [],
-    sourceAnswerType: null,
-    status: "failed",
-  })),
-  resolveTerminalOutcome: vi.fn((args: { sessionId: number }) => ({
-    sessionId: args.sessionId,
-    publicationState: "failed",
-    publicationReasonCode: "RUNTIME_FAILURE",
-    finalAnswer: "Session could not be completed.",
-    validationResult: "FAILED",
-    advisoryCauses: [],
-    withheldCauses: [],
-    failureCause: "test",
-    suppressedCandidates: [],
-    sourceAnswerType: null,
-    status: "failed",
-  })),
+    }),
+  },
 }));
 
 vi.mock("../../server/lib/runtime/execution-context", () => ({
@@ -144,17 +142,16 @@ import {
 
 // ── Tests ────────────────────────────────────────────────────────────────────
 
-describe("INV-1 — markSessionFailedRecoverable: V2 + claim denied → skipped propagates", () => {
+describe("INV-1 — markSessionFailedRecoverable: receipt conflict → skipped propagates", () => {
   beforeEach(() => {
     _sessions.clear();
     _aiUpdates.length = 0;
-    _persistShouldSkip = true;
-    _v2Enabled = true;
+    _terminalWriteShouldConflict = true;
     vi.clearAllMocks();
     _sessions.set(2001, makeSession(2001));
   });
 
-  it("returns {status:'failed', skipped:true} when persistTerminalOutcome reports claim denied", async () => {
+  it("returns {status:'failed', skipped:true} when the terminal receipt reports a conflict", async () => {
     const result = await markSessionFailedRecoverable(2001, 3, "watchdog_timeout", {
       errorClass: "WatchdogTimeout",
       errorPhase: "3",
@@ -175,8 +172,8 @@ describe("INV-1 — markSessionFailedRecoverable: V2 + claim denied → skipped 
     });
 
     // updateSessionStatus should NOT have been called because the write was skipped
-    // (V2 path does not call updateSessionStatus separately — the atomic write
-    // in persistTerminalOutcome is the single writer, and it was skipped)
+    // (canonical path does not call updateSessionStatus separately — the atomic write
+    // in persistNonDeliveryTerminalDecision is the single writer, and it conflicted)
     expect(storage.updateSessionStatus).not.toHaveBeenCalled();
   });
 
@@ -207,17 +204,16 @@ describe("INV-1 — markSessionFailedRecoverable: V2 + claim denied → skipped 
   });
 });
 
-describe("INV-2 — markSessionFailedTerminal: V2 + claim denied → skipped propagates", () => {
+describe("INV-2 — markSessionFailedTerminal: receipt conflict → skipped propagates", () => {
   beforeEach(() => {
     _sessions.clear();
     _aiUpdates.length = 0;
-    _persistShouldSkip = true;
-    _v2Enabled = true;
+    _terminalWriteShouldConflict = true;
     vi.clearAllMocks();
     _sessions.set(2002, makeSession(2002));
   });
 
-  it("returns {status:'failed', skipped:true} when persistTerminalOutcome reports claim denied", async () => {
+  it("returns {status:'failed', skipped:true} when the terminal receipt reports a conflict", async () => {
     const result = await markSessionFailedTerminal(2002, 5, "corruption_unrecoverable", {
       errorClass: "CorruptionUnrecoverable",
       errorPhase: "synthesis",
@@ -244,8 +240,7 @@ describe("INV-3 — successfully-committed write: skipped is not set", () => {
   beforeEach(() => {
     _sessions.clear();
     _aiUpdates.length = 0;
-    _persistShouldSkip = false;   // claim granted — write succeeds
-    _v2Enabled = true;
+    _terminalWriteShouldConflict = false; // canonical write succeeds
     vi.clearAllMocks();
     _sessions.set(2003, makeSession(2003));
   });

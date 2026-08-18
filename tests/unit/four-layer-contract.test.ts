@@ -1,4 +1,12 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+
+vi.mock("../../server/lib/runtime/finalization-gate", () => ({
+  persistCanonicalTerminalState: vi.fn().mockResolvedValue({
+    terminalState: "FAILED",
+    publicationState: "failed",
+  }),
+}));
+
 import {
   evaluatePhaseEntryContract,
   evaluateTerminalCertificationContract,
@@ -9,6 +17,9 @@ import {
 import {
   __setTerminalOutcomeV2FlagForTests,
 } from "../../server/lib/runtime/terminal-outcome/feature-flag";
+import {
+  persistCanonicalTerminalState as mockedPersistCanonicalTerminalState,
+} from "../../server/lib/runtime/finalization-gate";
 
 // Task #2273 — writeCanonicalTerminalStatus's terminal-contract backstop (and
 // the pre-existing evidence-alignment-gate / composite-cert checks, both
@@ -185,21 +196,21 @@ describe("normalizeTerminalSessionStatus — Task #740", () => {
 });
 
 describe("writeCanonicalTerminalStatus — Task #740 chokepoint", () => {
-  // These tests verify the LEGACY chokepoint's direct DB writes. Under
-  // TERMINAL_OUTCOME_V2 ON (the new default in dev/test), that chokepoint is
-  // suppressed in favour of the V2 writer. Force the flag OFF here so the
-  // legacy code path (the rollback safety net) keeps being exercised.
+  // A falsy compatibility flag must not reactivate direct terminal-column
+  // writes. Every normalized status dispatches through the canonical
+  // finalization authority and receives its atomic terminal receipt there.
   beforeEach(() => { __setTerminalOutcomeV2FlagForTests(false); });
   afterEach(() => {
     __setTerminalOutcomeV2FlagForTests(null);
     vi.mocked(mockedStorage.getSession).mockReset().mockResolvedValue(undefined);
+    vi.mocked(mockedPersistCanonicalTerminalState).mockClear();
   });
 
   function makeStorage() {
     return { updateSessionStatus: vi.fn().mockResolvedValue(undefined) };
   }
 
-  it("infrastructure_failure path writes 'failed'", async () => {
+  it("infrastructure_failure dispatches the failed tuple canonically even when the compatibility flag is off", async () => {
     const storage = makeStorage();
     const out = await writeCanonicalTerminalStatus({
       sessionId: 1,
@@ -209,10 +220,21 @@ describe("writeCanonicalTerminalStatus — Task #740 chokepoint", () => {
       logger: () => {},
     });
     expect(out).toBe("failed");
-    expect(storage.updateSessionStatus).toHaveBeenCalledWith(1, "failed", -1);
+    expect(storage.updateSessionStatus).not.toHaveBeenCalled();
+    expect(mockedPersistCanonicalTerminalState).toHaveBeenCalledWith(
+      1,
+      "failed",
+      "failed",
+      "failed",
+      expect.objectContaining({
+        via: "writeCanonicalTerminalStatus",
+        reason: "infrastructure_failure",
+        phaseIndex: -1,
+      }),
+    );
   });
 
-  it("hard_withhold path writes 'hardlocked'", async () => {
+  it("hard_withhold dispatches the withheld hardlock tuple canonically", async () => {
     const storage = makeStorage();
     const out = await writeCanonicalTerminalStatus({
       sessionId: 2,
@@ -223,10 +245,17 @@ describe("writeCanonicalTerminalStatus — Task #740 chokepoint", () => {
       logger: () => {},
     });
     expect(out).toBe("hardlocked");
-    expect(storage.updateSessionStatus).toHaveBeenCalledWith(2, "hardlocked", 5);
+    expect(storage.updateSessionStatus).not.toHaveBeenCalled();
+    expect(mockedPersistCanonicalTerminalState).toHaveBeenCalledWith(
+      2,
+      "hardlocked",
+      "hardlocked",
+      "withheld",
+      expect.objectContaining({ reason: "hard_withhold", phaseIndex: 5 }),
+    );
   });
 
-  it("certification_block with deliverable writes 'completed_with_errors'", async () => {
+  it("certification_block with deliverable dispatches advisory delivery canonically", async () => {
     const storage = makeStorage();
     const out = await writeCanonicalTerminalStatus({
       sessionId: 3,
@@ -236,6 +265,14 @@ describe("writeCanonicalTerminalStatus — Task #740 chokepoint", () => {
       logger: () => {},
     });
     expect(out).toBe("completed_with_errors");
+    expect(storage.updateSessionStatus).not.toHaveBeenCalled();
+    expect(mockedPersistCanonicalTerminalState).toHaveBeenCalledWith(
+      3,
+      "completed_with_errors",
+      "degraded",
+      "delivered",
+      expect.objectContaining({ reason: "certification_block" }),
+    );
   });
 
   // Task #2273 — a would-certify inputs tuple now only survives
@@ -257,6 +294,14 @@ describe("writeCanonicalTerminalStatus — Task #740 chokepoint", () => {
       logger: () => {},
     });
     expect(out).toBe("completed");
+    expect(storage.updateSessionStatus).not.toHaveBeenCalled();
+    expect(mockedPersistCanonicalTerminalState).toHaveBeenCalledWith(
+      4,
+      "completed",
+      "certified",
+      "delivered",
+      expect.objectContaining({ reason: "clean_completion" }),
+    );
   });
 
   // Task #2273 backstop, fail-closed branch: a would-certify inputs tuple
@@ -278,6 +323,14 @@ describe("writeCanonicalTerminalStatus — Task #740 chokepoint", () => {
       logger: () => {},
     });
     expect(out).toBe("completed_with_errors");
+    expect(storage.updateSessionStatus).not.toHaveBeenCalled();
+    expect(mockedPersistCanonicalTerminalState).toHaveBeenCalledWith(
+      4,
+      "completed_with_errors",
+      "degraded",
+      "delivered",
+      expect.objectContaining({ reason: "clean_completion" }),
+    );
   });
 });
 
@@ -351,10 +404,13 @@ describe("Regression — Task #740 stress-runner failure modes", () => {
 });
 
 describe("Phase-entry hardlock integration — Task #740 (4th-rejection fix)", () => {
-  // Same rationale as the chokepoint suite above: these regressions exercise
-  // the legacy direct-DB write path which is suppressed under V2.
+  // Keep the compatibility flag false to prove phase-entry hardlocks still
+  // use canonical writer authority rather than a retired rollback writer.
   beforeEach(() => { __setTerminalOutcomeV2FlagForTests(false); });
-  afterEach(() => { __setTerminalOutcomeV2FlagForTests(null); });
+  afterEach(() => {
+    __setTerminalOutcomeV2FlagForTests(null);
+    vi.mocked(mockedPersistCanonicalTerminalState).mockClear();
+  });
 
   it("REGRESSION: when phase-entry contract reports blocking failures, runtime MUST hardlock — DB status 'hardlocked' agrees with returned hardlocked=true (no infra/hardlock semantic split)", async () => {
     // Pre-execution gate-blocked outcomes are NOT infrastructure crashes.
@@ -379,7 +435,14 @@ describe("Phase-entry hardlock integration — Task #740 (4th-rejection fix)", (
       phaseIndex: 0,
     });
     expect(written).toBe("hardlocked");
-    expect(writes).toEqual([{ status: "hardlocked", phase: 0 }]);
+    expect(writes).toEqual([]);
+    expect(mockedPersistCanonicalTerminalState).toHaveBeenCalledWith(
+      9999,
+      "hardlocked",
+      "hardlocked",
+      "withheld",
+      expect.objectContaining({ reason: "hard_withhold", phaseIndex: 0 }),
+    );
   });
 
   it("CANONICAL: equivalent pre-execution gate-blocked failures all normalize to 'hardlocked' (not 'failed')", async () => {
@@ -411,7 +474,14 @@ describe("Phase-entry hardlock integration — Task #740 (4th-rejection fix)", (
       phaseIndex: 5,
     });
     expect(written).toBe("hardlocked");
-    expect(writes).toEqual([{ status: "hardlocked" }]);
+    expect(writes).toEqual([]);
+    expect(mockedPersistCanonicalTerminalState).toHaveBeenCalledWith(
+      9999,
+      "hardlocked",
+      "hardlocked",
+      "withheld",
+      expect.objectContaining({ reason: "hard_withhold", phaseIndex: 5 }),
+    );
   });
 
   it("STATIC: phase-controller.ts pre-execution decision-override breach uses hard_withhold (not infrastructure_failure)", async () => {

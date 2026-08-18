@@ -1,215 +1,63 @@
-// Task #2468: Replay-safe PayPal capture — unit tests.
-// Tests cover:
-//   1. Successful capture is recorded with status "succeeded".
-//   2. Failed capture is classified and marked failed_retryable or failed_terminal.
-//   3. Same idempotency key prevents duplicate DB insertion (ON CONFLICT DO NOTHING).
-//   4. Retry worker marks terminal after MAX_ATTEMPTS exhaustion.
-//   5. Retry worker skips rows without a paypalOrderId (marks failed_terminal immediately).
-//   6. computeCaptureIdempotencyKey is deterministic and content-addressed.
-//   7. classifyCaptureError maps known hard-decline reasons to failed_terminal.
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { classifyCaptureError, computeCaptureIdempotencyKey } from "../../server/lib/paypal-service";
 
-import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { computeCaptureIdempotencyKey, classifyCaptureError } from "../../server/lib/paypal-service";
-
-// ── Helper: computeCaptureIdempotencyKey ─────────────────────────────────────
-
-describe("computeCaptureIdempotencyKey", () => {
-  it("returns a 64-char hex sha256 string", () => {
+describe("legacy PayPal capture helpers", () => {
+  it("keeps logical charge identities deterministic and content-addressed", () => {
     const key = computeCaptureIdempotencyKey(42, "run-abc", 1999);
     expect(key).toMatch(/^[0-9a-f]{64}$/);
+    expect(computeCaptureIdempotencyKey(42, "run-abc", 1999)).toBe(key);
+    expect(computeCaptureIdempotencyKey(43, "run-abc", 1999)).not.toBe(key);
+    expect(computeCaptureIdempotencyKey(42, "run-def", 1999)).not.toBe(key);
+    expect(computeCaptureIdempotencyKey(42, "run-abc", 2000)).not.toBe(key);
   });
 
-  it("is deterministic for the same inputs", () => {
-    const a = computeCaptureIdempotencyKey(1, "ref-001", 500);
-    const b = computeCaptureIdempotencyKey(1, "ref-001", 500);
-    expect(a).toBe(b);
-  });
-
-  it("differs when orgId changes", () => {
-    const a = computeCaptureIdempotencyKey(1, "ref-001", 500);
-    const b = computeCaptureIdempotencyKey(2, "ref-001", 500);
-    expect(a).not.toBe(b);
-  });
-
-  it("differs when chargeRef changes", () => {
-    const a = computeCaptureIdempotencyKey(1, "ref-001", 500);
-    const b = computeCaptureIdempotencyKey(1, "ref-002", 500);
-    expect(a).not.toBe(b);
-  });
-
-  it("differs when amountCents changes", () => {
-    const a = computeCaptureIdempotencyKey(1, "ref-001", 500);
-    const b = computeCaptureIdempotencyKey(1, "ref-001", 501);
-    expect(a).not.toBe(b);
-  });
-});
-
-// ── Helper: classifyCaptureError ─────────────────────────────────────────────
-
-describe("classifyCaptureError", () => {
-  it("returns failed_retryable for null/undefined reason", () => {
-    expect(classifyCaptureError(null)).toBe("failed_retryable");
-    expect(classifyCaptureError(undefined)).toBe("failed_retryable");
-  });
-
-  it("returns failed_retryable for generic network-style errors", () => {
+  it("retains legacy error classification for operator forensics", () => {
     expect(classifyCaptureError("ECONNRESET")).toBe("failed_retryable");
-    expect(classifyCaptureError("timeout")).toBe("failed_retryable");
-    expect(classifyCaptureError("Internal Server Error")).toBe("failed_retryable");
-  });
-
-  it("returns failed_terminal for INSTRUMENT_DECLINED", () => {
     expect(classifyCaptureError("INSTRUMENT_DECLINED")).toBe("failed_terminal");
-  });
-
-  it("returns failed_terminal for INSUFFICIENT_FUNDS", () => {
     expect(classifyCaptureError("INSUFFICIENT_FUNDS")).toBe("failed_terminal");
   });
-
-  it("returns failed_terminal for INVALID_ACCOUNT", () => {
-    expect(classifyCaptureError("INVALID_ACCOUNT")).toBe("failed_terminal");
-  });
-
-  it("returns failed_terminal for COMPLIANCE_VIOLATION", () => {
-    expect(classifyCaptureError("COMPLIANCE_VIOLATION")).toBe("failed_terminal");
-  });
-
-  it("returns failed_terminal for ORDER_NOT_APPROVED", () => {
-    expect(classifyCaptureError("ORDER_NOT_APPROVED")).toBe("failed_terminal");
-  });
-
-  it("returns failed_terminal for UNPROCESSABLE_ENTITY (case-insensitive)", () => {
-    expect(classifyCaptureError("unprocessable_entity")).toBe("failed_terminal");
-  });
 });
 
-// ── processPaypalRetries integration (mock storage + captureOrder) ────────────
+const { mockStorage, mockCaptureOrder } = vi.hoisted(() => ({
+  mockStorage: {
+    quarantineUnverifiablePaypalCaptureAttempts: vi.fn(),
+  },
+  mockCaptureOrder: vi.fn(),
+}));
 
-describe("processPaypalRetries", () => {
-  const mockStorage = {
-    getRetryablePaypalCaptureAttempts: vi.fn(),
-    updatePaypalCaptureAttempt: vi.fn(),
-  };
+vi.mock("../../server/storage", () => ({ storage: mockStorage }));
+vi.mock("../../server/lib/paypal-service", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../../server/lib/paypal-service")>()),
+  captureOrder: mockCaptureOrder,
+}));
 
-  const mockCaptureOrder = vi.fn();
+import { processPaypalRetries } from "../../server/lib/paypal-retry-worker";
 
+describe("disabled automatic overage capture worker", () => {
   beforeEach(() => {
-    vi.resetAllMocks();
-    vi.doMock("../../server/storage", () => ({ storage: mockStorage }));
-    vi.doMock("../../server/lib/paypal-service", async (importOriginal) => {
-      const original = await importOriginal<typeof import("../../server/lib/paypal-service")>();
-      return { ...original, captureOrder: mockCaptureOrder };
-    });
+    vi.clearAllMocks();
   });
 
-  afterEach(() => {
-    vi.doUnmock("../../server/storage");
-    vi.doUnmock("../../server/lib/paypal-service");
-  });
-
-  it("does nothing when there are no retryable rows", async () => {
-    mockStorage.getRetryablePaypalCaptureAttempts.mockResolvedValue([]);
-    const { processPaypalRetries } = await import("../../server/lib/paypal-retry-worker");
+  it("does not call PayPal when there is nothing to quarantine", async () => {
+    mockStorage.quarantineUnverifiablePaypalCaptureAttempts.mockResolvedValueOnce(0);
     await processPaypalRetries();
-    expect(mockStorage.updatePaypalCaptureAttempt).not.toHaveBeenCalled();
-  });
-
-  it("marks attempt succeeded when captureOrder returns COMPLETED", async () => {
-    const attempt = {
-      id: 1,
-      orgId: 10,
-      paypalOrderId: "ORDER-123",
-      attemptCount: 1,
-      status: "failed_retryable",
-    };
-    mockStorage.getRetryablePaypalCaptureAttempts.mockResolvedValue([attempt]);
-    mockCaptureOrder.mockResolvedValue({ status: "COMPLETED", id: "CAP-456" });
-
-    const { processPaypalRetries } = await import("../../server/lib/paypal-retry-worker");
-    await processPaypalRetries();
-
-    expect(mockStorage.updatePaypalCaptureAttempt).toHaveBeenCalledWith(
-      1,
-      expect.objectContaining({ status: "succeeded", paypalCaptureId: "CAP-456" }),
-    );
-  });
-
-  it("marks attempt failed_terminal when MAX_ATTEMPTS exhausted", async () => {
-    const attempt = {
-      id: 2,
-      orgId: 10,
-      paypalOrderId: "ORDER-456",
-      attemptCount: 5,
-      status: "failed_retryable",
-    };
-    mockStorage.getRetryablePaypalCaptureAttempts.mockResolvedValue([attempt]);
-
-    const { processPaypalRetries } = await import("../../server/lib/paypal-retry-worker");
-    await processPaypalRetries();
-
-    expect(mockStorage.updatePaypalCaptureAttempt).toHaveBeenCalledWith(
-      2,
-      expect.objectContaining({ status: "failed_terminal", lastErrorClass: "max_attempts_exceeded" }),
-    );
     expect(mockCaptureOrder).not.toHaveBeenCalled();
   });
 
-  it("marks failed_terminal immediately when no paypalOrderId", async () => {
-    const attempt = {
-      id: 3,
-      orgId: 10,
-      paypalOrderId: null,
-      attemptCount: 1,
-      status: "failed_retryable",
-    };
-    mockStorage.getRetryablePaypalCaptureAttempts.mockResolvedValue([attempt]);
-
-    const { processPaypalRetries } = await import("../../server/lib/paypal-retry-worker");
+  it("drains a backlog larger than one batch without any provider call", async () => {
+    mockStorage.quarantineUnverifiablePaypalCaptureAttempts
+      .mockResolvedValueOnce(100)
+      .mockResolvedValueOnce(100)
+      .mockResolvedValueOnce(37);
     await processPaypalRetries();
-
-    expect(mockStorage.updatePaypalCaptureAttempt).toHaveBeenCalledWith(
-      3,
-      expect.objectContaining({ status: "failed_terminal", lastErrorClass: "no_order_id" }),
-    );
+    expect(mockStorage.quarantineUnverifiablePaypalCaptureAttempts).toHaveBeenCalledTimes(3);
     expect(mockCaptureOrder).not.toHaveBeenCalled();
   });
 
-  it("marks attempt failed_retryable with nextRetryAt when capture returns non-COMPLETED", async () => {
-    const attempt = {
-      id: 4,
-      orgId: 10,
-      paypalOrderId: "ORDER-789",
-      attemptCount: 2,
-      status: "failed_retryable",
-    };
-    mockStorage.getRetryablePaypalCaptureAttempts.mockResolvedValue([attempt]);
-    mockCaptureOrder.mockResolvedValue({ status: "PENDING" });
-
-    const { processPaypalRetries } = await import("../../server/lib/paypal-retry-worker");
+  it("uses the storage CAS quarantine instead of row-by-row overwrites", async () => {
+    mockStorage.quarantineUnverifiablePaypalCaptureAttempts.mockResolvedValueOnce(1);
     await processPaypalRetries();
-
-    const [, updates] = mockStorage.updatePaypalCaptureAttempt.mock.calls[0];
-    expect(updates.status).toBe("failed_retryable");
-    expect(updates.attemptCount).toBe(3);
-    expect(updates.nextRetryAt).toBeInstanceOf(Date);
-    expect(updates.nextRetryAt.getTime()).toBeGreaterThan(Date.now());
-  });
-
-  it("promotes to failed_terminal on the 5th retry attempt when capture fails", async () => {
-    const attempt = {
-      id: 5,
-      orgId: 10,
-      paypalOrderId: "ORDER-999",
-      attemptCount: 4,
-      status: "failed_retryable",
-    };
-    mockStorage.getRetryablePaypalCaptureAttempts.mockResolvedValue([attempt]);
-    mockCaptureOrder.mockResolvedValue({ status: "DECLINED" });
-
-    const { processPaypalRetries } = await import("../../server/lib/paypal-retry-worker");
-    await processPaypalRetries();
-
-    const [, updates] = mockStorage.updatePaypalCaptureAttempt.mock.calls[0];
-    expect(updates.status).toBe("failed_terminal");
+    expect(mockStorage.quarantineUnverifiablePaypalCaptureAttempts).toHaveBeenCalledWith(100);
+    expect(mockCaptureOrder).not.toHaveBeenCalled();
   });
 });

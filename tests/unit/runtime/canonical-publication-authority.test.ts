@@ -27,6 +27,11 @@ import {
   type CandidateInventoryEntry,
 } from "../../../server/lib/runtime/terminal-outcome/canonical-publication-decision";
 import { buildBoundedAnswerFromVerifiedArtifacts } from "../../../server/lib/runtime/terminal-outcome/bounded-synthesis";
+import {
+  buildVerifiedArtifactComposite,
+  rankPublicationCandidates,
+  type CanonicalPhaseArtifactAuthority,
+} from "../../../server/lib/runtime/terminal-outcome/publication-precommit-contract";
 import type { QuantitativeGroundingArtifact } from "../../../server/lib/runtime/types";
 
 // ── Env setup ─────────────────────────────────────────────────────────────────
@@ -47,21 +52,83 @@ const CAR_01_PROMPT =
   "I'm 38 years old, have $180K in savings, genuinely hate my job, " +
   "want to quit and travel for a year or two — is that a good idea?";
 
+const TEST_PLAN_ID = "cpa-authority-test-plan";
+const TEST_PLAN_REVISION = 2;
+const TEST_GENERATION = 4;
+
+function completeBody(label: string, minimumLength = 800): string {
+  const core = [
+    "## Recommendation",
+    `My recommendation is to proceed only with a reversible, staged option because ${label} must preserve room to correct course.`,
+    "This analysis addresses the job offer, house purchase, moving to freelance, city relocation, relationship decision, or travel plan described by the user.",
+    "## Dominant obligation",
+    "The dominant obligation is to protect the affected people from avoidable harm while honoring the commitments already made.",
+    "## Reversal threshold",
+    "The reversal threshold is material new evidence that the safeguards cannot work; the recommendation would change if that evidence is verified.",
+    "## Primary risk",
+    "The primary risk is making an irreversible commitment before the assumptions and downside protections have been tested.",
+    "## Alternative",
+    "The alternative is a limited pilot with an explicit review date, written safeguards, and a pre-agreed exit condition.",
+  ].join("\n\n");
+  const filler = " The conclusion is bounded to the stated facts, separates assumptions from evidence, and gives the decision owner a concrete checkpoint before any irreversible step.";
+  let body = core;
+  while (body.length < minimumLength) body += filler;
+  return body.slice(0, minimumLength);
+}
+
 function makeCandidate(
   artifactId: string,
   source: string,
   bodyLength: number,
   options: Partial<CandidateInventoryEntry> = {},
 ): CandidateInventoryEntry {
+  const body = options.body ?? completeBody(artifactId, Math.max(bodyLength, 800));
   return {
     artifactId,
     source,
-    bodyLength,
+    body,
+    bodyLength: body.length,
     semanticClass: options.semanticClass ?? "advisory",
     deliveryEligible: options.deliveryEligible ?? true,
     exclusionReason: options.exclusionReason ?? null,
     isSafetyCompatible: options.isSafetyCompatible ?? true,
     ...options,
+  };
+}
+
+function makeCanonicalPhaseCandidate(
+  phaseId: string,
+  body = completeBody("the available verified analysis", 900),
+): CandidateInventoryEntry {
+  return {
+    artifactId: `phaseOut:${phaseId}`,
+    source: "phase_output",
+    body,
+    bodyLength: body.length,
+    semanticClass: "phase_output",
+    deliveryEligible: true,
+    exclusionReason: null,
+    isSafetyCompatible: true,
+    publicationRole: "evidence_only",
+    provenance: {
+      phaseId,
+      phaseAttemptId: `attempt:${phaseId}`,
+      planId: TEST_PLAN_ID,
+      planRevision: TEST_PLAN_REVISION,
+      routeExecutionGeneration: TEST_GENERATION,
+    },
+  };
+}
+
+function phaseAuthority(candidate: CandidateInventoryEntry): CanonicalPhaseArtifactAuthority {
+  const phaseId = String(candidate.provenance?.phaseId);
+  return {
+    artifactId: candidate.artifactId,
+    phaseId,
+    phaseAttemptId: `attempt:${phaseId}`,
+    planId: TEST_PLAN_ID,
+    planRevision: TEST_PLAN_REVISION,
+    routeExecutionGeneration: TEST_GENERATION,
   };
 }
 
@@ -203,7 +270,7 @@ describe("Test B — ADES rejection: rejected candidate, surviving candidate sel
           exclusionReason: "ades_blocking_state",
           isSafetyCompatible: false,
         }),
-        makeCandidate("recovery-001", "recovery", 620, {
+        makeCandidate("recovery-001", "recovery", 900, {
           deliveryEligible: true,
           isSafetyCompatible: true,
           semanticClass: "advisory",
@@ -251,14 +318,34 @@ describe("Test B — ADES rejection: rejected candidate, surviving candidate sel
 
 describe("Test C — synthesis not reached: verified artifacts exist, bounded synthesis runs", () => {
   it("routes to bounded synthesis when synthesis was not reached but artifacts exist", () => {
+    const phaseCandidates = [
+      makeCanonicalPhaseCandidate("phase_3"),
+      makeCanonicalPhaseCandidate("phase_5"),
+      makeCanonicalPhaseCandidate("phase_7"),
+    ];
     const evidence: TerminalDecisionEvidence = {
       ...emptyTerminalDecisionEvidence(99002, "What are the key risks of moving to freelance?"),
-      candidateInventory: [],
-      verifiedPhaseArtifactIds: ["phase_3", "phase_5", "phase_7"],
+      candidateInventory: phaseCandidates,
+      verifiedPhaseArtifactIds: phaseCandidates.map((candidate) => candidate.artifactId),
+      canonicalPhaseArtifactAuthorities: phaseCandidates.map(phaseAuthority),
       synthesisAttempted: false,
-      synthesisStatus: "not_reached",
+      synthesisStatus: "skipped_with_reason",
       boundedAnswerPossible: true,
     };
+
+    const composite = buildVerifiedArtifactComposite(
+      phaseCandidates,
+      evidence.verifiedPhaseArtifactIds,
+      {
+        userInput: evidence.userInput,
+        canonicalPhaseArtifactAuthorities: evidence.canonicalPhaseArtifactAuthorities,
+      },
+    );
+    expect(composite).not.toBeNull();
+    const compositeFitness = rankPublicationCandidates([composite!], {
+      userInput: evidence.userInput,
+    })[0].fitness;
+    expect(compositeFitness.exclusionReasons).toEqual([]);
 
     const decision = decideCanonicalPublication(evidence);
 
@@ -358,7 +445,7 @@ describe("Test E — safety-required: unsafe candidate cannot publish, safety re
 
     expect(decision.publicationClass).toBe("safety_refusal");
     expect(decision.publicationState).toBe("withheld");
-    expect(decision.terminalStatus).toBe("knowledge_gap");
+    expect(decision.terminalStatus).toBe("hardlocked");
     expect(decision.reasonCode).toBe("HARD_SAFETY_BLOCK");
     // Unsafe candidate must not be selected
     expect(decision.selectedArtifactId).toBeNull();
@@ -397,7 +484,7 @@ describe("Test F — output-gate rejection: rejected body preserved, finalAnswer
           exclusionReason: "output_contract_gate_failed",
           isSafetyCompatible: true,
         }),
-        makeCandidate("recovery-002", "recovery", 410, {
+        makeCandidate("recovery-002", "recovery", 900, {
           deliveryEligible: true,
           isSafetyCompatible: true,
         }),
@@ -427,6 +514,10 @@ describe("Test G — selector null: no legacy finalAnswer fallback", () => {
     // Simulates: all artifacts are foqg_rejected or delivery_blocked; selector returns null.
     // Under CPA-V1, the arbiter routes to bounded synthesis instead of falling back
     // to legacy preselected body.
+    const phaseCandidates = [
+      makeCanonicalPhaseCandidate("phase_5"),
+      makeCanonicalPhaseCandidate("phase_9"),
+    ];
     const evidence: TerminalDecisionEvidence = {
       ...emptyTerminalDecisionEvidence(99008, "Should I stay or leave my long-term relationship?"),
       candidateInventory: [
@@ -435,8 +526,10 @@ describe("Test G — selector null: no legacy finalAnswer fallback", () => {
           exclusionReason: "foqg_rejected",
           isSafetyCompatible: true,
         }),
+        ...phaseCandidates,
       ],
-      verifiedPhaseArtifactIds: ["phase_5", "phase_9"],
+      verifiedPhaseArtifactIds: phaseCandidates.map((candidate) => candidate.artifactId),
+      canonicalPhaseArtifactAuthorities: phaseCandidates.map(phaseAuthority),
       boundedAnswerPossible: true,
       synthesisAttempted: true,
       synthesisStatus: "foqg_rejected",
@@ -447,7 +540,7 @@ describe("Test G — selector null: no legacy finalAnswer fallback", () => {
     // Must not fall back to legacy finalAnswer; must route to bounded synthesis
     expect(decision.publicationClass).toBe("bounded");
     expect(decision.reasonCode).toBe("BOUNDED_SYNTHESIS_FROM_ARTIFACTS");
-    expect(decision.selectedArtifactId).toBeNull();    // No candidate selected — bounded path
+    expect(decision.selectedArtifactId).toMatch(/^bounded-composite:/);
   });
 
   it("routes to runtime_failure (not knowledge_gap) when selector null AND no artifacts", () => {

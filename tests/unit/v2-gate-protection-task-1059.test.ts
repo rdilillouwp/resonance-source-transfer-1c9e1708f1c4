@@ -20,8 +20,12 @@
 //          await legacyWriteFinalizationStatusColumns(...);
 //        }
 //
-// They are now wrapped in `if (!legacyTerminalWriteShouldBypass())`. This
-// file pins those two patches with two complementary regression nets:
+// They remain wrapped in `if (!legacyTerminalWriteShouldBypass())` as a
+// defense-in-depth source guard while the dead legacy bodies are removed.
+// Writer authority itself is no longer feature-flagged:
+// `legacyTerminalWriteShouldBypass()` is permanently true and the canonical
+// atomic receipt writer remains authorized even if the old compatibility
+// flag is set false.
 //
 //   • Source-level lock — read phase-controller.ts and assert that the two
 //     anchor comments are followed (within a short window) by the exact
@@ -30,12 +34,9 @@
 //     direct `storage.*` write, fails this check.
 //
 //   • Runtime semantics — exercise the gate pattern using the same helper
-//     functions that phase-controller.ts uses. With TERMINAL_OUTCOME_V2 ON,
+//     functions that phase-controller.ts uses. Neither flag value may call
 //     `storage.updateSessionFinalizationStatus`,
-//     `storage.updateSessionPublicationState`, and
-//     `storage.updateSessionAdaptiveIntelligence` are NOT called for the
-//     gated writes. With TERMINAL_OUTCOME_V2 OFF, the writes DO fire
-//     (V1 behaviour preserved).
+//     `storage.updateSessionPublicationState`, or legacy AI-mirror writes.
 //
 // The two runtime tests cannot drive the real `finalizeSession` /
 // `advanceSessionInner` end-to-end (those functions require a live DB,
@@ -68,6 +69,8 @@ vi.mock("../../server/storage", () => ({
 vi.mock("../../server/db", () => ({ db: {} }));
 
 import {
+  assertTerminalOutcomeV2Enabled,
+  canonicalTerminalWriterOwnsTruth,
   legacyTerminalWriteShouldBypass,
   __setTerminalOutcomeV2FlagForTests,
 } from "../../server/lib/runtime/terminal-outcome/feature-flag";
@@ -235,27 +238,16 @@ describe("Task #1059 — phase-controller V2 gate, runtime semantics", () => {
       expect(updateSessionAdaptiveIntelligenceMock).not.toHaveBeenCalled();
     });
 
-    it("DOES fire when TERMINAL_OUTCOME_V2 is OFF — V1 behaviour preserved", async () => {
+    it("does NOT fire when the compatibility flag is OFF — legacy writer retirement is permanent", async () => {
       __setTerminalOutcomeV2FlagForTests(false);
-      expect(legacyTerminalWriteShouldBypass()).toBe(false);
+      expect(canonicalTerminalWriterOwnsTruth()).toBe(true);
+      expect(legacyTerminalWriteShouldBypass()).toBe(true);
+      expect(() => assertTerminalOutcomeV2Enabled("test-off-mode")).not.toThrow();
 
       await simulatePostCanonicalDecisionTupleWrite(102);
 
-      expect(updateSessionPublicationStateMock).toHaveBeenCalledTimes(1);
-      expect(updateSessionPublicationStateMock).toHaveBeenCalledWith(102, {
-        publicationState: "certified",
-        publicationReasonCode: "OK",
-        r6OutcomeReason: null,
-        synthValidationState: "valid",
-        advisoryReason: null,
-        withholdReason: null,
-      });
-      expect(updateSessionAdaptiveIntelligenceMock).toHaveBeenCalledTimes(1);
-      expect(updateSessionAdaptiveIntelligenceMock).toHaveBeenCalledWith(102, {
-        publicationState: "certified",
-        publicationReasonCode: "OK",
-        synthValidationState: "valid",
-      });
+      expect(updateSessionPublicationStateMock).not.toHaveBeenCalled();
+      expect(updateSessionAdaptiveIntelligenceMock).not.toHaveBeenCalled();
     });
   });
 
@@ -269,19 +261,15 @@ describe("Task #1059 — phase-controller V2 gate, runtime semantics", () => {
       expect(updateSessionFinalizationStatusMock).not.toHaveBeenCalled();
     });
 
-    it("DOES fire when TERMINAL_OUTCOME_V2 is OFF — V1 behaviour preserved", async () => {
+    it("does NOT fire when the compatibility flag is OFF — hardlock still belongs to canonical authority", async () => {
       __setTerminalOutcomeV2FlagForTests(false);
-      expect(legacyTerminalWriteShouldBypass()).toBe(false);
+      expect(canonicalTerminalWriterOwnsTruth()).toBe(true);
+      expect(legacyTerminalWriteShouldBypass()).toBe(true);
+      expect(() => assertTerminalOutcomeV2Enabled("test-off-mode")).not.toThrow();
 
       await simulateMidPhaseHardlockTupleWrite(202);
 
-      expect(updateSessionFinalizationStatusMock).toHaveBeenCalledTimes(1);
-      expect(updateSessionFinalizationStatusMock).toHaveBeenCalledWith(
-        202,
-        "hardlocked",
-        "hardlocked",
-        "Session hardlocked due to integrity violation",
-      );
+      expect(updateSessionFinalizationStatusMock).not.toHaveBeenCalled();
     });
   });
 });

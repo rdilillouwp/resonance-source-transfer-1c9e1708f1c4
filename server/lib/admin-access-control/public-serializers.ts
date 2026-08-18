@@ -285,6 +285,9 @@ const PROOF_PAYLOAD_ALLOWED_KEYS = new Set([
   "sessionId",
   "status",
   "proof",
+  "publicationId",
+  "publicationBodySha256",
+  "publicationState",
 ]);
 
 const COMPARATIVE_ANALYSIS_ALLOWED_KEYS = new Set([

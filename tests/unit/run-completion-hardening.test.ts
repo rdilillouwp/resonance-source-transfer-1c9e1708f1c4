@@ -229,10 +229,12 @@ describe("setProviderCreditExhausted / clearProviderCreditExhausted / isProvider
 
 describe("getFailoverProviders — excludes credits_exhausted providers", () => {
   const ORIGINAL_ENV = process.env.FAILOVER_PROVIDER_PRIORITY;
+  const ORIGINAL_OPENAI_API_KEY = process.env.OPENAI_API_KEY;
 
   beforeEach(() => {
     // Use explicit chain including all three providers for these tests.
     process.env.FAILOVER_PROVIDER_PRIORITY = "openai,gemini,anthropic";
+    process.env.OPENAI_API_KEY = "sk-openai-test-key";
     process.env.Anthropic_API = "sk-ant-test-key";
     process.env.GEMINI_API_KEY = "gemini-test-key";
     setAnthropicFailoverEnabled(true);
@@ -243,6 +245,11 @@ describe("getFailoverProviders — excludes credits_exhausted providers", () => 
       delete process.env.FAILOVER_PROVIDER_PRIORITY;
     } else {
       process.env.FAILOVER_PROVIDER_PRIORITY = ORIGINAL_ENV;
+    }
+    if (ORIGINAL_OPENAI_API_KEY === undefined) {
+      delete process.env.OPENAI_API_KEY;
+    } else {
+      process.env.OPENAI_API_KEY = ORIGINAL_OPENAI_API_KEY;
     }
     delete process.env.Anthropic_API;
     delete process.env.GEMINI_API_KEY;
@@ -412,11 +419,18 @@ describe("preflight 503 guard logic — credit-exhausted with no viable failover
   });
 
   it("if alternate provider is healthy, filtered chain is non-empty (no preflight 503)", () => {
-    setProviderCreditExhausted("anthropic");
-    const chain = getFailoverProviders("anthropic").filter(p => !isProviderCreditExhausted(p));
-    expect(chain.length).toBeGreaterThan(0);
-    for (const p of chain) {
-      expect(isProviderCreditExhausted(p)).toBe(false);
+    const previousOpenAIKey = process.env.OPENAI_API_KEY;
+    process.env.OPENAI_API_KEY = "sk-openai-test-key";
+    try {
+      setProviderCreditExhausted("anthropic");
+      const chain = getFailoverProviders("anthropic").filter(p => !isProviderCreditExhausted(p));
+      expect(chain.length).toBeGreaterThan(0);
+      for (const p of chain) {
+        expect(isProviderCreditExhausted(p)).toBe(false);
+      }
+    } finally {
+      if (previousOpenAIKey === undefined) delete process.env.OPENAI_API_KEY;
+      else process.env.OPENAI_API_KEY = previousOpenAIKey;
     }
   });
 });

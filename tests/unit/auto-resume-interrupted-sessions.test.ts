@@ -28,9 +28,11 @@ vi.mock("../../server/storage", () => ({
   storage: {
     getSession: vi.fn(),
     getSessionsByStatuses: vi.fn(),
+    getCanonicalSessionInput: vi.fn(),
     createAuditLog: vi.fn().mockResolvedValue(undefined),
     getAuditLogs: vi.fn().mockResolvedValue([]),
     updateSessionStatus: vi.fn().mockResolvedValue(undefined),
+    tryUpdateSessionStatus: vi.fn(),
     getProtocols: vi.fn().mockResolvedValue([]),
     loadProtocolForSession: vi.fn().mockResolvedValue(null),
     findActiveSessionByUserSession: vi.fn().mockResolvedValue(null),
@@ -182,7 +184,10 @@ vi.mock("../../server/lib/background/lifecycle", () => ({
 
 vi.mock("cookie-parser", () => ({ default: vi.fn(() => (_: unknown, __: unknown, next: () => void) => next()) }));
 
-import { autoResumeInterruptedSessions } from "../../server/routes";
+import {
+  autoResumeInterruptedSessions,
+  resumeInterruptedSessionCore,
+} from "../../server/routes";
 import { storage } from "../../server/storage";
 
 const mockStorage = storage as Record<string, ReturnType<typeof vi.fn>>;
@@ -213,7 +218,16 @@ beforeEach(() => {
 
   mockStorage.getSession.mockResolvedValue(null);
   mockStorage.getSessionsByStatuses.mockResolvedValue([]);
+  mockStorage.getCanonicalSessionInput.mockResolvedValue({
+    disposition: "missing",
+    receiptValidated: false,
+  });
   mockStorage.createAuditLog.mockResolvedValue(undefined);
+  mockStorage.tryUpdateSessionStatus.mockResolvedValue({
+    updated: false,
+    session: makeSession(),
+    reason: "guard_blocked",
+  });
 });
 
 afterEach(() => {
@@ -347,6 +361,68 @@ describe("NW-4: startup auto-resume — feature disabled", () => {
 
     expect(mockStorage.getSession).not.toHaveBeenCalled();
     expect(mockStorage.createAuditLog).not.toHaveBeenCalled();
+  });
+});
+
+describe("resumeInterruptedSessionCore — explicit interrupted resume claim", () => {
+  it("claims interrupted → in_progress with the observed status as the CAS precondition", async () => {
+    const interrupted = makeSession();
+    const resumed = { ...interrupted, status: "in_progress" };
+    const startLoop = vi.fn().mockResolvedValue(undefined);
+    mockStorage.getSession.mockResolvedValue(interrupted);
+    mockStorage.getProtocols.mockResolvedValue([{ id: 1, name: "Protocol", version: "1.0" }]);
+    mockStorage.getCanonicalSessionInput.mockResolvedValue({
+      disposition: "found",
+      input: "durable original input",
+      receiptValidated: true,
+    });
+    mockStorage.tryUpdateSessionStatus.mockResolvedValue({ updated: true, session: resumed });
+
+    const result = await resumeInterruptedSessionCore(42, "resume", startLoop);
+
+    expect(result).toEqual({ ok: true });
+    expect(mockStorage.tryUpdateSessionStatus).toHaveBeenCalledWith(
+      42,
+      "in_progress",
+      interrupted.currentPhaseIndex,
+      "interrupted",
+    );
+    expect(startLoop).toHaveBeenCalledOnce();
+    expect(startLoop.mock.calls[0][0]).toBe(42);
+    expect(startLoop.mock.calls[0][1]).toBe("durable original input");
+  });
+
+  it("does not start execution when the interrupted-status CAS loses", async () => {
+    const interrupted = makeSession();
+    const startLoop = vi.fn().mockResolvedValue(undefined);
+    mockStorage.getSession.mockResolvedValue(interrupted);
+    mockStorage.getProtocols.mockResolvedValue([{ id: 1, name: "Protocol", version: "1.0" }]);
+    mockStorage.getCanonicalSessionInput.mockResolvedValue({
+      disposition: "found",
+      input: "durable original input",
+      receiptValidated: true,
+    });
+    mockStorage.tryUpdateSessionStatus.mockResolvedValue({
+      updated: false,
+      session: { ...interrupted, status: "in_progress" },
+      reason: "guard_blocked",
+    });
+
+    const result = await resumeInterruptedSessionCore(42, "resume", startLoop);
+
+    expect(result).toEqual({ ok: false, reason: "claim_failed:guard_blocked" });
+    expect(startLoop).not.toHaveBeenCalled();
+  });
+
+  it("refuses to resume a non-interrupted active row", async () => {
+    mockStorage.getSession.mockResolvedValue(makeSession({ status: "running" }));
+    const startLoop = vi.fn().mockResolvedValue(undefined);
+
+    const result = await resumeInterruptedSessionCore(42, "resume", startLoop);
+
+    expect(result).toEqual({ ok: false, reason: "session_not_interrupted:running" });
+    expect(mockStorage.tryUpdateSessionStatus).not.toHaveBeenCalled();
+    expect(startLoop).not.toHaveBeenCalled();
   });
 });
 

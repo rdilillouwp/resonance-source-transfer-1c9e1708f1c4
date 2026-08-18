@@ -31,6 +31,7 @@
  */
 
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { committedTerminalTruthReceipt } from "./terminal-truth-write-receipt-fixture";
 
 // ── 0. Hoisted spy declarations ────────────────────────────────────────────────
 // vi.mock factories are hoisted; variables they close over must also be hoisted
@@ -41,11 +42,13 @@ const {
   getCachedSessionStub,
   storageGetSessionStub,
   storageAcquireLockStub,
+  updateCollectivePlanExecutionStub,
 } = vi.hoisted(() => ({
   executePhaseStub: vi.fn(),
   getCachedSessionStub: vi.fn(),
   storageGetSessionStub: vi.fn(),
   storageAcquireLockStub: vi.fn().mockResolvedValue(true),
+  updateCollectivePlanExecutionStub: vi.fn().mockResolvedValue(true),
 }));
 
 // ── 1. Storage ─────────────────────────────────────────────────────────────────
@@ -61,6 +64,9 @@ vi.mock("../../server/storage", () => ({
     updateSessionAdaptiveIntelligence: vi.fn().mockResolvedValue(undefined),
     updateSession: vi.fn().mockResolvedValue(undefined),
     getAuditLogs: vi.fn().mockResolvedValue([]),
+    getRouteExecutionGeneration: vi.fn().mockResolvedValue(0),
+    checkRouteExecutionGeneration: vi.fn().mockResolvedValue({ current: true, generation: 0 }),
+    createAuditLogIfGenerationMatches: vi.fn().mockResolvedValue({ written: true, id: 1 }),
     getPhaseExecutions: vi.fn().mockResolvedValue([]),
     createPhaseExecution: vi.fn().mockResolvedValue({ id: 1 }),
     updatePhaseExecution: vi.fn().mockResolvedValue(undefined),
@@ -78,20 +84,20 @@ vi.mock("../../server/storage", () => ({
     reclaimStaleFinalization: vi.fn().mockResolvedValue(0),
     getActiveHardeningRules: vi.fn().mockResolvedValue([]),
     incrementSessionPhaseGateFailCount: vi.fn().mockResolvedValue(0),
-    persistTerminalTruthAtomic: vi.fn().mockResolvedValue({ ok: true }),
+    persistTerminalTruthAtomic: vi.fn(async (payload: Record<string, unknown>) =>
+      committedTerminalTruthReceipt(payload)),
     refreshFinalizationLeaseOwned: vi.fn().mockResolvedValue(undefined),
     updateSessionPhaseRoute: vi.fn().mockResolvedValue(undefined),
-    updateSessionRuntimeLayers: vi.fn().mockResolvedValue(undefined),
-    updateSessionDisplayMode: vi.fn().mockResolvedValue(undefined),
-    writeOutputFinalizationLedger: vi.fn().mockResolvedValue(undefined),
-    getRouteExecutionGeneration: vi.fn().mockResolvedValue(1),
-    checkRouteExecutionGeneration: vi.fn().mockResolvedValue({ current: true, generation: 1 }),
-    createAuditLogIfGenerationMatches: vi.fn().mockResolvedValue({ written: true, id: 1 }),
+    updateSessionPhaseRouteIfGenerationMatches: vi.fn().mockResolvedValue(true),
     updateSessionProgressIfGenerationMatches: vi.fn().mockResolvedValue(true),
-    updateCollectivePlanExecutionIfGenerationMatches: vi.fn().mockResolvedValue(true),
+    updateCollectivePlanExecutionIfGenerationMatches: (...a: unknown[]) =>
+      updateCollectivePlanExecutionStub(...a),
     updateExecutionAdaptiveIntelligenceFieldIfGenerationMatches: vi.fn().mockResolvedValue(true),
     touchSessionHeartbeatIfGenerationMatches: vi.fn().mockResolvedValue(true),
     touchLastPhaseCompletedIfGenerationMatches: vi.fn().mockResolvedValue(true),
+    updateSessionRuntimeLayers: vi.fn().mockResolvedValue(undefined),
+    updateSessionDisplayMode: vi.fn().mockResolvedValue(undefined),
+    writeOutputFinalizationLedger: vi.fn().mockResolvedValue(undefined),
   },
 }));
 
@@ -163,6 +169,11 @@ vi.mock("../../server/lib/runtime/providers/keepalive-transport", () => ({
 
 vi.mock("../../server/lib/runtime/phase-dependency-map", () => ({
   computeParallelGroups: vi.fn().mockReturnValue([["phase_1", "phase_2"]]),
+  isPreSynthesisSchedulerBoundary: vi.fn().mockReturnValue(false),
+  rebuildPendingPhaseGroups: vi.fn().mockImplementation(
+    ({ phaseRoute, disposedPhaseIds }: { phaseRoute: string[]; disposedPhaseIds: Set<string> }) =>
+      phaseRoute.filter((phaseId) => !disposedPhaseIds.has(phaseId)).map((phaseId) => [phaseId]),
+  ),
 }));
 
 // ── 6. Execution governor (preflight check) ────────────────────────────────────
@@ -265,6 +276,8 @@ vi.mock("../../server/lib/runtime/terminal-outcome/legacy-fallback", () => ({
 
 vi.mock("../../server/lib/runtime/terminal-outcome/feature-flag", () => ({
   legacyTerminalWriteShouldBypass: vi.fn().mockReturnValue(false),
+  isTerminalOutcomeV2Enabled: vi.fn().mockReturnValue(true),
+  assertTerminalOutcomeV2Enabled: vi.fn(),
 }));
 
 // ── 14. Other dependencies referenced by phase-controller imports ──────────────
@@ -319,6 +332,7 @@ vi.mock("../../server/lib/runtime/observation-schema-adapter", () => ({
 }));
 
 vi.mock("../../server/lib/runtime/ecpe/pipeline-hook", () => ({
+  intakeEvidenceOnly: vi.fn().mockResolvedValue(1),
   runEcpeInterception: vi.fn().mockResolvedValue({
     interceptionTriggered: false,
     hardlocked: false,
@@ -371,6 +385,10 @@ function buildSession(terminalStateLocked: boolean, overrides: Record<string, un
     id: SESSION_ID,
     status: "in_progress",
     currentPhaseIndex: 0,
+    // Phase disposition writes are generation-fenced. A missing generation is
+    // not equivalent to generation 0 at this boundary; omitting it makes the
+    // worker correctly discard the phase result as stale before G2 can run.
+    routeExecutionGeneration: 0,
     adaptiveIntelligence: terminalStateLocked ? { terminalStateLocked: true } : {},
     phaseRoute: null,
     routeProfile: "standard",
@@ -501,14 +519,18 @@ describe("cross-process terminal lock — G2: group-loop terminal-status poll (r
     // can proceed normally (G1 guard passes, executePhase is reached).
     getCachedSessionStub.mockResolvedValue(buildSession(false));
 
-    // After phase_1's executePhase returns, flip getCachedSession to return
-    // status="completed", simulating another process writing the canonical terminal
-    // state while group 1 was executing.  The second group's between-group poll
-    // (~L11238: getCachedSession → completed → break) fires before phase_2 is
-    // dispatched.  The post-loop completed fast-path then returns finalized=true.
-    executePhaseStub.mockImplementationOnce(async () => {
+    // Let phase_1 finish and acquire its durable disposition first. Then, while
+    // the group-level collective snapshot is being committed, simulate a peer
+    // acquiring canonical terminal authority. This keeps advanceSession's own
+    // post-provider reads on the original generation and makes the next fresh
+    // group-start read the first observer of status="completed".
+    executePhaseStub.mockResolvedValueOnce({
+      status: "passed",
+      output: "Phase 1 analysis output — meets the minimum length required by the enforcement gate (20 chars).",
+    });
+    updateCollectivePlanExecutionStub.mockImplementationOnce(async () => {
       getCachedSessionStub.mockResolvedValue(buildSession(false, { status: "completed" }));
-      return { status: "passed", output: "Phase 1 analysis output — meets the minimum length required by the enforcement gate (20 chars)." };
+      return true;
     });
 
     // Act: no broad catch — phase_1 completes cleanly (legacy-fallback mocked above)
@@ -526,6 +548,11 @@ describe("cross-process terminal lock — G2: group-loop terminal-status poll (r
     expect(result.finalized).toBe(true);
     expect(result.phaseEvents).toHaveLength(1);
     expect(result.phaseEvents[0]).toMatchObject({ phaseId: "phase_1", status: "passed" });
+    expect(updateCollectivePlanExecutionStub).toHaveBeenCalled();
+    expect(updateCollectivePlanExecutionStub.mock.calls[0].slice(0, 2)).toEqual([
+      SESSION_ID,
+      0,
+    ]);
 
     // Critical invariant: executePhase was called exactly once (phase_1), never for
     // phase_2 because the second group's getCachedSession returned "completed".

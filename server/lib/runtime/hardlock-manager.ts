@@ -53,29 +53,12 @@ export async function triggerHardlock(
 
 async function restoreTokenUsage(session: { id: number; inviteCodeId: number | null; userSessionId: number | null }): Promise<void> {
   try {
-    const existingLogs = await storage.getAuditLogs(session.id);
-    const alreadyRestored = existingLogs.some(l => l.action === "token_restored");
-    if (alreadyRestored) return;
-
-    let inviteDecremented = false;
-    let tokenUnmarked = false;
-
-    if (session.userSessionId) {
-      const userSession = await storage.getUserSessionById(session.userSessionId);
-      if (userSession && userSession.hasRun) {
-        tokenUnmarked = await storage.tryUnmarkSessionTokenUsed(userSession.sessionToken);
-        if (tokenUnmarked && session.inviteCodeId) {
-          inviteDecremented = await storage.decrementInviteCodeUseCount(session.inviteCodeId);
-        }
-      }
-    }
-
-    if (inviteDecremented || tokenUnmarked) {
+    const restored = await storage.restoreSessionCredits(session.id, "hardlock_triggered");
+    if (restored) {
       await logSessionEvent(session.id, "token_restored", {
         inviteCodeId: session.inviteCodeId,
         userSessionId: session.userSessionId,
-        inviteDecremented,
-        tokenUnmarked,
+        exactDebitReceipt: true,
         reason: "hardlock_triggered",
         timestamp: new Date().toISOString(),
       });
@@ -83,7 +66,7 @@ async function restoreTokenUsage(session: { id: number; inviteCodeId: number | n
       await logSessionEvent(session.id, "token_restore_skipped", {
         inviteCodeId: session.inviteCodeId,
         userSessionId: session.userSessionId,
-        reason: "token_not_marked_used",
+        reason: "exact_debit_not_refundable_or_already_refunded",
         timestamp: new Date().toISOString(),
       });
     }

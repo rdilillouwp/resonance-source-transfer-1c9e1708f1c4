@@ -46,6 +46,7 @@ import {
 import {
   ZERO_ARTIFACT_HARD_CUTOFF_MS,
 } from "../../server/lib/runtime/terminalization-eligibility";
+import { committedTerminalTruthReceipt } from "./terminal-truth-write-receipt-fixture";
 
 // ── Audit-logger mock ─────────────────────────────────────────────────────────
 // canonical-publication-decision.ts calls logSessionEvent at several sites.
@@ -127,6 +128,7 @@ function makeZeroArtifactStorage(opts: {
         failureReason: string | null;
         finalAnswer: string | null;
         canonicalPublicationDecisionId?: string;
+        selectedBodySha256?: string;
         mirror: Record<string, unknown>;
       }) => {
         capturedPersists.push({
@@ -136,6 +138,7 @@ function makeZeroArtifactStorage(opts: {
           finalAnswer: payload.finalAnswer,
           canonicalPublicationDecisionId: payload.canonicalPublicationDecisionId,
         });
+        return committedTerminalTruthReceipt(payload);
       },
     ),
 
@@ -304,7 +307,7 @@ describe("Step 3 — runCanonicalPublicationForSession closes zero-artifact sess
     // The persisted return value mirrors the decision.
     expect(result.persisted.publicationState).toBe("failed");
     expect(result.persisted.sessionId).toBe(88801);
-    expect(result.persisted.canonicalPublicationDecisionId).toMatch(/^cpd-88801-/);
+    expect(result.persisted.canonicalPublicationDecisionId).toMatch(/^cpd-v2-88801-/);
 
     // Exactly one atomic write must have occurred.
     expect(capturedPersists).toHaveLength(1);
@@ -408,7 +411,7 @@ describe("Full pipeline — zero-artifact session closes in ≤1 sweep call", ()
     // Verify the canonical decision ID is stamped on the persist payload
     // (the watchdog audit log reads this field).
     expect(capturedPersists[0].canonicalPublicationDecisionId).toBeDefined();
-    expect(capturedPersists[0].canonicalPublicationDecisionId).toMatch(/^cpd-88801-/);
+    expect(capturedPersists[0].canonicalPublicationDecisionId).toMatch(/^cpd-v2-88801-/);
   });
 
   it("second sweep call on an already-persisted session: getSession is the only call (idempotency)", async () => {

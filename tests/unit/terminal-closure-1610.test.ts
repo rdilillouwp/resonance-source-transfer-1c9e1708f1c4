@@ -15,8 +15,24 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import {
   ensureCanonicalTerminalClosure,
+  interpretTerminalWriteReceipt,
   type MinimalTerminalClosureStorage,
 } from "../../server/lib/runtime/terminal-closure";
+import { createHash } from "node:crypto";
+
+describe("terminal write receipt normalization", () => {
+  it("never treats a legacy or empty return value as a committed receipt", () => {
+    expect(interpretTerminalWriteReceipt("failed")).toBe("unknown");
+    expect(interpretTerminalWriteReceipt(undefined)).toBe("unknown");
+  });
+
+  it("distinguishes committed, skipped, and conflict receipts", () => {
+    expect(interpretTerminalWriteReceipt({ committed: true })).toBe("committed");
+    expect(interpretTerminalWriteReceipt({ disposition: "already_committed_same_decision", committed: false })).toBe("committed");
+    expect(interpretTerminalWriteReceipt({ skipped: true })).toBe("skipped");
+    expect(interpretTerminalWriteReceipt({ disposition: "conflict" })).toBe("conflict");
+  });
+});
 import {
   __resetTerminalOutcomeV2FlagForTests,
   __setTerminalOutcomeV2FlagForTests,
@@ -33,6 +49,10 @@ function makeMockStorage(overrides: Partial<{
   createAuditLogCallCount: number;
   auditActions: string[];
 } {
+  const emptyBodySha256 = createHash("sha256").update("", "utf8").digest("hex");
+  let durableSession = overrides.getSessionReturn !== undefined
+    ? overrides.getSessionReturn
+    : { status: "in_progress", publicationState: null, adaptiveIntelligence: {} };
   // Use a self-referential mock object so property mutations are visible
   // to callers who read them after the async calls complete.
   const mock: MinimalTerminalClosureStorage & {
@@ -44,13 +64,13 @@ function makeMockStorage(overrides: Partial<{
     createAuditLogCallCount: 0,
     auditActions: [],
     async getSession(_id: number) {
-      return overrides.getSessionReturn !== undefined
-        ? (overrides.getSessionReturn as { status: string; publicationState: string | null; adaptiveIntelligence: unknown } | null)
-        : {
-            status: "in_progress",
-            publicationState: null,
-            adaptiveIntelligence: {},
-          };
+      return durableSession as {
+        status: string;
+        publicationState: string | null;
+        terminalDecisionId?: string | null;
+        terminalDecisionBodySha256?: string | null;
+        adaptiveIntelligence: unknown;
+      } | null;
     },
     async createAuditLog(entry: { sessionId: number; action: string }) {
       mock.createAuditLogCallCount++;
@@ -58,11 +78,30 @@ function makeMockStorage(overrides: Partial<{
       return {};
     },
     async updateSessionStatus(_id: number, _status: string, _phaseIndex?: number) {
+      return {};
+    },
+    async persistNonDeliveryTerminalDecision(args) {
       mock.updateSessionStatusCallCount++;
       if (overrides.updateSessionStatusShouldThrow) {
-        throw new Error("updateSessionStatus_mock_failure");
+        throw new Error("terminal_writer_mock_failure");
       }
-      return {};
+      const decisionId = `terminal-test-${args.sessionId}`;
+      durableSession = {
+        status: "failed",
+        publicationState: "failed",
+        terminalDecisionId: decisionId,
+        terminalDecisionBodySha256: emptyBodySha256,
+        adaptiveIntelligence: {},
+      };
+      return {
+        disposition: "committed",
+        committed: true,
+        sessionId: args.sessionId,
+        canonicalPublicationDecisionId: decisionId,
+        selectedBodySha256: emptyBodySha256,
+        terminalCommittedAt: new Date().toISOString(),
+        routeExecutionGeneration: 1,
+      };
     },
   };
   return mock;
@@ -72,8 +111,7 @@ function makeMockStorage(overrides: Partial<{
 
 beforeEach(() => {
   __resetTerminalOutcomeV2FlagForTests();
-  // Default: V2 OFF in unit tests so we can use the legacy updateSessionStatus path
-  // without requiring the full persistTerminalOutcome chain to be wired up.
+  // A stale OFF request must not move these fixtures off canonical receipts.
   __setTerminalOutcomeV2FlagForTests(false);
 });
 
@@ -83,7 +121,7 @@ afterEach(() => {
 
 // ─── Unit 1: Safety net closure writes full publication state (not status-only)
 describe("Unit 1 — ensureCanonicalTerminalClosure: writes terminal state for in_progress session", () => {
-  it("should call updateSessionStatus with 'failed' for an in_progress session (V2 off)", async () => {
+  it("should commit failed terminal truth for an in_progress session despite a stale V2-off request", async () => {
     const mockStorage = makeMockStorage();
 
     const result = await ensureCanonicalTerminalClosure({
@@ -98,6 +136,25 @@ describe("Unit 1 — ensureCanonicalTerminalClosure: writes terminal state for i
     expect(result.attempted).toBe(true);
     expect(mockStorage.updateSessionStatusCallCount).toBe(1);
     expect(mockStorage.auditActions).toContain("TERMINAL_CLOSURE_GUARANTEE_APPLIED");
+  });
+
+  it("treats an explicit user stop as terminalization authority while synthesis is running", async () => {
+    const mockStorage = makeMockStorage({
+      getSessionReturn: {
+        status: "in_progress",
+        publicationState: null,
+        adaptiveIntelligence: { synthesisStatus: "running" },
+      },
+    });
+    const result = await ensureCanonicalTerminalClosure({
+      sessionId: 43,
+      reason: "user_requested_stop",
+      source: "public_stop_during_synthesis",
+      _storage: mockStorage,
+    });
+    expect(result.persisted).toBe(true);
+    expect(result.skipReason).not.toBe("terminalization_eligibility_deferred");
+    expect(mockStorage.updateSessionStatusCallCount).toBe(1);
   });
 });
 
@@ -208,9 +265,12 @@ describe("Unit 4 — ensureCanonicalTerminalClosure: failure envelope runs when 
         return {};
       },
       async updateSessionStatus(_id: number, _status: string) {
+        return {};
+      },
+      async persistNonDeliveryTerminalDecision(args) {
         callCount++;
         if (callCount === 1) throw new Error("primary_write_failure");
-        return {};
+        return { disposition: "committed", committed: true, sessionId: args.sessionId };
       },
     };
 
@@ -223,8 +283,10 @@ describe("Unit 4 — ensureCanonicalTerminalClosure: failure envelope runs when 
 
     expect(auditActions).toContain("TERMINAL_CLOSURE_PRIMARY_FAILED");
     expect(result.attempted).toBe(true);
-    // The result must not throw regardless of outcome
-    expect(result.skipped).toBe(false);
+    // The retry receipt was not durably observable from this deliberately
+    // static fixture, so closure must not report success.
+    expect(result.skipped).toBe(true);
+    expect(result.persisted).toBe(false);
   });
 
   it("should audit primary failure and attempt the failure envelope when primary throws", async () => {
@@ -249,9 +311,12 @@ describe("Unit 4 — ensureCanonicalTerminalClosure: failure envelope runs when 
         return {};
       },
       async updateSessionStatus(_id: number, _status: string) {
+        return {};
+      },
+      async persistNonDeliveryTerminalDecision(args) {
         callCount++;
         if (callCount === 1) throw new Error("primary_write_failure");
-        return {};
+        return { disposition: "committed", committed: true, sessionId: args.sessionId };
       },
     };
 
@@ -263,7 +328,8 @@ describe("Unit 4 — ensureCanonicalTerminalClosure: failure envelope runs when 
     });
 
     expect(result.attempted).toBe(true);
-    expect(result.skipped).toBe(false);
+    expect(result.skipped).toBe(true);
+    expect(result.persisted).toBe(false);
     expect(auditActions).toContain("TERMINAL_CLOSURE_PRIMARY_FAILED");
     // Primary must have been called at least once before failing
     expect(callCount).toBeGreaterThanOrEqual(1);
@@ -283,6 +349,9 @@ describe("Unit 5 — ensureCanonicalTerminalClosure: both primary and envelope f
         return {};
       },
       async updateSessionStatus() {
+        return {};
+      },
+      async persistNonDeliveryTerminalDecision() {
         throw new Error("storage_completely_unavailable");
       },
     };
@@ -310,8 +379,8 @@ describe("Unit 5 — ensureCanonicalTerminalClosure: both primary and envelope f
 // the guard CONTRACT by:
 //   (a) Using the real isTerminalOutcomeV2Enabled() function with the test flag set
 //   (b) Running the same guard decision logic as storage.ts updateSessionStatus
-//   (c) Verifying it throws when V2=on+adminOverride=false, and does NOT throw when
-//       adminOverride=true or V2=off
+//   (c) Verifying it throws for terminal bypasses regardless of a stale flag-off
+//       request, and does NOT throw only when adminOverride=true
 //
 // The hard enforcement (actual throw) in storage.ts is validated by the integration
 // test suite which uses real storage paths and the static writer guard.
@@ -359,7 +428,7 @@ describe("Unit 6 — updateSessionStatus guard: hard reject when terminal status
     }
   });
 
-  it("should NOT fire the guard when V2 is OFF (V2-off path is canonical for non-V2 deployments)", () => {
+  it("should still fire the guard when a retired V2-off request is supplied", () => {
     __setTerminalOutcomeV2FlagForTests(false);
 
     try {
@@ -368,7 +437,7 @@ describe("Unit 6 — updateSessionStatus guard: hard reject when terminal status
       const adminOverride = false;
 
       const guardFires = TERMINAL_GUARD_STATUSES.has(status) && !adminOverride && isTerminalOutcomeV2Enabled();
-      expect(guardFires).toBe(false);
+      expect(guardFires).toBe(true);
     } finally {
       __setTerminalOutcomeV2FlagForTests(false);
     }

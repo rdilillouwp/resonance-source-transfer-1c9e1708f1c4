@@ -1,7 +1,12 @@
 import { Router } from "express";
+import { createHash } from "node:crypto";
 import { storage } from "../storage";
 import { verifyWebhookSignature } from "../lib/paypal-service";
 import { logRoute, logRouteError } from "../lib/logging/route-logger";
+import {
+  PAID_BILLING_SETTLEMENT_ENABLED,
+  isPaidActivationWebhookEvent,
+} from "../lib/billing-release-policy";
 
 export const webhooksRouter: Router = Router();
 
@@ -64,6 +69,36 @@ webhooksRouter.post("/v1/webhooks/paypal", async (req, res) => {
     }
     if (!isNew) {
       logRoute("info", "Retrying unprocessed event", { worker: "paypal-webhook", eventId });
+    }
+
+    if (!PAID_BILLING_SETTLEMENT_ENABLED && isPaidActivationWebhookEvent(eventType)) {
+      const resource = event.resource || {};
+      await storage.createAuditLog({
+        sessionId: null,
+        action: "paid_billing_activation_quarantined",
+        details: {
+          eventId,
+          eventType,
+          resourceId: typeof resource.id === "string" ? resource.id : null,
+          billingAgreementId: typeof resource.billing_agreement_id === "string"
+            ? resource.billing_agreement_id
+            : null,
+          payloadSha256: createHash("sha256").update(bodyStr, "utf8").digest("hex"),
+          reason: "exact_durable_payment_settlement_disabled",
+          manualReconciliationRequired: true,
+          timestamp: new Date().toISOString(),
+        },
+      });
+      // Keep the verified webhook row unprocessed. Marking it processed would
+      // falsely claim fulfillment and permanently discard retry authority for
+      // a payment that may already have completed at PayPal. The durable event
+      // id/type plus provider resource id and payload hash above give operators
+      // a manual-reconciliation handle without granting any entitlement.
+      return res.status(202).json({
+        received: true,
+        activation: "quarantined",
+        manualReconciliationRequired: true,
+      });
     }
 
     const resource = event.resource || {};

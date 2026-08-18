@@ -1,7 +1,16 @@
 import { describe, it, expect } from "vitest";
-import { PROTOCOL_TIERS, getTierBySlug, ALLOWED_TIER_SLUGS } from "../../shared/protocol-tiers";
+import { readFileSync } from "node:fs";
+import { PROTOCOL_TIERS, getTierBySlug, ALLOWED_TIER_SLUGS, isPositiveSafeCreditCost } from "../../shared/protocol-tiers";
 
 describe("shared/protocol-tiers registry", () => {
+  it("accepts only positive safe-integer credit costs", () => {
+    expect(isPositiveSafeCreditCost(1)).toBe(true);
+    expect(isPositiveSafeCreditCost(6)).toBe(true);
+    for (const invalid of [0, -1, Number.NaN, Number.POSITIVE_INFINITY, 1.5, Number.MAX_SAFE_INTEGER + 1, "2", null]) {
+      expect(isPositiveSafeCreditCost(invalid)).toBe(false);
+    }
+  });
+
   it("exports exactly two canonical tiers: focused and full_protocol", () => {
     expect(PROTOCOL_TIERS).toHaveLength(2);
     expect(PROTOCOL_TIERS.map(t => t.slug)).toEqual(["focused", "full_protocol"]);
@@ -114,53 +123,37 @@ describe("pass charge price selection (subscribe pass branch)", () => {
   });
 });
 
-// ─── Charge-before-grant invariant (overage credit-gate) ─────────────────────
-// Tests that the charge-before-grant pattern is enforced: credits must only be
-// granted AFTER a confirmed successful PayPal capture, never before.
+describe("automatic overage is fail-closed for this release", () => {
+  const billingSource = readFileSync(new URL("../../server/routers/billing.ts", import.meta.url), "utf8");
 
-type ChargeResult = { success: true; captureId: string } | { success: false; reason: string } | null;
-
-function simulateOverageCreditGrant(
-  chargeResult: ChargeResult,
-  creditsNeeded: number,
-): { granted: boolean; captureId?: string; reason?: string } {
-  // Mirrors the route logic: if charge failed, return error; otherwise grant
-  if (!chargeResult || !chargeResult.success) {
-    return { granted: false, reason: chargeResult?.reason ?? "null_response" };
-  }
-  // Only after success: grant credits
-  return { granted: true, captureId: (chargeResult as { success: true; captureId: string }).captureId };
-}
-
-describe("charge-before-grant invariant (overage credit-gate)", () => {
-  it("grants credits when charge succeeds", () => {
-    const result = simulateOverageCreditGrant({ success: true, captureId: "CAP-123" }, 5);
-    expect(result.granted).toBe(true);
-    expect(result.captureId).toBe("CAP-123");
+  it("credit-gate cannot invoke PayPal or grant/accrue overage credits", () => {
+    const gate = billingSource.slice(
+      billingSource.indexOf('router.post("/api/public/credit-gate"'),
+      billingSource.indexOf('router.post("/api/public/credit-gate"') + 12_000,
+    );
+    expect(gate).toContain("Automatic overage is fail-closed");
+    expect(gate).toContain("effectiveAutoOverageEnabled: false");
+    expect(gate).toContain("effectiveHasChargeAuthority: false");
+    expect(gate).not.toMatch(/chargeVaultedPayment\s*\(/);
+    expect(gate).not.toMatch(/addApiCredits\s*\(/);
+    expect(gate).not.toMatch(/createPaypalCaptureAttempt\s*\(/);
   });
 
-  it("does NOT grant credits when charge fails", () => {
-    const result = simulateOverageCreditGrant({ success: false, reason: "insufficient_funds" }, 5);
-    expect(result.granted).toBe(false);
-    expect(result.reason).toBe("insufficient_funds");
+  it("overage consent enablement is rejected without persisting an arbitrary vault token", () => {
+    const consent = billingSource.slice(
+      billingSource.indexOf('router.patch("/api/public/overage-consent"'),
+      billingSource.indexOf('router.patch("/api/public/overage-consent"') + 6_000,
+    );
+    expect(consent).toContain("OVERAGE_CAPTURE_DISABLED");
+    expect(consent).toContain("status(423)");
+    expect(consent).toContain("approvedVaultToken: null");
+    expect(consent).toContain("autoOverageEnabled: false");
   });
 
-  it("does NOT grant credits when chargeVaultedPayment returns null (network failure)", () => {
-    const result = simulateOverageCreditGrant(null, 3);
-    expect(result.granted).toBe(false);
-    expect(result.reason).toBe("null_response");
-  });
-
-  it("captureId is propagated to the grant record for audit trail", () => {
-    const result = simulateOverageCreditGrant({ success: true, captureId: "CAP-AUDIT-456" }, 10);
-    expect(result.granted).toBe(true);
-    expect(result.captureId).toBe("CAP-AUDIT-456");
-  });
-
-  it("granted=false regardless of creditsNeeded when charge fails", () => {
-    for (const credits of [1, 5, 100]) {
-      expect(simulateOverageCreditGrant({ success: false, reason: "declined" }, credits).granted).toBe(false);
-    }
+  it("manual retry is review-only and returns the explicit disabled status", () => {
+    expect(billingSource).toContain("[OVERAGE_CAPTURE_DISABLED]");
+    expect(billingSource).toContain('code: "OVERAGE_CAPTURE_DISABLED"');
+    expect(billingSource).toContain("res.status(423)");
   });
 });
 
@@ -828,13 +821,14 @@ type SessionStub = {
   finalStatus: string | null;
   finalizationClaimedAt: Date | null;
   withholdReason: string | null;
+  publicationAuthorized: boolean;
 };
 
 function computeVerificationStatus(s: SessionStub): string {
-  if (s.publicationState === "certified") return "certified";
-  if (s.publicationState === "advisory") return "advisory";
+  if (s.publicationAuthorized && s.publicationState === "certified") return "certified";
+  if (s.publicationAuthorized && s.publicationState === "advisory") return "advisory";
   if (s.publicationState === "withheld" || s.finalStatus === "withheld") return "withheld";
-  if (s.status === "completed") return "delivered";
+  if (s.publicationState === "failed" || s.finalStatus === "failed") return "failed";
   return "pending";
 }
 
@@ -844,32 +838,32 @@ function buildRunId(sessionId: number, finalizationClaimedAt: Date | null): stri
 
 describe("verification bundle field contract", () => {
   it("verificationStatus = certified when publicationState = certified", () => {
-    const s: SessionStub = { id: 1, status: "completed", publicationState: "certified", finalStatus: "certified", finalizationClaimedAt: new Date("2026-07-01T12:00:00Z"), withholdReason: null };
+    const s: SessionStub = { id: 1, status: "completed", publicationState: "certified", finalStatus: "certified", finalizationClaimedAt: new Date("2026-07-01T12:00:00Z"), withholdReason: null, publicationAuthorized: true };
     expect(computeVerificationStatus(s)).toBe("certified");
   });
 
   it("verificationStatus = advisory when publicationState = advisory", () => {
-    const s: SessionStub = { id: 2, status: "completed", publicationState: "advisory", finalStatus: "advisory", finalizationClaimedAt: new Date(), withholdReason: null };
+    const s: SessionStub = { id: 2, status: "completed_with_errors", publicationState: "advisory", finalStatus: "degraded", finalizationClaimedAt: new Date(), withholdReason: null, publicationAuthorized: true };
     expect(computeVerificationStatus(s)).toBe("advisory");
   });
 
   it("verificationStatus = withheld when publicationState = withheld", () => {
-    const s: SessionStub = { id: 3, status: "completed", publicationState: "withheld", finalStatus: "withheld", finalizationClaimedAt: new Date(), withholdReason: "STRUCTURAL_INCOHERENCE" };
+    const s: SessionStub = { id: 3, status: "completed", publicationState: "withheld", finalStatus: "withheld", finalizationClaimedAt: new Date(), withholdReason: "STRUCTURAL_INCOHERENCE", publicationAuthorized: false };
     expect(computeVerificationStatus(s)).toBe("withheld");
   });
 
   it("verificationStatus = withheld when finalStatus = withheld even if publicationState is null", () => {
-    const s: SessionStub = { id: 4, status: "completed", publicationState: null, finalStatus: "withheld", finalizationClaimedAt: new Date(), withholdReason: "COHERENCE_FAIL" };
+    const s: SessionStub = { id: 4, status: "completed", publicationState: null, finalStatus: "withheld", finalizationClaimedAt: new Date(), withholdReason: "COHERENCE_FAIL", publicationAuthorized: false };
     expect(computeVerificationStatus(s)).toBe("withheld");
   });
 
-  it("verificationStatus = delivered when status = completed and no publication state", () => {
-    const s: SessionStub = { id: 5, status: "completed", publicationState: null, finalStatus: null, finalizationClaimedAt: new Date(), withholdReason: null };
-    expect(computeVerificationStatus(s)).toBe("delivered");
+  it("verificationStatus stays pending when status is completed but no publication is authorized", () => {
+    const s: SessionStub = { id: 5, status: "completed", publicationState: null, finalStatus: null, finalizationClaimedAt: new Date(), withholdReason: null, publicationAuthorized: false };
+    expect(computeVerificationStatus(s)).toBe("pending");
   });
 
   it("verificationStatus = pending when session is not yet completed", () => {
-    const s: SessionStub = { id: 6, status: "in_progress", publicationState: null, finalStatus: null, finalizationClaimedAt: null, withholdReason: null };
+    const s: SessionStub = { id: 6, status: "in_progress", publicationState: null, finalStatus: null, finalizationClaimedAt: null, withholdReason: null, publicationAuthorized: false };
     expect(computeVerificationStatus(s)).toBe("pending");
   });
 
@@ -897,7 +891,7 @@ describe("verification bundle field contract", () => {
   });
 
   it("bundle always includes verificationStatus, runId, issuedAt, withholdReason fields (field contract)", () => {
-    const s: SessionStub = { id: 7, status: "completed", publicationState: "certified", finalStatus: "certified", finalizationClaimedAt: new Date("2026-07-17T09:00:00Z"), withholdReason: null };
+    const s: SessionStub = { id: 7, status: "completed", publicationState: "certified", finalStatus: "certified", finalizationClaimedAt: new Date("2026-07-17T09:00:00Z"), withholdReason: null, publicationAuthorized: true };
     const bundle = {
       sessionId: s.id,
       runId: buildRunId(s.id, s.finalizationClaimedAt),

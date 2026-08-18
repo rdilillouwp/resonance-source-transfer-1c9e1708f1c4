@@ -33,6 +33,7 @@ import {
 import { buildBoundedAnswerFromVerifiedArtifacts } from "../../../server/lib/runtime/terminal-outcome/bounded-synthesis";
 import type { QuantitativeGroundingArtifact } from "../../../server/lib/runtime/types";
 import type { IStorage } from "../../../server/storage";
+import { committedTerminalTruthReceipt } from "../terminal-truth-write-receipt-fixture";
 
 // ── Env setup ─────────────────────────────────────────────────────────────────
 
@@ -255,7 +256,7 @@ describe("CPA-V1 car-01 — full chain: ADES reject + OCG fail + QGE → bounded
     const mockStorage: IStorage = {
       persistTerminalTruthAtomic: vi.fn().mockImplementation((payload: Record<string, unknown>) => {
         atomicPayloads.push(payload);
-        return Promise.resolve(undefined);
+        return Promise.resolve(committedTerminalTruthReceipt(payload));
       }),
       updateSessionAdaptiveIntelligence: vi.fn().mockImplementation(
         (_sid: number, data: Record<string, unknown>) => {
@@ -322,7 +323,8 @@ describe("CPA-V1 car-01 — full chain: ADES reject + OCG fail + QGE → bounded
 
     const allAiUpdates: Array<Record<string, unknown>> = [];
     const mockStorage: IStorage = {
-      persistTerminalTruthAtomic: vi.fn().mockResolvedValue(undefined),
+      persistTerminalTruthAtomic: vi.fn(async (payload: Record<string, unknown>) =>
+        committedTerminalTruthReceipt(payload)),
       updateSessionAdaptiveIntelligence: vi.fn().mockImplementation(
         (_sid: number, data: Record<string, unknown>) => {
           allAiUpdates.push(data);

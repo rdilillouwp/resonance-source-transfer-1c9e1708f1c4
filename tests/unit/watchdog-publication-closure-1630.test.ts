@@ -421,18 +421,20 @@ describe("INV-7 — concurrent canonical write is not overwritten by repair", ()
 
 // ─── INV-8 — COALESCE guard: source uses COALESCE, canonical states preserved
 
-describe("INV-8 — COALESCE guard: markSessionFailedWithRetry preserves non-null publication_state", () => {
+describe("INV-8 — receipt CAS guard: markSessionFailedWithRetry preserves terminal authority", () => {
   const storageSrc = readFileSync(
     resolve(__dirname, "../../server/storage.ts"),
     "utf8",
   );
 
-  it("markSessionFailedWithRetry publicationState field uses COALESCE expression", () => {
+  it("markSessionFailedWithRetry delegates the whole tuple to the receipt writer", () => {
     const fnBlock = extractFunctionBlock(storageSrc, "markSessionFailedWithRetry");
-    expect(
-      fnBlock,
-      "publicationState must use COALESCE to prevent downgrading pre-existing canonical states",
-    ).toContain("COALESCE");
+    expect(fnBlock).toContain("persistNonDeliveryTerminalDecision");
+    expect(fnBlock).toContain('receipt.disposition === "committed"');
+    expect(fnBlock).toContain("isSuccessfulTerminalTruthWriteReceipt(receipt)");
+    expect(fnBlock).toContain("durable.terminalDecisionId !== receipt.canonicalPublicationDecisionId");
+    expect(fnBlock).toContain("durable.terminalDecisionBodySha256 !== receipt.selectedBodySha256");
+    expect(fnBlock).not.toContain(".update(sessions)");
   });
 
   it("COALESCE semantics: non-null prior value is preserved (no downgrade)", () => {

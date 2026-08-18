@@ -3,11 +3,11 @@
 //
 // Regression tests that prove BLOCK_* markers are stripped BEFORE the
 // payload reaches the storage layer — i.e., at the final pre-delivery
-// write boundary inside persistTerminalOutcome.
+// write boundary inside the canonical publication authority.
 //
 // Strategy: spy on storage.persistTerminalTruthAtomic (the only authorized
 // DB writer for terminal truth), inject raw <!-- BLOCK_* --> bodies into
-// persistTerminalOutcome, and assert the captured payload contains no
+// canonical candidate arbitration, and assert the captured payload contains no
 // BLOCK_* markers. This guarantees the sanitizer is the last-mile gate
 // — not a mid-pipeline transformation that a later pass could bypass.
 //
@@ -18,12 +18,13 @@
 // fixture data.
 // ═══════════════════════════════════════════════════════════════════════════
 
-import { describe, expect, it, vi, beforeEach, afterAll } from "vitest";
-import {
-  __resetTerminalOutcomeV2FlagForTests,
-  __setTerminalOutcomeV2FlagForTests,
-} from "../../server/lib/runtime/terminal-outcome/feature-flag";
+import { describe, expect, it, vi, beforeEach } from "vitest";
 import { sanitizePublicOutput, containsBlockMarkers } from "@shared/sanitize-public-output";
+import {
+  buildTerminalDecisionEvidence,
+  decideCanonicalPublication,
+  persistCanonicalPublicationDecision,
+} from "../../server/lib/runtime/terminal-outcome/canonical-publication-decision";
 import { readFileSync } from "fs";
 import { join } from "path";
 
@@ -43,6 +44,15 @@ vi.mock("../../server/storage", () => ({
         mirror: (payload.mirror as Record<string, unknown>) ?? {},
         publicationState: (payload.publicationState as string) ?? "",
       });
+      return {
+        disposition: "committed" as const,
+        committed: true,
+        sessionId: Number(payload.sessionId),
+        canonicalPublicationDecisionId: String(payload.canonicalPublicationDecisionId),
+        selectedBodySha256: String(payload.selectedBodySha256),
+        terminalCommittedAt: "2026-08-18T00:00:00.000Z",
+        routeExecutionGeneration: 2,
+      };
     }),
     getSession: vi.fn(async () => null),
     tryClaimFinalization: vi.fn(async () => true),
@@ -57,16 +67,11 @@ vi.mock("../../server/storage", () => ({
 
 beforeEach(() => {
   captures.length = 0;
-  __setTerminalOutcomeV2FlagForTests(true);
   process.env.NODE_ENV = "test";
 });
 
-afterAll(() => {
-  __resetTerminalOutcomeV2FlagForTests();
-});
-
 const SUBSTANTIVE_CLEAN =
-  "Decision: proceed with the recovery plan. The primary risk is short-term " +
+  "My recommendation is to proceed with the recovery plan. The primary risk is short-term " +
   "cash-flow pressure while customer concentration remains above 30%. " +
   "Recommended action: extend the credit line before the next payroll cycle. " +
   "This analysis is grounded in the constraint that cash reserves cover only " +
@@ -94,39 +99,36 @@ function buildRawMarkedBody(prose: string): string {
 }
 
 async function runPersist(synthesizedOutput: string) {
-  const { resolveTerminalOutcome } = await import(
-    "../../server/lib/runtime/terminal-outcome/resolve-terminal-outcome"
-  );
-  const { persistTerminalOutcome } = await import(
-    "../../server/lib/runtime/terminal-outcome/persist-terminal-outcome"
-  );
   const { storage } = await import("../../server/storage");
-
-  const outcome = resolveTerminalOutcome({
+  const decision = decideCanonicalPublication(buildTerminalDecisionEvidence({
     sessionId: 4242,
     userInput:
       "Our company has six weeks of cash reserves and customer concentration is above 30%. Should we extend a credit line before payroll?",
-    standardOutput: SUBSTANTIVE_CLEAN,
-    synthesizedOutput,
-  });
-
-  const outcomeWithIntegrity = {
-    ...outcome,
-    truthIntegrityMetadata: {
-      chosenSource: "synth" as const,
-      candidateCount: 1,
-      reason: "synth_authoritative",
-    },
-  } as typeof outcome;
-
-  await persistTerminalOutcome(
+    routeFamily: "decision_ethics_tradeoff",
+    candidateInventory: [{
+      artifactId: "synth:block-marker-regression",
+      source: "synthesized_output",
+      body: synthesizedOutput,
+      bodyLength: synthesizedOutput.length,
+      semanticClass: "substantive",
+      deliveryEligible: true,
+      exclusionReason: null,
+      isSafetyCompatible: true,
+      publicationRole: "final_answer",
+    }],
+    synthesisAttempted: true,
+    synthesisStatus: "completed",
+    providerAvailable: true,
+  }));
+  await persistCanonicalPublicationDecision(
     storage as unknown as import("../../server/storage").IStorage,
-    outcomeWithIntegrity,
+    decision,
+    { sessionId: 4242, routeFamily: "decision_ethics_tradeoff" },
   );
-  return outcome;
+  return decision;
 }
 
-describe("persistTerminalOutcome — BLOCK_* last-mile sanitization gate (Task #1281)", () => {
+describe("canonical publication — BLOCK_* last-mile sanitization gate (Task #1281)", () => {
   describe("payload sent to storage has no BLOCK_* markers", () => {
     it("strips BLOCK_EXECUTIVE_BRIEF / CORE_READ / FULL_ANALYSIS from finalAnswer in the storage payload", async () => {
       const raw = buildRawMarkedBody(SUBSTANTIVE_CLEAN);

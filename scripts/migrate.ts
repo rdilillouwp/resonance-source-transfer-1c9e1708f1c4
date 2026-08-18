@@ -5,6 +5,10 @@ import crypto from "node:crypto";
 import { drizzle } from "drizzle-orm/node-postgres";
 import { migrate } from "drizzle-orm/node-postgres/migrator";
 import pg from "pg";
+import {
+  assessMigrationCoverage,
+  loadMigrationSourceContract,
+} from "../server/lib/boot/migration-source-contract";
 
 const { Client } = pg;
 
@@ -47,30 +51,26 @@ async function ensureMigrationsTable(client: pg.Client): Promise<void> {
   `);
 }
 
-async function baselineIfNeeded(client: pg.Client): Promise<boolean> {
+async function assertMigrationLedgerIsTrusted(client: pg.Client): Promise<void> {
   const probe = await client.query(
-    `SELECT to_regclass($1) IS NOT NULL AS exists`,
+    `SELECT
+       to_regclass($1) IS NOT NULL AS application_schema_exists,
+       to_regclass('drizzle.__drizzle_migrations') IS NOT NULL AS migration_ledger_exists`,
     [BASELINE_PROBE_TABLE],
   );
-  if (probe.rows?.[0]?.exists !== true) return false;
-
-  await ensureMigrationsTable(client);
-
-  const existing = await client.query(`SELECT COUNT(*)::int AS c FROM "drizzle"."__drizzle_migrations"`);
-  if ((existing.rows?.[0]?.c ?? 0) > 0) return false;
-
-  const journal = JSON.parse(
-    fs.readFileSync(path.join(MIGRATIONS_FOLDER, "meta", "_journal.json")).toString(),
-  ) as { entries: Array<{ tag: string; when: number }> };
-
-  for (const entry of journal.entries) {
-    await client.query(
-      `INSERT INTO "drizzle"."__drizzle_migrations" (hash, created_at) VALUES ($1, $2)`,
-      [computeMigrationHash(entry.tag), entry.when],
+  const row = probe.rows?.[0];
+  if (row?.application_schema_exists !== true) return;
+  if (row?.migration_ledger_exists !== true) {
+    throw new Error(
+      "Existing application schema has no migration ledger; audited reconciliation is required.",
     );
   }
-  console.log(`[migrate] Baselined existing database: marked ${journal.entries.length} prior migrations as applied.`);
-  return true;
+  const existing = await client.query(`SELECT COUNT(*)::int AS c FROM "drizzle"."__drizzle_migrations"`);
+  if ((existing.rows?.[0]?.c ?? 0) === 0) {
+    throw new Error(
+      "Existing application schema has an empty migration ledger; refusing to fabricate migration receipts.",
+    );
+  }
 }
 
 /**
@@ -148,6 +148,23 @@ async function executeNontransactionalMigration(client: pg.Client, tag: string):
   }
 }
 
+async function assertExactMigrationCoverage(client: pg.Client): Promise<void> {
+  const source = loadMigrationSourceContract(MIGRATIONS_FOLDER);
+  const result = await client.query<{ hash: string }>(
+    `SELECT hash FROM "drizzle"."__drizzle_migrations"`,
+  );
+  const assessment = assessMigrationCoverage(
+    source.hashes,
+    result.rows.map((row) => row.hash),
+  );
+  if (!assessment.ok) {
+    throw new Error(
+      `Migration receipt coverage mismatch after apply: missing=${assessment.missingHashes.length}, ` +
+      `unknown=${assessment.unknownHashes.length}, duplicates=${assessment.duplicateDatabaseHashes.length}`,
+    );
+  }
+}
+
 async function main() {
   console.log(`[migrate] Applying migrations from ${MIGRATIONS_FOLDER}`);
   const client = new Client({ connectionString: process.env.DATABASE_URL });
@@ -156,7 +173,7 @@ async function main() {
     await client.connect();
     await client.query(`SELECT pg_advisory_lock(${ADVISORY_LOCK_ID})`);
 
-    await baselineIfNeeded(client);
+    await assertMigrationLedgerIsTrusted(client);
 
     // Phase 1: Pre-register NONTRANSACTIONAL migrations so Drizzle's
     // transactional migrate() skips them. We will execute their SQL in Phase 3
@@ -192,6 +209,8 @@ async function main() {
         throw execErr;
       }
     }
+
+    await assertExactMigrationCoverage(client);
 
     console.log("[migrate] All migrations applied successfully");
 

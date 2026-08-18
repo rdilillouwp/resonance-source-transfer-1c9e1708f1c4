@@ -1,8 +1,14 @@
 import { storage } from "../../../storage";
-import { db } from "../../../db";
-import { sessions } from "@shared/schema";
-import { sql, eq, and } from "drizzle-orm";
+import type { PublicationStateWriteReceipt } from "../../../storage";
 import { z } from "zod";
+import { TERMINAL_GUARD_STATUS_SET } from "../status-taxonomy";
+
+function retiredLegacyTerminalWriter(name: string, sessionId: number): never {
+  throw new Error(
+    `[TERMINAL-WRITER][P0] ${name}(${sessionId}) is retired. ` +
+    `Terminal truth requires the canonical atomic decision/body receipt.`,
+  );
+}
 
 const PHASE_PROGRESS_STATUS_RE = /^(?:in_progress|phase_\d+_(?:in_progress|started|completed|skipped))$/;
 const PhaseProgressStatusSchema = z
@@ -20,15 +26,9 @@ export async function legacyWritePublicationStateColumns(
   advisory: string | null,
   withhold: string | null,
   r6Reason: string | null = null,
-) {
-  return storage.updateSessionPublicationState(sessionId, {
-    publicationState: state,
-    publicationReasonCode: reasonCode,
-    r6OutcomeReason: r6Reason,
-    synthValidationState: synthState,
-    advisoryReason: advisory,
-    withholdReason: withhold,
-  });
+): Promise<PublicationStateWriteReceipt> {
+  void state; void reasonCode; void synthState; void advisory; void withhold; void r6Reason;
+  return retiredLegacyTerminalWriter("legacyWritePublicationStateColumns", sessionId);
 }
 
 export async function legacyWriteFinalizationStatusColumns(
@@ -36,21 +36,18 @@ export async function legacyWriteFinalizationStatusColumns(
   finalStat: string,
   outputStat: string,
   reason: string | null,
-) {
-  return storage.updateSessionFinalizationStatus(
-    sessionId,
-    finalStat,
-    outputStat,
-    reason,
-  );
+): Promise<void> {
+  void finalStat; void outputStat; void reason;
+  return retiredLegacyTerminalWriter("legacyWriteFinalizationStatusColumns", sessionId);
 }
 
 export async function legacyWriteSessionStatusColumns(
   sessionId: number,
   newStatus: string,
   phaseIndex: number,
-) {
-  return storage.updateSessionStatus(sessionId, newStatus, phaseIndex);
+): Promise<void> {
+  void newStatus; void phaseIndex;
+  return retiredLegacyTerminalWriter("legacyWriteSessionStatusColumns", sessionId);
 }
 
 // Non-terminal phase-progress status writer. Used by phase-controller to
@@ -74,7 +71,12 @@ export async function legacyWritePhaseProgressStatus(
   nextPhaseIndex: number,
 ) {
   PhaseProgressStatusSchema.parse(currentStatus);
-  return storage.updateSessionStatus(sessionId, currentStatus, nextPhaseIndex);
+  return legacyWriteSessionStatusColumnsVia(
+    storage,
+    sessionId,
+    currentStatus,
+    nextPhaseIndex,
+  );
 }
 
 export interface InjectableSessionStatusStorage {
@@ -91,6 +93,9 @@ export async function legacyWriteSessionStatusColumnsVia(
   newStatus: string,
   phaseIndex: number,
 ) {
+  if (TERMINAL_GUARD_STATUS_SET.has(newStatus as never) || newStatus === "degraded") {
+    return retiredLegacyTerminalWriter("legacyWriteSessionStatusColumnsVia", sessionId);
+  }
   return storageImpl.updateSessionStatus(sessionId, newStatus, phaseIndex);
 }
 
@@ -99,34 +104,16 @@ export async function legacyOrphanRecoveryFailedColumns(
   reason: string,
   observedUpdatedAt?: Date,
 ) {
-  // Task #2361: Strengthened SQL guards prevent overwriting a session that
-  // already has canonical terminal authority (publication_state or
-  // terminal_truth_snapshot written by a concurrent canonical writer).
-  // Optional observedUpdatedAt enables CAS: the UPDATE fails (0 rows) if
-  // any concurrent writer changed updated_at between the scan and this write.
-  const conditions: Parameters<typeof and> = [
-    eq(sessions.id, sessionId),
-    sql`status IN ('in_progress', 'running')`,
-    sql`publication_state IS NULL`,
-    sql`terminal_truth_snapshot IS NULL`,
-  ];
-  if (observedUpdatedAt !== undefined) {
-    conditions.push(eq(sessions.updatedAt, observedUpdatedAt));
+  const current = await storage.getSession(sessionId);
+  if (!current) return [];
+  if (observedUpdatedAt && current.updatedAt?.getTime() !== observedUpdatedAt.getTime()) {
+    return [];
   }
-  return db
-    .update(sessions)
-    .set({
-      status: "failed",
-      outputStatus: "failed",
-      finalStatus: "failed",
-      failureReason: reason,
-      // Task #1611: ensure publication_state is never left null for orphaned
-      // sessions on the V1-only startup cleanup path. Under V2 this branch is
-      // bypassed (legacyTerminalWriteShouldBypass() → true), but the guard is
-      // kept so V1 rollback does not regress.
-      publicationState: "failed",
-      updatedAt: new Date(),
-    })
-    .where(and(...conditions))
-    .returning({ id: sessions.id });
+  const committed = await storage.markSessionFailedWithRetry(
+    sessionId,
+    current.currentPhaseIndex ?? -1,
+    reason,
+    1,
+  );
+  return committed ? [{ id: sessionId }] : [];
 }

@@ -29,10 +29,6 @@ import {
 } from "../../server/lib/runtime/terminal-closure";
 import { writeCanonicalTerminalStatus } from "../../server/lib/runtime/four-layer-contract";
 import { runFinalizationRescueTick } from "../../server/lib/runtime/finalization-rescue";
-import {
-  __setTerminalOutcomeV2FlagForTests,
-  __resetTerminalOutcomeV2FlagForTests,
-} from "../../server/lib/runtime/terminal-outcome";
 
 // ─── Canonical valid (status, publication_state) pairs ───────────────────
 // Every terminal session row must match one of these pairs.
@@ -929,24 +925,13 @@ describe("Step 9 — Async cancellation and race conditions [INV-A, INV-B]", () 
     // closure path. The failure envelope (second attempt) must still close the
     // session with both status=failed AND publication_state=failed.
     //
-    // INJECTION STRATEGY (Task #1661 updated):
-    // With V2 mode enabled (default), the primary path calls writeCanonicalTerminalStatus
-    // → persistCanonicalTerminalState → persistTerminalOutcome, bypassing
-    // storageImpl.markSessionFailedWithRetry entirely. To make _storage injection
-    // credibly intercept the primary write, we temporarily force V1 mode.
-    // In V1 mode (Task #1661): primary path calls storageImpl.markSessionFailedWithRetry
-    // (which has the COALESCE guard ensuring publication_state is written). The injection
-    // throws on call=1 (primary), and proxies to realStorage on call=2 (failure envelope).
-    //
-    // This is the design documented in __setTerminalOutcomeV2FlagForTests: it exists
-    // specifically to allow integration tests to exercise V1 code paths.
+    // INJECTION STRATEGY: intercept the canonical non-delivery writer. The
+    // injection throws on call=1 (primary), then proxies to real storage on
+    // call=2 (failure envelope). No retired writer mode is available.
     const sessionId = await seedMinimalSession({
       protocolId,
       status: "in_progress",
     });
-
-    // Force V1 mode so _storage.markSessionFailedWithRetry is the primary write path
-    __setTerminalOutcomeV2FlagForTests(false);
 
     let callCount = 0;
     const realStorage = storage;
@@ -960,38 +945,31 @@ describe("Step 9 — Async cancellation and race conditions [INV-A, INV-B]", () 
       async updateSessionStatus(id: number, status: string, phaseIndex?: number) {
         return realStorage.updateSessionStatus(id, status, phaseIndex);
       },
-      // Task #1661: inject markSessionFailedWithRetry (has COALESCE guard) so
-      // publication_state = COALESCE(publication_state, 'failed') is always written.
-      async markSessionFailedWithRetry(id: number, phaseIndex: number, errorMessage?: string) {
+      async persistNonDeliveryTerminalDecision(
+        args: Parameters<typeof realStorage.persistNonDeliveryTerminalDecision>[0],
+      ) {
         callCount++;
         if (callCount === 1) {
           // Primary closure write fails — simulates DB transaction rollback
-          throw new Error("INJECTED_9b: simulated DB transaction rollback on primary V1 write (call=1)");
+          throw new Error("INJECTED_9b: simulated DB transaction rollback on primary canonical write (call=1)");
         }
-        // Failure envelope write succeeds (call=2) — writes publication_state via COALESCE
-        return realStorage.markSessionFailedWithRetry(id, phaseIndex, errorMessage);
+        // Failure envelope retries the same deterministic decision and succeeds.
+        return realStorage.persistNonDeliveryTerminalDecision(args);
       },
     };
 
-    let result: Awaited<ReturnType<typeof ensureCanonicalTerminalClosure>>;
-    try {
-      result = await ensureCanonicalTerminalClosure({
-        sessionId,
-        reason: "canonical_write_failed",
-        source: "primary_tx_failure_9b",
-        originalError: new Error("DB transaction rollback"),
-        _storage: injectedStorage as Parameters<typeof ensureCanonicalTerminalClosure>[0]["_storage"],
-      });
-    } finally {
-      // Always restore V2 mode regardless of test outcome
-      __resetTerminalOutcomeV2FlagForTests();
-    }
+    const result = await ensureCanonicalTerminalClosure({
+      sessionId,
+      reason: "canonical_write_failed",
+      source: "primary_tx_failure_9b",
+      originalError: new Error("DB transaction rollback"),
+      _storage: injectedStorage as Parameters<typeof ensureCanonicalTerminalClosure>[0]["_storage"],
+    });
 
     expect(result.attempted, "closure must be attempted").toBe(true);
 
-    // The injection must have been called at least once — proves V1 primary
-    // path routes through storageImpl.markSessionFailedWithRetry as expected.
-    expect(callCount, "V1 markSessionFailedWithRetry must have been called at least once").toBeGreaterThanOrEqual(1);
+    // The injection must observe both the failed primary and successful retry.
+    expect(callCount, "canonical non-delivery writer must run for primary and failure envelope").toBe(2);
 
     // TERMINAL_CLOSURE_PRIMARY_FAILED must appear in the audit log for this
     // session — this is the authoritative signal that the injection worked:
@@ -1033,10 +1011,9 @@ describe("Step 9 — Async cancellation and race conditions [INV-A, INV-B]", () 
       `Got: envelope_applied=${envelopeAppliedRows.length} unrecoverable=${unrecoverableRows.length}`,
     ).toBe(true);
 
-    // Task #1661: INV-A must hold — publication_state must be non-null after the
-    // failure envelope fires. markSessionFailedWithRetry writes COALESCE(publication_state,'failed').
+    // INV-A must hold after the canonical failure-envelope receipt commits.
     const row = await getSessionRow(sessionId);
-    expect(row?.status, "session status must be 'failed' after V1 failure-envelope path").toBe("failed");
+    expect(row?.status, "session status must be 'failed' after canonical failure-envelope path").toBe("failed");
     expect(row?.publicationState, "INV-A: publication_state must be non-null after failure-envelope (Task #1661)").not.toBeNull();
     expect(row?.publicationState, "INV-D: publication_state must be 'failed' for status='failed'").toBe("failed");
   }, 30_000);

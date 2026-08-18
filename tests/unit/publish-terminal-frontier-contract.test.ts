@@ -148,11 +148,11 @@ describe("routes.ts — stuck-watchdog escalation durability ordering (B-2)", ()
     ).toBeGreaterThanOrEqual(0);
   });
 
-  it("escalation only proceeds when claim.claimed is true (early-exit on lost claim)", () => {
+  it("escalation only proceeds after the claimed closure is durably terminalized", () => {
     expect(
       escalationBlock,
-      "escalation block must guard on _escalationClaim.claimed before proceeding",
-    ).toContain("_escalationClaim.claimed");
+      "escalation block must guard on _escalationClaim.terminalized before proceeding",
+    ).toContain("if (!_escalationClaim.terminalized) continue");
   });
 
   it("escalation closure result is captured and its persisted flag surfaced in the audit", () => {

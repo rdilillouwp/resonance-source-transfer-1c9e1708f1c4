@@ -6,6 +6,7 @@
 
 export {
   isTerminalOutcomeV2Enabled,
+  canonicalTerminalWriterOwnsTruth,
   legacyTerminalWriteShouldBypass,
   assertTerminalOutcomeV2Enabled,
   __resetTerminalOutcomeV2FlagForTests,

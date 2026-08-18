@@ -38,12 +38,17 @@ import {
   buildTerminalDecisionEvidenceFromSession,
   decideCanonicalPublication,
 } from "../../../server/lib/runtime/terminal-outcome/canonical-publication-decision";
+import type { CanonicalPhaseArtifactAuthority } from "../../../server/lib/runtime/terminal-outcome/publication-precommit-contract";
 
 vi.mock("../../../server/lib/runtime/audit-logger", () => ({
   logSessionEvent: vi.fn().mockResolvedValue(undefined),
 }));
 
 // ── helpers ───────────────────────────────────────────────────────────────────
+
+const PLAN_ID = "phase-recovery-current-plan";
+const PLAN_REVISION = 2;
+const ROUTE_EXECUTION_GENERATION = 5;
 
 /** Build a minimal session-like object with phaseOut_ stamps in the AI blob. */
 function makeSession(opts: {
@@ -56,6 +61,7 @@ function makeSession(opts: {
     content: string;
     synthesisEligible: boolean;
     executionRunId?: string | null;
+    phaseAttemptId?: string | null;
     length?: number;
   }>;
   artifactGraphPhaseOutputs?: Array<{ artifactId: string; content: string }>;
@@ -63,6 +69,7 @@ function makeSession(opts: {
   const ai: Record<string, unknown> = {
     ...(opts.synthesisStatus !== undefined ? { synthesisStatus: opts.synthesisStatus } : {}),
     ...(opts.synthesisAttempted !== undefined ? { synthesisAttempted: opts.synthesisAttempted } : {}),
+    executionPlan: { planId: PLAN_ID, planRevision: PLAN_REVISION },
   };
 
   for (const [phaseId, entry] of Object.entries(opts.phaseOuts ?? {})) {
@@ -70,6 +77,10 @@ function makeSession(opts: {
       content: entry.content,
       synthesisEligible: entry.synthesisEligible,
       executionRunId: entry.executionRunId ?? "run-abc123",
+      phaseAttemptId: entry.phaseAttemptId ?? `attempt:${phaseId}`,
+      planId: PLAN_ID,
+      planRevision: PLAN_REVISION,
+      routeExecutionGeneration: ROUTE_EXECUTION_GENERATION,
       length: entry.length ?? entry.content.length,
       capturedAt: Date.now(),
     };
@@ -102,17 +113,85 @@ function makeSession(opts: {
     synthesizedOutput: opts.synthesizedOutput ?? null,
     adaptiveIntelligence: ai,
     routeFamily: "personal_decision",
+    routeExecutionGeneration: ROUTE_EXECUTION_GENERATION,
   };
 }
 
-const GOOD_PHASE_OUTPUT =
-  "Based on the analysis of your situation, here are the key factors to consider. " +
-  "Your current role offers stability but limited growth. The new opportunity presents " +
-  "a 30% salary increase but comes with higher risk. Given your financial runway of " +
-  "18 months and your stated preference for stability, the recommendation is to stay " +
-  "unless the new role provides contractual protections for at least 12 months. " +
-  "The reversibility of this decision is moderate — returning to your current field " +
-  "within 2 years is feasible but not guaranteed.";
+const GOOD_PHASE_OUTPUT = (() => {
+  const core = [
+    "## Recommendation",
+    "My recommendation is to keep the current career role while negotiating a reversible trial of the new opportunity because stability is the stated priority.",
+    "## Dominant obligation",
+    "The dominant obligation is to protect the household from avoidable downside while honoring existing commitments.",
+    "## Reversal threshold",
+    "The reversal threshold is enforceable protection in the new role; the recommendation would change if that protection is secured.",
+    "## Primary risk",
+    "The primary risk is giving up a stable position before the new role's protections and decision authority are documented.",
+    "## Alternative",
+    "The alternative is a limited trial, a delayed start, or a negotiated leave that preserves a credible return path.",
+  ].join("\n\n");
+  const filler = " The analysis remains bounded to the user's career decision, separates assumptions from verified facts, and identifies a concrete checkpoint before any irreversible commitment.";
+  let body = core;
+  while (body.length < 900) body += filler;
+  return body.slice(0, 900);
+})();
+
+function authoritiesForSession(session: Record<string, unknown>): CanonicalPhaseArtifactAuthority[] {
+  const ai = session.adaptiveIntelligence as Record<string, unknown>;
+  return Object.entries(ai)
+    .filter(([key, value]) => key.startsWith("phaseOut_") && value && typeof value === "object")
+    .map(([key, value]) => {
+      const phaseId = key.slice("phaseOut_".length);
+      const entry = value as Record<string, unknown>;
+      return {
+        artifactId: `phaseOut:${phaseId}`,
+        phaseId,
+        phaseAttemptId: String(entry.phaseAttemptId),
+        planId: PLAN_ID,
+        planRevision: PLAN_REVISION,
+        routeExecutionGeneration: ROUTE_EXECUTION_GENERATION,
+      };
+    });
+}
+
+function buildSessionEvidence(session: Record<string, unknown>) {
+  return buildTerminalDecisionEvidenceFromSession(session, {
+    canonicalPhaseArtifactAuthorities: authoritiesForSession(session),
+  });
+}
+
+function currentPhaseCandidate(phaseId: string, body = GOOD_PHASE_OUTPUT) {
+  return {
+    artifactId: `phaseOut:${phaseId}`,
+    source: "phase_output",
+    body,
+    bodyLength: body.length,
+    semanticClass: "phase_output",
+    deliveryEligible: true,
+    exclusionReason: null,
+    isSafetyCompatible: true,
+    publicationRole: "evidence_only" as const,
+    provenance: {
+      source: "phaseOut_stamp",
+      phaseId,
+      phaseAttemptId: `attempt:${phaseId}`,
+      planId: PLAN_ID,
+      planRevision: PLAN_REVISION,
+      routeExecutionGeneration: ROUTE_EXECUTION_GENERATION,
+    },
+  };
+}
+
+function currentAuthority(phaseId: string): CanonicalPhaseArtifactAuthority {
+  return {
+    artifactId: `phaseOut:${phaseId}`,
+    phaseId,
+    phaseAttemptId: `attempt:${phaseId}`,
+    planId: PLAN_ID,
+    planRevision: PLAN_REVISION,
+    routeExecutionGeneration: ROUTE_EXECUTION_GENERATION,
+  };
+}
 
 // ── R1: phaseOut stamp admitted + synthesisStatus=skipped → Step 4 advisory ──
 
@@ -127,7 +206,7 @@ describe("R1 — phaseOut stamp admitted when synthesisStatus=skipped_with_reaso
       },
     });
 
-    const evidence = buildTerminalDecisionEvidenceFromSession(session);
+    const evidence = buildSessionEvidence(session);
     const decision = decideCanonicalPublication(evidence);
 
     // Key invariants: advisory (not failed, not certified), Step 4 or Step 2 may fire
@@ -156,7 +235,7 @@ describe("R2 — phaseOut stamp admitted when synthesisAttempted=false → bound
       },
     });
 
-    const evidence = buildTerminalDecisionEvidenceFromSession(session);
+    const evidence = buildSessionEvidence(session);
     expect(evidence.synthesisAttempted).toBe(false);
     expect(evidence.verifiedPhaseArtifactIds.length).toBeGreaterThan(0);
 
@@ -176,11 +255,13 @@ describe("R3 — synthesisStatus=completed (post-fix stamp value) does not trigg
     // After the "succeeded"→"completed" stamp fix, successful synthesis writes
     // synthesisStatus="completed". Even if candidateInventory somehow became
     // empty, Step 6 would NOT fire because "completed" === "completed" → false.
+    const candidate = currentPhaseCandidate("phase_19");
     const evidence = buildTerminalDecisionEvidence({
       sessionId: 70003,
       userInput: "Career decision",
-      candidateInventory: [],
-      verifiedPhaseArtifactIds: ["phaseOut:phase_19"],
+      candidateInventory: [candidate],
+      verifiedPhaseArtifactIds: [candidate.artifactId],
+      canonicalPhaseArtifactAuthorities: [currentAuthority("phase_19")],
       quantitativeArtifactIds: [],
       quantitativeArtifacts: [],
       decisionArtifactIds: [],
@@ -198,9 +279,10 @@ describe("R3 — synthesisStatus=completed (post-fix stamp value) does not trigg
     // Step 6 must NOT fire (status is "completed")
     expect(decision.reasonCode).not.toBe("RUNTIME_FAILURE_NO_RECOVERY");
     expect(decision.publicationState).not.toBe("failed");
-    // Step 4 fires because verifiedPhaseArtifactIds is non-empty
+    // One deterministic composite is the only phase-derived publishable body.
     expect(decision.publicationClass).toBe("bounded");
     expect(decision.publicationState).toBe("advisory");
+    expect(decision.selectedArtifactSource).toBe("bounded_composite");
   });
 
   it("_synthTerminatedAbnormally is false for status=completed regardless of candidateInventory", () => {
@@ -249,7 +331,7 @@ describe("R4 — canned-envelope phaseOut body is rejected; Step 6 preserved whe
       },
     });
 
-    const evidence = buildTerminalDecisionEvidenceFromSession(session);
+    const evidence = buildSessionEvidence(session);
     // Canned body must be filtered → no phase_output candidates
     const phaseOutCandidates = evidence.candidateInventory.filter(
       (c) => c.source === "phase_output",
@@ -279,7 +361,7 @@ describe("R5 — emergency-boilerplate phaseOut body is rejected", () => {
       },
     });
 
-    const evidence = buildTerminalDecisionEvidenceFromSession(session);
+    const evidence = buildSessionEvidence(session);
     const phaseOutCandidates = evidence.candidateInventory.filter(
       (c) => c.source === "phase_output",
     );
@@ -306,7 +388,7 @@ describe("R6 — phaseOut stamp with synthesisEligible=false is rejected (provid
       },
     });
 
-    const evidence = buildTerminalDecisionEvidenceFromSession(session);
+    const evidence = buildSessionEvidence(session);
     const phaseOutCandidates = evidence.candidateInventory.filter(
       (c) => c.source === "phase_output",
     );
@@ -331,7 +413,7 @@ describe("R7 — phaseOut stamp with short content (<100 chars) is rejected", ()
       },
     });
 
-    const evidence = buildTerminalDecisionEvidenceFromSession(session);
+    const evidence = buildSessionEvidence(session);
     const phaseOutCandidates = evidence.candidateInventory.filter(
       (c) => c.source === "phase_output",
     );
@@ -353,7 +435,7 @@ describe("R8 — phase artifact recovery is advisory-only; publicationState is n
       },
     });
 
-    const evidence = buildTerminalDecisionEvidenceFromSession(session);
+    const evidence = buildSessionEvidence(session);
     const decision = decideCanonicalPublication(evidence);
 
     // Advisory-only invariant: phaseOut candidates must NEVER produce certified
@@ -362,25 +444,13 @@ describe("R8 — phase artifact recovery is advisory-only; publicationState is n
   });
 
   it("semanticClass=phase_output blocks certification via Step 2 semanticClass check", () => {
-    // Step 2: state = semanticClass === "certified" ? "certified" : "advisory"
-    // phaseOut candidates have semanticClass="phase_output" → always "advisory"
+    const candidate = currentPhaseCandidate("phase_19");
     const evidence = buildTerminalDecisionEvidence({
       sessionId: 70010,
       userInput: "Career decision",
-      candidateInventory: [
-        {
-          artifactId: "phaseOut:phase_19",
-          source: "phase_output",
-          body: GOOD_PHASE_OUTPUT,
-          bodyLength: GOOD_PHASE_OUTPUT.length,
-          semanticClass: "phase_output",  // NOT "certified"
-          deliveryEligible: true,
-          exclusionReason: null,
-          isSafetyCompatible: true,
-          provenance: { source: "phaseOut_stamp", phaseId: "phase_19" },
-        },
-      ],
-      verifiedPhaseArtifactIds: ["phaseOut:phase_19"],
+      candidateInventory: [candidate],
+      verifiedPhaseArtifactIds: [candidate.artifactId],
+      canonicalPhaseArtifactAuthorities: [currentAuthority("phase_19")],
       quantitativeArtifactIds: [],
       quantitativeArtifacts: [],
       decisionArtifactIds: [],
@@ -397,6 +467,7 @@ describe("R8 — phase artifact recovery is advisory-only; publicationState is n
     const decision = decideCanonicalPublication(evidence);
     expect(decision.publicationState).toBe("advisory");
     expect(decision.publicationState).not.toBe("certified");
+    expect(decision.selectedArtifactSource).toBe("bounded_composite");
   });
 });
 
@@ -418,7 +489,7 @@ describe("R9 — when artifactGraph already has phase_output artifacts, phaseOut
       },
     });
 
-    const evidence = buildTerminalDecisionEvidenceFromSession(session);
+    const evidence = buildSessionEvidence(session);
     // phaseOut:phase_19 must NOT appear alongside graph:phase_19
     const phaseOutStampCandidates = evidence.candidateInventory.filter(
       (c) => c.artifactId.startsWith("phaseOut:"),
@@ -447,7 +518,7 @@ describe("R10 — multiple phaseOut stamps are all admitted; CPA selects the str
       },
     });
 
-    const evidence = buildTerminalDecisionEvidenceFromSession(session);
+    const evidence = buildSessionEvidence(session);
     expect(evidence.verifiedPhaseArtifactIds.length).toBeGreaterThanOrEqual(2);
 
     const decision = decideCanonicalPublication(evidence);
@@ -494,11 +565,13 @@ describe("R12 — legacy synthesisStatus=succeeded (pre-fix) is rescued by phase
     // Legacy sessions persisted before the stamp fix had synthesisStatus="succeeded".
     // With phaseOut_ stamps present, verifiedPhaseArtifactIds is non-empty →
     // Step 4 fires before Step 6 → advisory instead of runtime_failure.
+    const candidate = currentPhaseCandidate("phase_19");
     const evidence = buildTerminalDecisionEvidence({
       sessionId: 70014,
       userInput: "Career decision",
-      candidateInventory: [],
-      verifiedPhaseArtifactIds: ["phaseOut:phase_19"],
+      candidateInventory: [candidate],
+      verifiedPhaseArtifactIds: [candidate.artifactId],
+      canonicalPhaseArtifactAuthorities: [currentAuthority("phase_19")],
       quantitativeArtifactIds: [],
       quantitativeArtifacts: [],
       decisionArtifactIds: [],
@@ -517,6 +590,7 @@ describe("R12 — legacy synthesisStatus=succeeded (pre-fix) is rescued by phase
     expect(decision.publicationClass).toBe("bounded");
     expect(decision.publicationState).toBe("advisory");
     expect(decision.reasonCode).toBe("BOUNDED_SYNTHESIS_FROM_ARTIFACTS");
+    expect(decision.selectedArtifactSource).toBe("bounded_composite");
     // Step 6 must NOT fire
     expect(decision.reasonCode).not.toBe("RUNTIME_FAILURE_NO_RECOVERY");
   });

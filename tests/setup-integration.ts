@@ -81,6 +81,29 @@ async function _deleteSessionIdsWithDeps(ids: number[]): Promise<void> {
       [ids],
     ).catch((e: unknown) => console.warn("[test-cleanup] parse_phase_events skip:", (e as Error).message));
 
+    // 0104: credits_ledger now has a validated FK to parse_runs and
+    // billing_events references the exact reservation row. Billing events were
+    // deleted above; remove all reservation/reversal rows before parse_runs.
+    await client.query(
+      `DELETE FROM credits_ledger WHERE parse_run_id IN (
+         SELECT id FROM parse_runs WHERE session_id = ANY($1::int[])
+       )`,
+      [ids],
+    ).catch((e: unknown) => console.warn("[test-cleanup] credits_ledger skip:", (e as Error).message));
+
+    // cross_run_patterns references sessions through first/latest_seen_run_id.
+    await client.query(
+      `DELETE FROM cross_run_patterns
+       WHERE first_seen_run_id = ANY($1::int[])
+          OR latest_seen_run_id = ANY($1::int[])`,
+      [ids],
+    ).catch((e: unknown) => console.warn("[test-cleanup] cross_run_patterns skip:", (e as Error).message));
+
+    await client.query(
+      "DELETE FROM parse_runs WHERE session_id = ANY($1::int[])",
+      [ids],
+    ).catch((e: unknown) => console.warn("[test-cleanup] parse_runs skip:", (e as Error).message));
+
     // credibility_scores, ecpe_pattern_memory, reasoning_weights
     //   → claim_objects → evidence_objects → sessions
     await client.query(
@@ -147,8 +170,6 @@ async function _deleteSessionIdsWithDeps(ids: number[]): Promise<void> {
       // Phase chain
       "audit_logs",          // any remaining (by session_id)
       "phase_executions",
-      // Parse chain
-      "parse_runs",
       // All other direct-session_id tables
       "adaptive_memory_entries",  // source_session_id — handled separately below
       "auto_benchmark_cases",
@@ -188,15 +209,24 @@ async function _deleteSessionIdsWithDeps(ids: number[]): Promise<void> {
       ).catch((e: unknown) => console.warn(`[test-cleanup] ${tbl} skip:`, (e as Error).message));
     }
 
-    // cross_run_patterns references parse_runs (not sessions directly)
-    await client.query(
-      `DELETE FROM cross_run_patterns WHERE first_seen_run_id IN (
-         SELECT id FROM parse_runs WHERE session_id = ANY($1::int[])
-       ) OR latest_seen_run_id IN (
-         SELECT id FROM parse_runs WHERE session_id = ANY($1::int[])
-       )`,
+    // 0104: release test-only public-run debit FK bindings before deleting
+    // tracked sessions. Production purge never does this; it fails closed on
+    // any financial receipt.
+    await pool.query(
+      `WITH claims AS (
+         SELECT DISTINCT public_run_claim_id AS claim_id
+         FROM sessions
+         WHERE id = ANY($1::int[]) AND public_run_claim_id IS NOT NULL
+       ), released AS (
+         UPDATE sessions SET public_run_claim_id = NULL
+         WHERE id = ANY($1::int[])
+       )
+       DELETE FROM public_run_debits d
+       USING claims c
+       WHERE d.claim_id = c.claim_id
+         AND NOT EXISTS (SELECT 1 FROM sessions s WHERE s.public_run_claim_id = d.claim_id)`,
       [ids],
-    ).catch((e: unknown) => console.warn("[test-cleanup] cross_run_patterns skip:", (e as Error).message));
+    ).catch((e: unknown) => console.warn("[test-cleanup] public_run_debits skip:", (e as Error).message));
 
     // ── Step 3: Delete the sessions themselves
     await client.query(

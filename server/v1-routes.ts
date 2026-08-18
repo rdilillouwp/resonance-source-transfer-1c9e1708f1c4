@@ -3,9 +3,22 @@ import { createHmac, randomBytes, createHash } from "crypto";
 import { storage } from "./storage";
 import { pool, db } from "./db";
 import { sql } from "drizzle-orm";
-import { type ApiKey, type Organization, type Entitlement } from "@shared/schema";
+import { isSuccessfulTerminalTruthWriteReceipt } from "@shared/terminal-write-receipt";
+import {
+  type ApiKey,
+  type Organization,
+  type Entitlement,
+  type ParseRun,
+  type EnterpriseAuditEntry,
+  type DecisionProofObjectRecord,
+  type AuditLog,
+} from "@shared/schema";
 import type { DecisionProofObject } from "./lib/runtime/proof/decision-proof";
 import { DECISION_CORE_PHASES } from "./lib/runtime/decision-route-authority";
+import {
+  resolveCanonicalPublicDelivery,
+  type CanonicalPublicDeliveryResult,
+} from "./lib/runtime/canonical-public-delivery";
 
 declare global {
   namespace Express {
@@ -17,7 +30,18 @@ declare global {
   }
 }
 import { z } from "zod";
-import { createOrder, captureOrder, isPaypalConfigured, computeCaptureIdempotencyKey, classifyCaptureError } from "./lib/paypal-service";
+import {
+  buildV1CanonicalParseResult,
+  computeV1RequestFingerprint,
+  exactV1BillingReceiptMatches,
+  finalizeV1ParseRun,
+  loadExactV1BillingReceipt,
+  type V1CanonicalParseResult,
+  type V1ExactBillingReceipt,
+} from "./lib/v1-parse-run-billing";
+
+export { buildV1CanonicalParseResult, computeV1RequestFingerprint };
+export type { V1CanonicalParseResult };
 
 const API_KEY_SECRET = (() => {
   const secret = process.env.API_KEY_HMAC_SECRET;
@@ -32,129 +56,119 @@ function hashApiKey(plaintext: string): string {
   return createHmac("sha256", API_KEY_SECRET).update(plaintext).digest("hex");
 }
 
-// Task #2468: Replay-safe PayPal capture.
-// chargeRef is the parse-run idempotency key so the same run never produces two PayPal charges.
-// The function creates a DB record *before* calling PayPal and updates it after.
-// If the idempotency_key row already exists (ON CONFLICT DO NOTHING → undefined returned)
-// the call is a no-op — the retry worker handles subsequent attempts for failed rows.
-async function chargeOverageViaPaypal(
-  orgId: number,
-  orgName: string,
-  chargeAmount: string,
-  planSlug: string,
-  chargeRef: string,
-): Promise<void> {
-  const amountCents = Math.round(parseFloat(chargeAmount) * 100);
-  const idempotencyKey = computeCaptureIdempotencyKey(orgId, chargeRef, amountCents);
-
-  // Guard: if a row already exists for this key the charge was already attempted.
-  // If it succeeded we must not retry. If it failed, the worker will handle it.
-  const existing = await storage.getPaypalCaptureAttemptByIdempotencyKey(idempotencyKey);
-  if (existing) {
-    console.log(`[BILLING] Skipping duplicate PayPal charge for org ${orgId} (key=${idempotencyKey.slice(0, 12)}…, status=${existing.status})`);
-    return;
-  }
-
-  // Create the durable attempt record before touching PayPal.
-  const attempt = await storage.createPaypalCaptureAttempt({
-    orgId,
-    chargeRef,
-    idempotencyKey,
-    amountCents,
-    currency: "USD",
-    status: "pending",
-    attemptCount: 0,
-  });
-  if (!attempt) {
-    // Race: another process inserted concurrently; let the retry worker handle it.
-    console.warn(`[BILLING] Concurrent PayPal attempt insert conflict for org ${orgId} (key=${idempotencyKey.slice(0, 12)}…); deferring to retry worker`);
-    return;
-  }
-
-  let paypalOrderId: string | undefined;
-  try {
-    const order = await createOrder(chargeAmount, `Resonance Protocol overage charge - ${orgName} (${planSlug})`);
-    if (!order) {
-      const errorClass = classifyCaptureError("order_creation_failed");
-      await storage.updatePaypalCaptureAttempt(attempt.id, {
-        status: errorClass,
-        attemptCount: 1,
-        lastErrorClass: "order_creation_failed",
-        nextRetryAt: errorClass === "failed_retryable" ? new Date(Date.now() + 2 * 60_000) : null,
-      });
-      console.error(`[BILLING] Failed to create PayPal overage order for org ${orgId}`);
-      return;
-    }
-    paypalOrderId = order.id;
-    await storage.updatePaypalCaptureAttempt(attempt.id, { paypalOrderId: order.id });
-    await storage.createAuditLog({
-      sessionId: null,
-      action: "overage_paypal_order_created",
-      details: {
-        orgId,
-        orgName,
-        planSlug,
-        chargeAmount,
-        paypalOrderId: order.id,
-        captureAttemptId: attempt.id,
-        timestamp: new Date().toISOString(),
-      },
-    });
-    console.log(`[BILLING] PayPal overage order ${order.id} created for org ${orgId}: $${chargeAmount}`);
-
-    const captured = await captureOrder(order.id);
-    if (captured && captured.status === "COMPLETED") {
-      await storage.updatePaypalCaptureAttempt(attempt.id, {
-        status: "succeeded",
-        paypalCaptureId: captured.id ?? null,
-        providerResponseId: captured.id ?? null,
-        attemptCount: 1,
-      });
-      await storage.createAuditLog({
-        sessionId: null,
-        action: "overage_paypal_captured",
-        details: { orgId, chargeAmount, paypalOrderId: order.id, captureAttemptId: attempt.id },
-      });
-      console.log(`[BILLING] PayPal overage order ${order.id} captured for org ${orgId}: $${chargeAmount}`);
-    } else {
-      const captureStatus = captured?.status || "unknown";
-      const errorClass = classifyCaptureError(captureStatus);
-      await storage.updatePaypalCaptureAttempt(attempt.id, {
-        status: errorClass,
-        paypalCaptureId: null,
-        attemptCount: 1,
-        lastErrorClass: captureStatus,
-        nextRetryAt: errorClass === "failed_retryable" ? new Date(Date.now() + 2 * 60_000) : null,
-      });
-      await storage.createAuditLog({
-        sessionId: null,
-        action: "overage_paypal_capture_failed",
-        details: { orgId, chargeAmount, paypalOrderId: order.id, captureStatus, captureAttemptId: attempt.id },
-      });
-      console.warn(`[BILLING] PayPal overage capture failed for org ${orgId} order ${order.id}: status=${captureStatus}`);
-    }
-  } catch (err) {
-    const errorMsg = err instanceof Error ? err.message : String(err);
-    const errorClass = classifyCaptureError(errorMsg);
-    const attemptCount = 1;
-    await storage.updatePaypalCaptureAttempt(attempt.id, {
-      status: errorClass,
-      paypalOrderId: paypalOrderId ?? null,
-      attemptCount,
-      lastErrorClass: errorMsg.slice(0, 255),
-      nextRetryAt: errorClass === "failed_retryable" ? new Date(Date.now() + Math.pow(2, attemptCount) * 60_000) : null,
-    }).catch((updateErr) => {
-      console.error(`[BILLING] Failed to update capture attempt ${attempt.id} after error:`, updateErr);
-    });
-    console.error(`[BILLING] PayPal overage charge error for org ${orgId}:`, err);
-  }
+export function isValidV1IdempotencyKey(value: unknown): value is string {
+  return typeof value === "string"
+    && /^[\x21-\x7e]{1,255}$/.test(value)
+    && Buffer.byteLength(value, "utf8") <= 255;
 }
 
 import { isAtomicBypassCandidate, safeEvalArithmetic } from "./lib/arithmetic-bypass";
 import { SYSTEM_POSITIONING, getSystemManifest, enforceSystemBoundary, MULTI_QUESTION_REJECTION_MESSAGE } from "./lib/system-boundary";
 import { DOMAIN, validateDomainConstraints, getDomainManifest, getDefaultConstraints, type EnforcementPolicy } from "./lib/domain-wedge";
+import { DEFAULT_V1_TIER_SLUG, isPositiveSafeCreditCost } from "@shared/protocol-tiers";
 
 const SERVER_START_TIME = Date.now();
+
+/**
+ * Public projection for all parse-run reads, including idempotency replay.
+ * Stored parse_runs.result is intentionally never consulted: it is a legacy
+ * cache that may contain an output_bundle assembled from raw phase artifacts.
+ */
+export function projectV1ParseRunPublicResponse(
+  run: Pick<ParseRun,
+    "id" | "status" | "tierId" | "creditsCost" | "requestFingerprintSha256" | "createdAt" | "completedAt" | "errorMessage"
+  > & Pick<ParseRun, "orgId">,
+  delivery: CanonicalPublicDeliveryResult | null,
+  billingReceipt: V1ExactBillingReceipt | null,
+): Record<string, unknown> {
+  const canonicalResult = delivery ? buildV1CanonicalParseResult(delivery) : null;
+  const authorizedSuccess = run.status === "succeeded"
+    && canonicalResult !== null
+    && exactV1BillingReceiptMatches(run, billingReceipt, canonicalResult);
+  const projectedStatus = run.status === "succeeded" && !authorizedSuccess
+    ? "failed"
+    : run.status;
+
+  return {
+    id: run.id,
+    status: projectedStatus,
+    tierId: run.tierId,
+    creditsCost: run.creditsCost,
+    createdAt: run.createdAt,
+    completedAt: run.completedAt,
+    publicationState: delivery?.publicationState ?? null,
+    ...(authorizedSuccess
+      ? {
+          result: canonicalResult,
+          proof: { verifyUrl: "/v1/verify" },
+        }
+      : {}),
+    ...(run.status === "succeeded" && !authorizedSuccess
+      ? {
+          result: null,
+          error: "Canonical publication or billing receipt unavailable.",
+        }
+      : {}),
+    ...(run.status !== "succeeded" && run.errorMessage
+      ? { error: run.errorMessage }
+      : {}),
+  };
+}
+
+async function loadV1ParseRunPublicResponse(run: ParseRun): Promise<Record<string, unknown>> {
+  let delivery: CanonicalPublicDeliveryResult | null = null;
+  if (run.sessionId) {
+    const [session, activePublication] = await Promise.all([
+      storage.getSession(run.sessionId),
+      storage.getActivePublicationRecord(run.sessionId),
+    ]);
+    if (session) {
+      delivery = resolveCanonicalPublicDelivery(session, activePublication);
+    }
+  }
+  const billingReceipt = run.status === "succeeded"
+    ? await loadExactV1BillingReceipt(run.id)
+    : null;
+  return projectV1ParseRunPublicResponse(run, delivery, billingReceipt);
+}
+
+export function sanitizeV1EnterpriseAuditEntry(
+  entry: EnterpriseAuditEntry,
+): Record<string, unknown> {
+  return {
+    id: entry.id,
+    sessionId: entry.sessionId,
+    risk: entry.risk,
+    reasoningFingerprint: entry.reasoningFingerprint,
+    confidence: entry.confidence,
+    proofHash: entry.proofHash,
+    createdAt: entry.createdAt,
+  };
+}
+
+export function sanitizeV1DecisionProof(
+  proof: DecisionProofObjectRecord,
+): Record<string, unknown> {
+  return {
+    proofVersion: proof.proofVersion,
+    inputHash: proof.inputHash,
+    primaryRisk: proof.primaryRisk,
+    reasoningFingerprint: proof.reasoningFingerprint,
+    confidence: proof.confidence,
+    executionHash: proof.executionHash,
+    timestamp: proof.timestamp,
+  };
+}
+
+export function sanitizeV1AuditLog(log: AuditLog): Record<string, unknown> {
+  return {
+    id: log.id,
+    action: log.action,
+    timestamp: log.createdAt,
+    hasPrompt: !!log.prompt,
+    hasOutput: !!log.output,
+  };
+}
 
 export function generateApiKey(): { plaintext: string; hash: string; prefix: string } {
   const raw = randomBytes(32).toString("hex");
@@ -196,16 +210,14 @@ async function apiKeyAuth(req: Request, res: Response, next: NextFunction) {
     return res.status(403).json({ error: "No active entitlement for this organization." });
   }
 
-  let effectiveRateLimit = entitlement.rateLimitPerMinute;
-  if (org.subscriptionPlanSlug) {
-    const subPlan = await storage.getSubscriptionPlanBySlug(org.subscriptionPlanSlug);
-    if (subPlan) {
-      effectiveRateLimit = subPlan.rateLimitPerMinute;
-    }
-  }
-
   const rlKey = `apikey:${apiKey.id}`;
-  const rlResult = await storage.checkAndIncrementRateLimit(rlKey, effectiveRateLimit, RATE_LIMIT_WINDOW_MS);
+  // Paid plan settlement is disabled, so a historical/pending plan slug is not
+  // rate authority. Use only the locked API entitlement for V1 access.
+  const rlResult = await storage.checkAndIncrementRateLimit(
+    rlKey,
+    entitlement.rateLimitPerMinute,
+    RATE_LIMIT_WINDOW_MS,
+  );
   if (!rlResult.allowed) {
     return res.status(429).json({ error: "Rate limit exceeded. Try again later." });
   }
@@ -303,7 +315,7 @@ export async function seedSubscriptionPlans(): Promise<void> {
       overageRate: "1.2000",
       monthlyPrice: "49.99",
       description: "For professionals who need deeper analysis capabilities",
-      features: ["50 monthly credits", "Focused + Full Protocol tiers", "15 req/min rate limit", "3 concurrent runs", "Priority support", "Discounted overage rate"],
+      features: ["50 monthly credits", "Focused + Full Protocol tiers", "15 req/min rate limit", "3 concurrent runs", "Priority support"],
       isActive: true,
       displayOrder: 2,
     },
@@ -317,7 +329,7 @@ export async function seedSubscriptionPlans(): Promise<void> {
       overageRate: "0.8000",
       monthlyPrice: "149.99",
       description: "Full access for power users and organizations requiring verification",
-      features: ["200 monthly credits", "All tiers", "30 req/min rate limit", "5 concurrent runs", "Dedicated support", "Best overage rate", "Priority processing"],
+      features: ["200 monthly credits", "Focused + Full Protocol tiers", "30 req/min rate limit", "5 concurrent runs", "Dedicated support", "Priority processing"],
       isActive: true,
       displayOrder: 3,
     },
@@ -340,8 +352,10 @@ export function registerV1Routes(app: Express, requireAdmin: (req: any, res: any
       const entitlement = req.entitlement!;
 
       const idempotencyKey = req.headers["idempotency-key"] as string;
-      if (!idempotencyKey || typeof idempotencyKey !== "string") {
-        return res.status(400).json({ error: "Idempotency-Key header is required." });
+      if (!isValidV1IdempotencyKey(idempotencyKey)) {
+        return res.status(400).json({
+          error: "Idempotency-Key must be 1-255 visible ASCII characters with no whitespace or control characters.",
+        });
       }
 
       const { input, tier: tierSlug, domain, constraints, modelOutput } = req.body;
@@ -375,12 +389,14 @@ export function registerV1Routes(app: Express, requireAdmin: (req: any, res: any
       }
 
       const enforcementPolicy = (constraints?.enforcementPolicy as EnforcementPolicy) || "standard";
+      const effectiveConstraints = constraints || getDefaultConstraints(enforcementPolicy);
+      const effectiveDomain = domain || DOMAIN.id;
       const domainValidation = validateDomainConstraints({
         input: input.trim(),
-        tier: tierSlug || "standard",
-        constraints: constraints || getDefaultConstraints(enforcementPolicy),
+        tier: tierSlug || DEFAULT_V1_TIER_SLUG,
+        constraints: effectiveConstraints,
         enforcementPolicy,
-        domain: domain || DOMAIN.id,
+        domain: effectiveDomain,
       });
       if (!domainValidation.valid) {
         return res.status(400).json({
@@ -389,10 +405,13 @@ export function registerV1Routes(app: Express, requireAdmin: (req: any, res: any
         });
       }
 
-      const resolvedTierSlug = tierSlug || "standard";
+      const resolvedTierSlug = tierSlug || DEFAULT_V1_TIER_SLUG;
       const tier = await storage.getProtocolTierBySlug(resolvedTierSlug);
       if (!tier) {
         return res.status(400).json({ error: `Unknown tier: ${resolvedTierSlug}` });
+      }
+      if (!isPositiveSafeCreditCost(tier.creditCost)) {
+        return res.status(503).json({ error: "Selected tier has invalid billing configuration." });
       }
 
       if (entitlement.tierId !== tier.id) {
@@ -402,70 +421,95 @@ export function registerV1Routes(app: Express, requireAdmin: (req: any, res: any
         }
       }
 
-      if (org.subscriptionPlanSlug) {
-        const subPlan = await storage.getSubscriptionPlanBySlug(org.subscriptionPlanSlug);
-        if (subPlan && !subPlan.allowedTiers.includes(resolvedTierSlug)) {
-          return res.status(403).json({
-            error: `Your subscription plan "${subPlan.name}" does not include the "${tier.name}" tier. Allowed tiers: ${subPlan.allowedTiers.join(", ")}.`,
-          });
-        }
-      }
-
-      if (!org.termsAcceptedAt && org.subscriptionPlanSlug) {
-        return res.status(403).json({
-          error: "You must accept the Terms of Agreement before using this service. Visit /terms to review and accept.",
-        });
-      }
-
-      if (org.subscriptionPlanSlug && org.currentPeriodStart) {
-        const periodStart = new Date(org.currentPeriodStart);
-        const now = new Date();
-        const msSinceStart = now.getTime() - periodStart.getTime();
-        const daysSinceStart = msSinceStart / (1000 * 60 * 60 * 24);
-        if (daysSinceStart >= 30) {
-          const subPlan = await storage.getSubscriptionPlanBySlug(org.subscriptionPlanSlug);
-          if (subPlan) {
-            const newPeriodStart = new Date(now.getFullYear(), now.getMonth(), periodStart.getDate());
-            await storage.updateOrganizationSubscription(org.id, {
-              monthlyCreditsUsed: 0,
-              overageChargesAccrued: "0",
-              currentPeriodStart: newPeriodStart,
-            });
-            await storage.addApiCredits({
-              orgId: org.id,
-              amount: String(subPlan.monthlyCredits),
-              type: "subscription_grant",
-              description: `Monthly credit renewal for ${subPlan.name} plan (period: ${newPeriodStart.toISOString()})`,
-            });
-            await storage.createAuditLog({
-              sessionId: null,
-              action: "billing_period_reset",
-              details: { orgId: org.id, planSlug: org.subscriptionPlanSlug, newPeriodStart: newPeriodStart.toISOString(), creditsGranted: subPlan.monthlyCredits },
-            });
-            console.log(`[BILLING] Period reset for org ${org.id}: ${subPlan.monthlyCredits} credits granted, new period ${newPeriodStart.toISOString()}`);
-            org = (await storage.getOrganization(org.id))!;
-          }
-        }
-      }
+      // Renewal/grant authority belongs to verified billing webhooks.  A V1
+      // request never reconstructs a billing period or mints renewal credits.
+      const normalizedInput = input.trim();
+      const normalizedModelOutput = hasExplicitModelOutput ? modelOutput.trim() : undefined;
+      const requestFingerprint = computeV1RequestFingerprint({
+        apiKeyId: apiKey.id,
+        tierId: tier.id,
+        normalizedInput,
+        explicitModelOutput: normalizedModelOutput,
+        domain: effectiveDomain,
+        constraints: effectiveConstraints,
+      });
 
       const client = await pool.connect();
       try {
         await client.query("BEGIN");
 
+        const lockedOrgResult = await client.query(
+          `SELECT id FROM organizations WHERE id = $1 FOR UPDATE`,
+          [org.id],
+        );
+        if (lockedOrgResult.rows.length !== 1) {
+          throw new Error(`[V1_ORG_LOCK_MISSING] Organization ${org.id}`);
+        }
         const existingRes = await client.query(
-          `SELECT id, status, created_at, result FROM parse_runs WHERE org_id = $1 AND idempotency_key = $2 LIMIT 1`,
+          `SELECT id, request_fingerprint_sha256
+           FROM parse_runs WHERE org_id = $1 AND idempotency_key = $2 LIMIT 1`,
           [org.id, idempotencyKey]
         );
         if (existingRes.rows.length > 0) {
           await client.query("ROLLBACK");
-          const existing = existingRes.rows[0];
-          return res.status(200).json({
-            id: existing.id,
-            status: existing.status,
-            createdAt: existing.created_at,
-            ...(existing.result ? { result: existing.result } : {}),
-          });
+          if (existingRes.rows[0].request_fingerprint_sha256 !== requestFingerprint) {
+            return res.status(409).json({ error: "Idempotency-Key is already bound to a different request." });
+          }
+          const existing = await storage.getParseRun(Number(existingRes.rows[0].id));
+          if (!existing || existing.orgId !== org.id) {
+            return res.status(409).json({ error: "Idempotent parse run could not be resolved." });
+          }
+          return res.status(200).json(await loadV1ParseRunPublicResponse(existing));
         }
+
+        const lockedTierResult = await client.query(
+          `SELECT id, slug, credit_cost
+           FROM protocol_tiers WHERE id = $1 FOR SHARE`,
+          [tier.id],
+        );
+        const lockedTier = lockedTierResult.rows[0];
+        const lockedCreditCost = Number(lockedTier?.credit_cost);
+        if (
+          !lockedTier
+          || lockedTier.slug !== resolvedTierSlug
+          || !isPositiveSafeCreditCost(lockedCreditCost)
+        ) {
+          await client.query("ROLLBACK");
+          return res.status(503).json({ error: "Selected tier has invalid billing configuration." });
+        }
+
+        const lockedEntitlementResult = await client.query(
+          `SELECT e.tier_id, e.max_concurrency, e.is_active,
+              entitled_tier.credit_cost AS entitlement_credit_cost
+           FROM entitlements e
+           JOIN protocol_tiers entitled_tier ON entitled_tier.id = e.tier_id
+           WHERE e.id = $1 AND e.org_id = $2
+           FOR SHARE OF e, entitled_tier`,
+          [entitlement.id, org.id],
+        );
+        const lockedEntitlement = lockedEntitlementResult.rows[0];
+        if (!lockedEntitlement || lockedEntitlement.is_active !== true) {
+          await client.query("ROLLBACK");
+          return res.status(403).json({ error: "Your API entitlement is no longer active." });
+        }
+        if (
+          Number(lockedEntitlement.tier_id) !== tier.id
+          && Number(lockedEntitlement.entitlement_credit_cost) < lockedCreditCost
+        ) {
+          await client.query("ROLLBACK");
+          return res.status(403).json({ error: `Your plan does not include the "${tier.name}" tier.` });
+        }
+
+        let effectiveMaxConcurrency = Number(lockedEntitlement.max_concurrency);
+        if (!Number.isSafeInteger(effectiveMaxConcurrency) || effectiveMaxConcurrency <= 0) {
+          await client.query("ROLLBACK");
+          return res.status(503).json({ error: "API entitlement has invalid concurrency configuration." });
+        }
+        // Paid plan activation/capture is deliberately disabled for this
+        // release. Historical subscription_plan_slug values (including a slug
+        // written by the old pre-capture pass flow) are therefore not billing
+        // authority. Only this locked API entitlement controls V1 tier access
+        // and concurrency until exact payment settlement is implemented.
 
         const balanceRes = await client.query(
           `SELECT COALESCE(SUM(amount), 0) AS balance FROM credits_ledger WHERE org_id = $1`,
@@ -473,32 +517,15 @@ export function registerV1Routes(app: Express, requireAdmin: (req: any, res: any
         );
         const balance = Number(balanceRes.rows[0].balance);
 
-        let isOverageRun = false;
-        let overageCredits = 0;
-        let overageCharge = "0";
-        if (balance < tier.creditCost) {
-          if (org.subscriptionPlanSlug) {
-            const subPlan = await storage.getSubscriptionPlanBySlug(org.subscriptionPlanSlug);
-            if (subPlan) {
-              overageCredits = tier.creditCost - Math.max(0, balance);
-              overageCharge = (overageCredits * parseFloat(subPlan.overageRate)).toFixed(4);
-              isOverageRun = true;
-            } else {
-              await client.query("ROLLBACK");
-              return res.status(402).json({ error: "Insufficient credits.", balance, required: tier.creditCost });
-            }
-          } else {
-            await client.query("ROLLBACK");
-            return res.status(402).json({ error: "Insufficient credits.", balance, required: tier.creditCost });
-          }
+        if (balance < lockedCreditCost) {
+          await client.query("ROLLBACK");
+          return res.status(402).json({
+            error: "Insufficient credits. Automatic overage and paid top-ups are disabled; contact support to arrange verified credits.",
+            balance,
+            required: lockedCreditCost,
+            overageDisabled: true,
+          });
         }
-
-        const subPlanForConcurrency = org.subscriptionPlanSlug
-          ? await storage.getSubscriptionPlanBySlug(org.subscriptionPlanSlug)
-          : null;
-        const effectiveMaxConcurrency = subPlanForConcurrency
-          ? subPlanForConcurrency.maxConcurrency
-          : entitlement.maxConcurrency;
 
         const activeRes = await client.query(
           `SELECT COUNT(*) AS cnt FROM parse_runs WHERE org_id = $1 AND status IN ('pending', 'running')`,
@@ -509,44 +536,43 @@ export function registerV1Routes(app: Express, requireAdmin: (req: any, res: any
           return res.status(429).json({ error: `Concurrency limit reached (${effectiveMaxConcurrency}). Wait for current runs to complete.` });
         }
 
-        await client.query(
-          `INSERT INTO credits_ledger (org_id, amount, type, description) VALUES ($1, $2, $3, $4)`,
-          [org.id, -tier.creditCost, "reservation", `Reserved for parse run (idempotency: ${idempotencyKey})`]
-        );
-
-        if (isOverageRun) {
-          await client.query(
-            `INSERT INTO credits_ledger (org_id, amount, type, description) VALUES ($1, $2, $3, $4)`,
-            [org.id, overageCredits, "overage_grant", `Overage grant: ${overageCredits} credits at $${overageCharge} (plan: ${org.subscriptionPlanSlug})`]
-          );
-          await client.query(
-            `UPDATE organizations SET overage_charges_accrued = overage_charges_accrued::numeric + $1, monthly_credits_used = monthly_credits_used + $2 WHERE id = $3`,
-            [overageCharge, tier.creditCost, org.id]
-          );
-          console.log(`[BILLING] Overage recorded for org ${org.id}: ${overageCredits} credits, $${overageCharge} charged (plan: ${org.subscriptionPlanSlug})`);
-        } else {
-          await client.query(
-            `UPDATE organizations SET monthly_credits_used = monthly_credits_used + $1 WHERE id = $2`,
-            [tier.creditCost, org.id]
-          );
-        }
-
         const runRes = await client.query(
-          `INSERT INTO parse_runs (org_id, api_key_id, idempotency_key, status, tier_id, input, credits_cost)
-           VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING *`,
-          [org.id, apiKey.id, idempotencyKey, "pending", tier.id, input.trim(), tier.creditCost]
+          `INSERT INTO parse_runs (
+             org_id, api_key_id, idempotency_key, request_fingerprint_sha256,
+             status, tier_id, input, credits_cost
+           ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING *`,
+          [org.id, apiKey.id, idempotencyKey, requestFingerprint, "pending", tier.id, normalizedInput, lockedCreditCost]
         );
         const parseRun = runRes.rows[0];
 
-        await client.query("COMMIT");
-
-        if (isOverageRun && isPaypalConfigured() && parseFloat(overageCharge) > 0) {
-          chargeOverageViaPaypal(org.id, org.name, overageCharge, org.subscriptionPlanSlug || "unknown", idempotencyKey).catch((err) => {
-            console.error(`[BILLING] PayPal overage charge failed for org ${org.id}:`, err);
-          });
+        const reservationResult = await client.query(
+          `INSERT INTO credits_ledger (
+             org_id, amount, type, description, parse_run_id
+           ) VALUES ($1, $2, 'reservation', $3, $4)
+           RETURNING id`,
+          [org.id, -lockedCreditCost, `Reserved for parse run ${parseRun.id}`, parseRun.id],
+        );
+        if (reservationResult.rows.length !== 1) {
+          throw new Error(`[V1_RESERVATION_INSERT_FAILED] Parse run ${parseRun.id}`);
+        }
+        const usageUpdate = await client.query(
+          `UPDATE organizations
+           SET monthly_credits_used = monthly_credits_used + $1
+           WHERE id = $2 RETURNING id`,
+          [lockedCreditCost, org.id],
+        );
+        if (usageUpdate.rows.length !== 1) {
+          throw new Error(`[V1_USAGE_RESERVATION_FAILED] Parse run ${parseRun.id}`);
         }
 
-        dispatchParseRun(Number(parseRun.id), input.trim(), tier, hasExplicitModelOutput ? modelOutput.trim() : undefined).catch(err => {
+        await client.query("COMMIT");
+
+        dispatchParseRun(
+          Number(parseRun.id),
+          normalizedInput,
+          { ...tier, creditCost: lockedCreditCost },
+          normalizedModelOutput,
+        ).catch(err => {
           console.error(`[V1] Parse run ${parseRun.id} dispatch error:`, err);
         });
 
@@ -560,12 +586,10 @@ export function registerV1Routes(app: Express, requireAdmin: (req: any, res: any
         if (txErr.code === "23505" && txErr.constraint?.includes("idempotency")) {
           const existing = await storage.getParseRunByIdempotencyKey(org.id, idempotencyKey);
           if (existing) {
-            return res.status(200).json({
-              id: existing.id,
-              status: existing.status,
-              createdAt: existing.createdAt,
-              ...(existing.result ? { result: existing.result } : {}),
-            });
+            if (existing.requestFingerprintSha256 !== requestFingerprint) {
+              return res.status(409).json({ error: "Idempotency-Key is already bound to a different request." });
+            }
+            return res.status(200).json(await loadV1ParseRunPublicResponse(existing));
           }
         }
         throw txErr;
@@ -591,41 +615,7 @@ export function registerV1Routes(app: Express, requireAdmin: (req: any, res: any
         return res.status(404).json({ error: "Parse run not found." });
       }
 
-      // Task #2233 (round 22): surface the canonical publication state and
-      // confidence as unambiguous TOP-LEVEL fields, read live from the
-      // session row (server-side; run.sessionId is never exposed). Withheld
-      // and failed sessions must not return an answer-present result body.
-      let publicationState: string | null = null;
-      let confidence: string | null = null;
-      if (run.sessionId) {
-        const runSession = await storage.getSession(run.sessionId).catch(() => undefined);
-        if (runSession) {
-          publicationState = runSession.publicationState ?? null;
-          if (publicationState !== "withheld" && publicationState !== "failed") {
-            const runBundle = run.result as Record<string, unknown> | null;
-            const bundleConfidence =
-              runBundle && typeof runBundle.confidence === "string" ? runBundle.confidence : null;
-            confidence = bundleConfidence;
-          }
-        }
-      }
-      const isNonDeliverable = publicationState === "withheld" || publicationState === "failed";
-
-      return res.json({
-        id: run.id,
-        status: run.status,
-        tierId: run.tierId,
-        creditsCost: run.creditsCost,
-        createdAt: run.createdAt,
-        completedAt: run.completedAt,
-        publicationState,
-        confidence,
-        ...(run.result && !isNonDeliverable
-          ? { result: run.result, proof: { verifyUrl: "/v1/verify" } }
-          : {}),
-        ...(isNonDeliverable ? { result: null } : {}),
-        ...(run.errorMessage ? { error: run.errorMessage } : {}),
-      });
+      return res.json(await loadV1ParseRunPublicResponse(run));
     } catch (err: any) {
       console.error("[V1] GET /v1/parses/:id error:", err);
       return res.status(500).json({ error: "Internal server error." });
@@ -761,8 +751,15 @@ export function registerV1Routes(app: Express, requireAdmin: (req: any, res: any
       if (isNaN(id)) return res.status(400).json({ error: "Invalid ID." });
 
       const { tierSlug, monthlyCredits, note } = req.body;
-      const resolvedTierSlug = tierSlug || "standard";
-      const resolvedCredits = monthlyCredits || 100;
+      const resolvedTierSlug = tierSlug || DEFAULT_V1_TIER_SLUG;
+      const resolvedCredits = monthlyCredits === null || monthlyCredits === undefined
+        ? 100
+        : Number(monthlyCredits);
+      if (!isPositiveSafeCreditCost(resolvedCredits)) {
+        return res.status(400).json({
+          error: "monthlyCredits must be a positive safe integer.",
+        });
+      }
 
       const tier = await storage.getProtocolTierBySlug(resolvedTierSlug);
       if (!tier) return res.status(400).json({ error: `Unknown tier: ${resolvedTierSlug}` });
@@ -1084,46 +1081,27 @@ export function registerV1Routes(app: Express, requireAdmin: (req: any, res: any
         return res.status(403).json({ error: "Access denied." });
       }
 
+      const ownerRun = await storage.getParseRun(Number(ownerCheck.rows[0].id));
+      if (!ownerRun || ownerRun.orgId !== orgId) {
+        return res.status(403).json({ error: "Access denied." });
+      }
+
       const enterpriseEntries = await storage.getEnterpriseAuditEntries(sessionId);
       const decisionProof = await storage.getDecisionProofObject(sessionId);
       const auditLogs = await storage.getAuditLogs(sessionId);
-
-      const structuredLogs = auditLogs.map(log => ({
-        id: log.id,
-        action: log.action,
-        timestamp: log.createdAt,
-        details: log.details,
-        hasPrompt: !!log.prompt,
-        hasOutput: !!log.output,
-      }));
+      const publicRun = await loadV1ParseRunPublicResponse(ownerRun);
+      const canonicalPublication = publicRun.status === "succeeded"
+        ? publicRun.result ?? null
+        : null;
 
       return res.json({
         sessionId,
-        status: session.status,
-        enterpriseAudit: enterpriseEntries,
-        decisionProof: decisionProof ? {
-          proofVersion: decisionProof.proofVersion,
-          inputHash: decisionProof.inputHash,
-          decision: decisionProof.decision,
-          primaryRisk: decisionProof.primaryRisk,
-          reasoningFingerprint: decisionProof.reasoningFingerprint,
-          constraintMap: decisionProof.constraintMap,
-          confidence: decisionProof.confidence,
-          executionHash: decisionProof.executionHash,
-          // Task #2233 (round 26): include the HMAC signature so an exported
-          // proof can actually be re-verified via POST /v1/verify. The
-          // signature is not a stored column — it is a deterministic one-way
-          // HMAC over the execution hash, recomputed here with the same
-          // helper POST /v1/verify uses. Exposing it does not reveal the
-          // signing key. This endpoint is API-key gated and org-ownership
-          // checked above.
-          signature: decisionProof.executionHash
-            ? (await import("./lib/runtime/proof/decision-proof")).computeSignature(decisionProof.executionHash)
-            : null,
-          replayData: decisionProof.replayData,
-          timestamp: decisionProof.timestamp,
-        } : null,
-        auditTrail: structuredLogs,
+        status: publicRun.status,
+        publicationState: publicRun.publicationState ?? null,
+        canonicalPublication,
+        enterpriseAudit: enterpriseEntries.map(sanitizeV1EnterpriseAuditEntry),
+        decisionProof: decisionProof ? sanitizeV1DecisionProof(decisionProof) : null,
+        auditTrail: auditLogs.map(sanitizeV1AuditLog),
         retrievedAt: new Date().toISOString(),
       });
     } catch (err: any) {
@@ -1144,8 +1122,32 @@ export function registerV1Routes(app: Express, requireAdmin: (req: any, res: any
       const limit = Math.min(parseInt(req.query.limit as string, 10) || 50, 100);
       const offset = Math.max(parseInt(req.query.offset as string, 10) || 0, 0);
       const sessionId = req.query.sessionId ? parseInt(req.query.sessionId as string, 10) : undefined;
+      if (sessionId !== undefined && (!Number.isInteger(sessionId) || sessionId <= 0)) {
+        return res.status(400).json({ error: "Invalid session ID." });
+      }
 
-      const entries = await storage.getEnterpriseAuditEntriesPaginated({ sessionId, limit, offset });
+      const orgId = req.apiKey!.orgId;
+      const sessionFilter = sessionId === undefined
+        ? sql``
+        : sql`AND e.session_id = ${sessionId}`;
+      const result = await db.execute(sql`
+        SELECT DISTINCT
+          e.id,
+          e.session_id AS "sessionId",
+          e.risk,
+          e.reasoning_fingerprint AS "reasoningFingerprint",
+          e.confidence,
+          e.proof_hash AS "proofHash",
+          e.created_at AS "createdAt"
+        FROM enterprise_audit_entries e
+        INNER JOIN parse_runs pr
+          ON pr.session_id = e.session_id
+         AND pr.org_id = ${orgId}
+        WHERE TRUE ${sessionFilter}
+        ORDER BY e.created_at DESC, e.id DESC
+        LIMIT ${limit} OFFSET ${offset}
+      `);
+      const entries = result.rows ?? [];
       return res.json({
         entries,
         pagination: { limit, offset, count: entries.length },
@@ -1335,9 +1337,22 @@ export function getV1GovernorTierForSlug(
   return null;
 }
 
-async function dispatchParseRun(parseRunId: number, input: string, tier: any, modelOutput?: string): Promise<void> {
+export async function dispatchParseRun(parseRunId: number, input: string, tier: any, modelOutput?: string): Promise<void> {
+  let createdSessionId: number | null = null;
+  let sessionLinked = false;
   try {
-    await storage.updateParseRun(parseRunId, { status: "running" });
+    const claim = await pool.query(
+      `UPDATE parse_runs
+       SET status = 'running', dispatch_claimed_at = CURRENT_TIMESTAMP,
+           updated_at = CURRENT_TIMESTAMP
+       WHERE id = $1 AND status = 'pending'
+       RETURNING id`,
+      [parseRunId],
+    );
+    if (claim.rows.length !== 1) {
+      console.warn(`[V1] Parse run ${parseRunId} dispatch skipped: pending claim lost`);
+      return;
+    }
 
     const run = await storage.getParseRun(parseRunId);
     if (!run) throw new Error("Parse run not found after update");
@@ -1382,6 +1397,34 @@ async function dispatchParseRun(parseRunId: number, input: string, tier: any, mo
       clientIp: "api",
       inviteCodeId: null,
     });
+    createdSessionId = session.id;
+
+    // Link immediately after creation, before any input/audit/governor writes.
+    // Every later exception is therefore tied to a session that the failure
+    // settlement can first close canonically before reversing its reservation.
+    const linked = await pool.query(
+      `UPDATE parse_runs
+       SET session_id = $2, updated_at = CURRENT_TIMESTAMP
+       WHERE id = $1 AND status = 'running' AND session_id IS NULL
+       RETURNING id`,
+      [parseRunId, session.id],
+    );
+    if (linked.rows.length !== 1) {
+      const receipt = await storage.persistNonDeliveryTerminalDecision({
+        sessionId: session.id,
+        publicationState: "failed",
+        terminalClass: "failed",
+        failureReason: "V1 parse-run session link claim was lost.",
+        publicationReasonCode: "RUNTIME_FAILURE",
+        source: "v1_dispatch_orphan_session_cleanup",
+        standardError: "V1 parse-run session link claim was lost.",
+      });
+      if (!isSuccessfulTerminalTruthWriteReceipt(receipt)) {
+        throw new Error(`[V1_ORPHAN_SESSION_CLOSURE_FAILED] Session ${session.id}`);
+      }
+      return;
+    }
+    sessionLinked = true;
 
     // Stamp promptHash so the TERMINALIZATION_GUARD (finalization-gate.ts) does
     // not fail-close positive outcomes due to missing input-integrity field.
@@ -1423,8 +1466,6 @@ async function dispatchParseRun(parseRunId: number, input: string, tier: any, mo
     }
 
     const sessionRoute = session.phaseRoute ?? v1PhaseRoute;
-
-    await storage.updateParseRun(parseRunId, { sessionId: session.id });
 
     const protocolDef = {
       id: protocol.id,
@@ -1472,52 +1513,43 @@ async function dispatchParseRun(parseRunId: number, input: string, tier: any, mo
       return;
     }
 
-    const bundleRecord = await storage.getOutputBundleBySession(session.id);
-    // Task #2233 (round 22): the old fallback `{ sessionId, status: "completed" }`
-    // leaked the internal sessionId to API consumers and FABRICATED a
-    // "completed" claim with no publication truth attached. When the bundle
-    // is missing, re-read the finalized session row and report its canonical
-    // publication state instead — never an invented success shape.
-    let result: unknown;
-    if (bundleRecord?.bundle) {
-      result = bundleRecord.bundle;
-    } else {
-      const finalizedSession = await storage.getSession(session.id);
-      if (!finalizedSession) {
-        await finalizeParseRun(parseRunId, "failed", undefined, "Session record missing after finalization");
-        return;
-      }
-      // Defect 2 fix: a session that failed at budget preflight (or any other
-      // fatal infrastructure path) is stored with status="failed"/"withheld" and
-      // publicationState="failed"/"withheld". No deliverable was produced, so
-      // credits must be released — not converted into a billing event.
-      const sessionTerminatedWithoutDeliverable =
-        finalizedSession.status === "failed" ||
-        finalizedSession.status === "withheld" ||
-        finalizedSession.publicationState === "failed" ||
-        finalizedSession.publicationState === "withheld";
-      if (sessionTerminatedWithoutDeliverable) {
-        await finalizeParseRun(
-          parseRunId,
-          "failed",
-          undefined,
-          `Session terminated without deliverable (status: ${finalizedSession.status}, ` +
-            `publication: ${finalizedSession.publicationState ?? "unknown"})`,
-        );
-        return;
-      }
-      const fallbackPubState = finalizedSession.publicationState ?? null;
-      result = {
-        publicationState: fallbackPubState,
-        confidence: null,
-        answer: null,
-        note: "Output bundle unavailable for this run.",
-      };
-    }
-
-    await finalizeParseRun(parseRunId, "succeeded", result);
+    // finalizeParseRun performs the authoritative session + active-publication
+    // receipt check and derives the exact public result. Never persist or
+    // expose the raw output_bundle assembled from phase artifacts.
+    await finalizeParseRun(parseRunId, "succeeded");
   } catch (err: any) {
     console.error(`[V1] dispatchParseRun ${parseRunId} error:`, err);
+    if (createdSessionId !== null && !sessionLinked) {
+      // If the initial link query itself threw, make one fenced recovery link.
+      // When the parse-run claim was already lost, close the orphan before any
+      // unlinked reservation can be reversed by failure reconciliation.
+      const recoveredLink = await pool.query(
+        `UPDATE parse_runs
+         SET session_id = $2, updated_at = CURRENT_TIMESTAMP
+         WHERE id = $1 AND status = 'running' AND session_id IS NULL
+         RETURNING id`,
+        [parseRunId, createdSessionId],
+      ).catch(() => ({ rows: [] as Array<{ id: number }> }));
+      if (recoveredLink.rows.length === 1) {
+        sessionLinked = true;
+      } else {
+        const receipt = await storage.persistNonDeliveryTerminalDecision({
+          sessionId: createdSessionId,
+          publicationState: "failed",
+          terminalClass: "failed",
+          failureReason: "V1 dispatch failed before its session link committed.",
+          publicationReasonCode: "RUNTIME_FAILURE",
+          source: "v1_dispatch_prelink_failure_cleanup",
+          standardError: err instanceof Error ? err.message : String(err),
+        });
+        if (!isSuccessfulTerminalTruthWriteReceipt(receipt)) {
+          console.error(
+            `[V1][P0] Orphan session ${createdSessionId} could not be closed; reservation remains unreversed for manual reconciliation.`,
+          );
+          return;
+        }
+      }
+    }
     await finalizeParseRun(parseRunId, "failed", undefined, err.message);
   }
 }
@@ -1526,78 +1558,8 @@ async function dispatchParseRun(parseRunId: number, input: string, tier: any, mo
 export async function finalizeParseRun(
   parseRunId: number,
   status: "succeeded" | "failed" | "cancelled",
-  result?: any,
+  _result?: unknown,
   errorMessage?: string
 ): Promise<void> {
-  const run = await storage.getParseRun(parseRunId);
-  if (!run) return;
-  if (run.status === "succeeded" || run.status === "failed" || run.status === "cancelled") {
-    return;
-  }
-
-  await storage.updateParseRun(parseRunId, {
-    status,
-    result: result || null,
-    errorMessage: errorMessage || null,
-    completedAt: new Date(),
-  });
-
-  if (status === "succeeded") {
-    const billingEvent = await storage.createApiBillingEvent({
-      parseRunId,
-      orgId: run.orgId,
-      creditsCharged: run.creditsCost,
-      tierId: run.tierId,
-    });
-
-    if (!billingEvent) {
-      console.log(`[BILLING] Billing event already exists for parse run ${parseRunId} — idempotent skip.`);
-    }
-  } else {
-    // Defect 2 fix: restore the credits_ledger balance and decrement
-    // monthly_credits_used atomically, mirroring the reservation + increment
-    // written at parse-run creation time (v1-routes.ts, parse-run creation
-    // transaction). The idempotency guard at line ~1467 (run.status already
-    // terminal → early return) prevents a second call from double-releasing.
-    const _creditsCost = parseFloat(String(run.creditsCost)) || 0;
-    if (_creditsCost > 0) {
-      const client = await pool.connect();
-      try {
-        await client.query("BEGIN");
-        await client.query(
-          `INSERT INTO credits_ledger (org_id, amount, type, description)
-           VALUES ($1, $2, $3, $4)`,
-          [
-            run.orgId,
-            _creditsCost,
-            "release",
-            `Released for ${status} parse run ${parseRunId}`,
-          ],
-        );
-        await client.query(
-          `UPDATE organizations
-           SET monthly_credits_used = GREATEST(0, monthly_credits_used - $1)
-           WHERE id = $2`,
-          [_creditsCost, run.orgId],
-        );
-        await client.query("COMMIT");
-      } catch (creditErr: unknown) {
-        await client.query("ROLLBACK").catch(() => undefined);
-        console.error(
-          `[BILLING] Credit release transaction failed for parse run ${parseRunId}:`,
-          creditErr instanceof Error ? creditErr.message : String(creditErr),
-        );
-      } finally {
-        client.release();
-      }
-    }
-    // Also insert into the API credits ledger for audit trail continuity.
-    await storage.addApiCredits({
-      orgId: run.orgId,
-      amount: String(run.creditsCost),
-      type: "release",
-      description: `Released credits for ${status} parse run ${parseRunId}`,
-      parseRunId,
-    });
-  }
+  await finalizeV1ParseRun(parseRunId, status, errorMessage);
 }

@@ -6,7 +6,7 @@
 // `failed` terminal state.
 //
 // Tested guard sites:
-//   1. ensureCanonicalTerminalClosure (terminal-closure.ts) — V1 path:
+//   1. ensureCanonicalTerminalClosure (terminal-closure.ts) — canonical path:
 //      synthesis in progress → skip (terminalization_eligibility_deferred)
 //   2. ensureCanonicalTerminalClosure (terminal-closure.ts) — synthesis completed:
 //      eligible → proceeds to write
@@ -15,15 +15,11 @@
 //      that backs the computeFinalizationGate and persistTerminalOutcome guards
 // ─────────────────────────────────────────────────────────────────────────────
 
-import { describe, it, expect, beforeEach, afterEach } from "vitest";
+import { describe, it, expect } from "vitest";
 import {
   ensureCanonicalTerminalClosure,
   type MinimalTerminalClosureStorage,
 } from "../../server/lib/runtime/terminal-closure";
-import {
-  __resetTerminalOutcomeV2FlagForTests,
-  __setTerminalOutcomeV2FlagForTests,
-} from "../../server/lib/runtime/terminal-outcome/feature-flag";
 import {
   evaluateTerminalizationEligibility,
 } from "../../server/lib/runtime/terminalization-eligibility";
@@ -39,6 +35,10 @@ function makeMockStorage(opts: {
   updateCallCount: number;
   auditActions: string[];
 } {
+  let currentStatus = opts.status ?? "in_progress";
+  let currentPublicationState = opts.publicationState ?? null;
+  let currentDecisionId: string | null = null;
+  let currentBodySha256: string | null = null;
   const mock: MinimalTerminalClosureStorage & {
     updateCallCount: number;
     auditActions: string[];
@@ -47,8 +47,10 @@ function makeMockStorage(opts: {
     auditActions: [],
     async getSession(_id: number) {
       return {
-        status: opts.status ?? "in_progress",
-        publicationState: opts.publicationState ?? null,
+        status: currentStatus,
+        publicationState: currentPublicationState,
+        terminalDecisionId: currentDecisionId,
+        terminalDecisionBodySha256: currentBodySha256,
         adaptiveIntelligence: opts.synthesisStatus
           ? { synthesisStatus: opts.synthesisStatus }
           : {},
@@ -59,24 +61,31 @@ function makeMockStorage(opts: {
       return {};
     },
     async updateSessionStatus(_id: number, _status: string, _phaseIndex?: number) {
-      mock.updateCallCount++;
-      if (opts.updateShouldThrow) throw new Error("updateSessionStatus_mock_failure");
       return {};
+    },
+    async persistNonDeliveryTerminalDecision(args) {
+      mock.updateCallCount++;
+      if (opts.updateShouldThrow) throw new Error("terminal_writer_mock_failure");
+      currentStatus = "failed";
+      currentPublicationState = "failed";
+      currentDecisionId = `test-${args.sessionId}`;
+      currentBodySha256 =
+        "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855";
+      return {
+        disposition: "committed",
+        committed: true,
+        sessionId: args.sessionId,
+        canonicalPublicationDecisionId: currentDecisionId,
+        selectedBodySha256: currentBodySha256,
+        terminalCommittedAt: "2026-08-18T00:00:00.000Z",
+        routeExecutionGeneration: 1,
+      };
     },
   };
   return mock;
 }
 
 // ─── Test setup ───────────────────────────────────────────────────────────────
-
-beforeEach(() => {
-  __resetTerminalOutcomeV2FlagForTests();
-  __setTerminalOutcomeV2FlagForTests(false);
-});
-
-afterEach(() => {
-  __resetTerminalOutcomeV2FlagForTests();
-});
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Suite 1 — terminal-closure.ts primary path defers when synthesis in progress

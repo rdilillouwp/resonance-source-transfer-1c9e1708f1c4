@@ -7,8 +7,8 @@
 // copy of the V2 envelope's authoritative field
 // (`terminalOutcome.finalAnswer`, `terminalOutcome.sourceAnswerType`).
 //
-// The V2 chokepoint (`persistTerminalOutcome`) is the ONLY path that
-// writes the V1 mirror under flag-on; this test exercises that path,
+// Canonical publication authority is the ONLY positive-publication path that
+// writes the V1 mirror; this test exercises that path,
 // captures the exact mirror dict it ships to the storage layer, and
 // asserts the four parity invariants required by Task #1255 §2 + §4:
 //
@@ -28,6 +28,13 @@ import {
   __resetTerminalOutcomeV2FlagForTests,
   __setTerminalOutcomeV2FlagForTests,
 } from "../../server/lib/runtime/terminal-outcome/feature-flag";
+import {
+  buildTerminalDecisionEvidence,
+  decideCanonicalPublication,
+  persistCanonicalPublicationDecision,
+  type CandidateInventoryEntry,
+} from "../../server/lib/runtime/terminal-outcome/canonical-publication-decision";
+import { committedTerminalTruthReceipt } from "./terminal-truth-write-receipt-fixture";
 
 type CapturedAtomic = {
   mirror: Record<string, unknown>;
@@ -52,6 +59,7 @@ vi.mock("../../server/storage", () => ({
               | "preserve_and_mark_stale"
               | undefined) ?? "overwrite",
         });
+        return committedTerminalTruthReceipt(payload);
       },
     ),
     getSession: vi.fn(async () => null),
@@ -78,54 +86,61 @@ afterAll(() => {
 // Body must be ≥750 chars to satisfy the Task #1358 CERTIFIED/ADVISORY_OUTPUT_COLLAPSE floor
 // that checkPublicationStateInvariants and persistTerminalOutcome now enforce.
 const SUBSTANTIVE =
-  "Decision: launch in Q3. The primary risk is customer concentration above 35%, " +
-  "which creates revenue dependency on a single cohort. Recommended action: diversify " +
-  "the pipeline by month two with a Tier-2 prospect cadence targeting at least three " +
+  "My recommendation is to proceed with market expansion after the regulatory filing date is confirmed. " +
+  "The primary risk is excessive customer concentration, which creates revenue dependency on a single cohort. " +
+  "Diversify the pipeline during the opening sales cycle with a secondary prospect cadence targeting several " +
   "new accounts. This analysis is grounded in the constraint that burn rate exceeds " +
-  "projected inflow for Q4 if concentration does not decrease. Start today by " +
+  "projected inflow in the later planning period if concentration does not decrease. Start today by " +
   "scheduling the first pipeline review with the sales lead. " +
-  "Secondary consideration: the regulatory environment in two of the three target regions " +
-  "is shifting in ways that favour early movers. A Q3 launch positions the company ahead " +
-  "of the compliance window and creates a 6-month advantage over competitors who wait. " +
+  "Secondary consideration: the regulatory environment across multiple target regions " +
+  "is shifting in ways that favour early movers. Timely execution positions the company ahead " +
+  "of the compliance window and creates a meaningful advantage over competitors who wait. " +
   "Resource allocation for this initiative should be ring-fenced at the board level to " +
   "prevent mid-cycle reprioritisation from collapsing the timeline. The single most " +
   "important near-term action is confirming the regulatory filing date.";
 
-async function runFixture(overrides: Record<string, unknown> = {}) {
-  const { resolveTerminalOutcome } = await import(
-    "../../server/lib/runtime/terminal-outcome/resolve-terminal-outcome"
-  );
-  const { persistTerminalOutcome } = await import(
-    "../../server/lib/runtime/terminal-outcome/persist-terminal-outcome"
-  );
+function candidate(source: "synthesized_output" | "bounded_composite"): CandidateInventoryEntry {
+  return {
+    artifactId: `${source}:writer-parity`,
+    source,
+    body: SUBSTANTIVE,
+    bodyLength: SUBSTANTIVE.length,
+    semanticClass: source === "synthesized_output" ? "certified" : "bounded",
+    deliveryEligible: true,
+    exclusionReason: null,
+    isSafetyCompatible: true,
+    publicationRole: "final_answer",
+  };
+}
+
+async function runFixture(state: "certified" | "advisory" | "withheld") {
   const { storage } = await import("../../server/storage");
-  const outcome = resolveTerminalOutcome({
+  const evidence = buildTerminalDecisionEvidence({
     sessionId: 9999,
-    userInput: "Should we expand into the EU market in Q3 given current burn?",
-    standardOutput: SUBSTANTIVE,
-    synthesizedOutput: SUBSTANTIVE,
-    nowIso: "2026-05-02T00:00:00.000Z",
-    debugTraceId: "trace-parity",
-    ...overrides,
+    userInput: "Should we expand into the EU market given current burn?",
+    routeFamily: null,
+    candidateInventory:
+      state === "certified" ? [candidate("synthesized_output")]
+      : state === "advisory" ? [candidate("bounded_composite")]
+      : [],
+    synthesisAttempted: state === "certified",
+    synthesisStatus: state === "certified" ? "completed" : "skipped_with_reason",
+    providerAvailable: true,
+    missingCriticalInputs: state === "withheld" ? ["current regulatory filing date"] : [],
   });
-  const outcomeWithIntegrity = {
-    ...outcome,
-    truthIntegrityMetadata: {
-      chosenSource: "synth" as const,
-      candidateCount: 1,
-      reason: "synth_authoritative",
-    },
-  } as typeof outcome;
-  await persistTerminalOutcome(
+  const decision = decideCanonicalPublication(evidence);
+  expect(decision.publicationState).toBe(state);
+  await persistCanonicalPublicationDecision(
     storage as unknown as import("../../server/storage").IStorage,
-    outcomeWithIntegrity,
+    decision,
+    { sessionId: 9999 },
   );
-  return outcome;
+  return decision;
 }
 
 describe("Task #1255 §2 — V1↔V2 writer parity", () => {
   it("certified: V1 mirror fields are byte-identical to the V2 envelope", async () => {
-    const outcome = await runFixture();
+    const decision = await runFixture("certified");
     expect(captures).toHaveLength(1);
     const cap = captures[0];
     const v2 = cap.mirror.terminalOutcome as {
@@ -148,22 +163,12 @@ describe("Task #1255 §2 — V1↔V2 writer parity", () => {
     expect(cap.publicationState).toBe("certified");
 
     // Sanity — the resolver and the captured mirror share the same body.
-    expect(v2.finalAnswer).toContain("Decision: launch in Q3");
-    expect(outcome.publicationState).toBe("certified");
+    expect(v2.finalAnswer).toContain("My recommendation is to proceed");
+    expect(decision.publicationState).toBe("certified");
   });
 
   it("withheld (clarification): mirror still copies V2's withhold body verbatim", async () => {
-    await runFixture({
-      validators: [
-        {
-          id: "blocking_check",
-          status: "failed",
-          blocking: true,
-          severity: "withheld",
-          userCauseLine: "the answer depends on a fact we could not independently verify",
-        },
-      ],
-    });
+    await runFixture("withheld");
     expect(captures).toHaveLength(1);
     const cap = captures[0];
     const v2 = cap.mirror.terminalOutcome as {
@@ -176,17 +181,7 @@ describe("Task #1255 §2 — V1↔V2 writer parity", () => {
   });
 
   it("advisory: mirror copies V2 envelope body verbatim", async () => {
-    await runFixture({
-      validators: [
-        {
-          id: "supporting_check",
-          status: "failed",
-          blocking: true,
-          severity: "advisory",
-          userCauseLine: "Some supporting fields could not be verified.",
-        },
-      ],
-    });
+    await runFixture("advisory");
     expect(captures).toHaveLength(1);
     const cap = captures[0];
     const v2 = cap.mirror.terminalOutcome as {

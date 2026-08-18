@@ -97,7 +97,7 @@ export default function TermsPage() {
           Terms of Use
         </h1>
         <p className="text-sm text-white/40 mb-10">
-          Last updated: June 2026
+          Last updated: August 18, 2026
         </p>
 
         <div className="space-y-8 text-sm text-muted-foreground leading-relaxed">
@@ -118,9 +118,9 @@ export default function TermsPage() {
               protocol tier access, rate limits, and concurrency limits:
             </p>
             <ul className="list-disc list-inside space-y-1 text-muted-foreground ml-2">
-              <li><span className="text-foreground/70 font-bold">Spark</span>: Entry-level access with Lite and Standard protocol tiers</li>
-              <li><span className="text-foreground/70 font-bold">Arc</span>: Professional access including Lite, Standard, and Full protocol tiers</li>
-              <li><span className="text-foreground/70 font-bold">Resonance</span>: Complete access to all tiers including Verification</li>
+              <li><span className="text-foreground/70 font-bold">Spark</span>: Entry-level access to the Focused protocol tier</li>
+              <li><span className="text-foreground/70 font-bold">Arc</span>: Professional access to the Focused and Full Protocol tiers</li>
+              <li><span className="text-foreground/70 font-bold">Resonance</span>: Higher-volume access to the Focused and Full Protocol tiers</li>
             </ul>
             <p className="mt-3">
               Plan parameters including credit amounts, rate limits, and pricing may be adjusted
@@ -135,43 +135,37 @@ export default function TermsPage() {
               protocol tier used for each run:
             </p>
             <ul className="list-disc list-inside space-y-1 text-muted-foreground ml-2">
-              <li>Lite tier: 1 credit per run</li>
-              <li>Standard tier: 3 credits per run</li>
-              <li>Full tier: 5 credits per run</li>
-              <li>Verification tier: 8 credits per run</li>
+              <li>Focused tier: 2 credits per run</li>
+              <li>Full Protocol tier: 6 credits per run</li>
             </ul>
             <p className="mt-3">
-              Unused credits do not roll over to the next billing period. Credit allowances
-              reset at the beginning of each billing cycle.
+              Your available balance and current-period usage are shown in your account. New
+              subscription-period grants are added by the verified billing workflow; this release
+              does not automatically expire an existing positive credit balance.
             </p>
           </section>
 
           <section>
-            <h2 className="text-lg font-bold text-foreground/80 mb-3" data-testid="text-section-overage">4. Overage Billing</h2>
+            <h2 className="text-lg font-bold text-foreground/80 mb-3" data-testid="text-section-overage">4. Insufficient Credits</h2>
             <p className="mb-3">
-              When your monthly credit allowance is exhausted, additional runs will continue
-              to be processed. Overage credits are automatically charged to your PayPal account
-              at the per-credit rate associated with your plan:
+              Automatic overage charging is unavailable in this release. If your available
+              balance is lower than the selected run's credit cost, the run will not start and
+              no unattended PayPal charge or automatic credit grant will occur.
             </p>
-            <ul className="list-disc list-inside space-y-1 text-muted-foreground ml-2">
-              <li>Spark plan: Standard overage rate</li>
-              <li>Arc plan: Discounted overage rate</li>
-              <li>Resonance plan: Best available overage rate</li>
-            </ul>
             <p className="mt-3 text-amber-400/70">
-              By subscribing to any plan, you authorize automatic overage charges via PayPal
-              when your monthly credits are exhausted. You may set up usage alerts or contact
-              support to disable overage billing.
+              Paid top-ups are also unavailable in this release. To continue, contact support
+              or your account administrator to arrange a verified credit grant, then wait for
+              those credits to appear in your balance before submitting another run.
             </p>
           </section>
 
           <section>
             <h2 className="text-lg font-bold text-foreground/80 mb-3" data-testid="text-section-payment">5. Payment & Billing</h2>
             <p>
-              All payments are processed through PayPal. Subscription fees are billed monthly
-              in advance. Overage charges are billed at the end of each billing period or when
-              a threshold is reached. You are responsible for maintaining a valid PayPal account
-              and ensuring sufficient funds for both subscription and overage payments.
+              Public paid subscription, pass, and credit-pack activation is unavailable in this
+              release while exact payment settlement is being implemented. The service will not
+              initiate or capture a new payment through these disabled surfaces. Existing valid
+              charges and account arrangements remain subject to their original terms.
             </p>
           </section>
 
@@ -195,7 +189,7 @@ export default function TermsPage() {
             <p>
               We reserve the right to suspend or terminate your subscription for violations
               of these Terms, non-payment, or abuse of the service. In the event of
-              suspension, any outstanding overage charges remain due. You may cancel your
+              suspension, any valid charges from purchases already completed remain due. You may cancel your
               subscription at any time by contacting our support team; cancellation takes
               effect at the end of the current billing period.
             </p>
@@ -379,7 +373,7 @@ export default function TermsPage() {
                   />
                   <span className="text-xs text-muted-foreground group-hover:text-muted-foreground transition-colors">
                     I have read, understood, and agree to be bound by these Terms of Use, including
-                    the automatic overage billing provisions described in Section 4, the <Link href="/privacy" className="underline" style={{ color: "rgba(45,212,216,0.65)" }}>Privacy Policy</Link>, and the <Link href="/ai-disclosure" className="underline" style={{ color: "rgba(45,212,216,0.65)" }}>AI & Data Disclosure</Link>.
+                    the credit-balance provisions described in Section 4, the <Link href="/privacy" className="underline" style={{ color: "rgba(45,212,216,0.65)" }}>Privacy Policy</Link>, and the <Link href="/ai-disclosure" className="underline" style={{ color: "rgba(45,212,216,0.65)" }}>AI & Data Disclosure</Link>.
                   </span>
                 </label>
 

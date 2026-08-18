@@ -850,6 +850,9 @@ export async function executePhase(
     _phaseAttemptId,
     _executionRunId,
     1,
+    undefined,
+    ctx.executionPlanId,
+    ctx.executionPlanRevision,
   );
   if (!phaseAuditWritten && ctx.capturedGeneration !== undefined) {
     throw new SessionExecutionFenceLostError(

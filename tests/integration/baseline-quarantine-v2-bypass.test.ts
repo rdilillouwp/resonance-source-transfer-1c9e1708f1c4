@@ -431,15 +431,12 @@ describe("Task #1066 — baseline-quarantine V2 bypass (HTTP guards)", () => {
   });
 
   // ─────────────────────────────────────────────────────────────────────
-  // V2 flag OFF — mutual-exclusion invariant pinned end-to-end. Even if
-  // a row carries the V2 lock marker AND a V2 publicationState (which
-  // would normally bypass), the quarantine MUST still fire when the
-  // runtime flag is off. This protects the legacy/V2 mutual-exclusion
-  // contract from a future regression where someone "softens" the
-  // bypass to ignore the flag.
+  // Retired V2 flag OFF request — canonical authority remains active.
+  // A stale disable value must not hide a canonical terminal result by
+  // reactivating the baseline quarantine on either public projection.
   // ─────────────────────────────────────────────────────────────────────
-  describe("V2 flag OFF (mutual-exclusion invariant)", () => {
-    it("/view: lock+publicationState present but V2 flag OFF → 409 still fires", async () => {
+  describe("retired V2 flag OFF request (canonical authority invariant)", () => {
+    it("/view: lock+publicationState present and V2 flag OFF requested → canonical result remains visible", async () => {
       const sessionId = await buildFixture({
         publicationState: "certified",
         withV2LockMarker: true,
@@ -452,16 +449,14 @@ describe("Task #1066 — baseline-quarantine V2 bypass (HTTP guards)", () => {
           .get(`/api/public/session/${sessionId}/view`)
           .set("Cookie", adminCookie);
 
-        expect(res.status).toBe(409);
-        expect(
-          (res.body as { quarantineReason?: string }).quarantineReason,
-        ).toBe("baseline_missing_unclassified");
+        expect(res.status).toBe(200);
+        expect((res.body as { quarantineReason?: string }).quarantineReason).toBeUndefined();
       } finally {
         __setTerminalOutcomeV2FlagForTests(true);
       }
     });
 
-    it("/status: lock+publicationState present but V2 flag OFF → 409 still fires", async () => {
+    it("/status: lock+publicationState present and V2 flag OFF requested → canonical result remains visible", async () => {
       const sessionId = await buildFixture({
         publicationState: "certified",
         withV2LockMarker: true,
@@ -474,10 +469,8 @@ describe("Task #1066 — baseline-quarantine V2 bypass (HTTP guards)", () => {
           .get(`/api/public/status/${sessionId}`)
           .set("Cookie", publicSessionCookie);
 
-        expect(res.status).toBe(409);
-        expect(
-          (res.body as { quarantineReason?: string }).quarantineReason,
-        ).toBe("baseline_missing_unclassified");
+        expect(res.status).toBe(200);
+        expect((res.body as { quarantineReason?: string }).quarantineReason).toBeUndefined();
       } finally {
         __setTerminalOutcomeV2FlagForTests(true);
       }

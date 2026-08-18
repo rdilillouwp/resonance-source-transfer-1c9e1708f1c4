@@ -100,6 +100,10 @@ export interface PhaseExecutionContext {
    * Optional so existing callers without generation tracking compile unchanged.
    */
   capturedGeneration?: number;
+  /** Exact sealed-plan scope captured with the phase execution ticket. */
+  executionPlanId?: string;
+  /** Monotonic revision paired with executionPlanId (legacy sealed plans = 1). */
+  executionPlanRevision?: number;
   /**
    * Task #2504 — set to true the first time a rate-limit 429 fires on the
    * managed (server-side) key for this phase execution context. When true,

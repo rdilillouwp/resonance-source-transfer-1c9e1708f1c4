@@ -8,8 +8,10 @@ import type { DeletionSummary } from "../../server/storage";
 const mockExecute  = vi.fn();
 const mockInsert   = vi.fn();
 const mockDelete   = vi.fn();
+const mockTxExecute = vi.fn();
 
 const mockTx = {
+  execute: mockTxExecute,
   insert: () => ({ values: mockInsert }),
   delete: () => ({ where: mockDelete }),
 };
@@ -57,6 +59,13 @@ function makeCountRow(overrides: Partial<Record<string, number>> = {}): Record<s
   return { ...zero, ...overrides };
 }
 
+function setCountResult(row: Record<string, number>, financialRows: unknown[] = []): void {
+  mockExecute.mockReset();
+  mockExecute
+    .mockResolvedValueOnce({ rows: [row] })
+    .mockResolvedValue({ rows: financialRows });
+}
+
 // ---------------------------------------------------------------------------
 // Tests
 // ---------------------------------------------------------------------------
@@ -66,7 +75,11 @@ describe("deleteSessionSafely", () => {
 
   beforeEach(async () => {
     vi.clearAllMocks();
-    mockExecute.mockResolvedValue({ rows: [makeCountRow()] });
+    setCountResult(makeCountRow());
+    mockTxExecute.mockReset();
+    mockTxExecute
+      .mockResolvedValueOnce({ rows: [{ id: 1 }] })
+      .mockResolvedValue({ rows: [] });
     mockInsert.mockResolvedValue([]);
     mockDelete.mockResolvedValue([]);
     mockDb.transaction.mockImplementation(async (fn: (tx: typeof mockTx) => Promise<void>) => fn(mockTx));
@@ -77,9 +90,7 @@ describe("deleteSessionSafely", () => {
   // ── Preview mode ────────────────────────────────────────────────────────
 
   it("preview=true returns a DeletionSummary with deleted=false and does not call db.transaction", async () => {
-    mockExecute.mockResolvedValue({
-      rows: [makeCountRow({ phase_executions: 5, audit_logs: 12, source_documents: 3 })],
-    });
+    setCountResult(makeCountRow({ phase_executions: 5, audit_logs: 12, source_documents: 3 }));
 
     const summary = await storage.deleteSessionSafely(42, { preview: true });
 
@@ -93,7 +104,7 @@ describe("deleteSessionSafely", () => {
   });
 
   it("preview mode returns no restrictedBy when all RESTRICT counts are zero", async () => {
-    mockExecute.mockResolvedValue({ rows: [makeCountRow()] });
+    setCountResult(makeCountRow());
     const summary = await storage.deleteSessionSafely(1, { preview: true });
     expect(summary.restrictedBy).toBeUndefined();
   });
@@ -101,9 +112,7 @@ describe("deleteSessionSafely", () => {
   // ── RESTRICT detection ───────────────────────────────────────────────────
 
   it("preview mode populates restrictedBy when decision_proof_objects > 0", async () => {
-    mockExecute.mockResolvedValue({
-      rows: [makeCountRow({ decision_proof_objects: 2 })],
-    });
+    setCountResult(makeCountRow({ decision_proof_objects: 2 }));
     const summary = await storage.deleteSessionSafely(99, { preview: true });
     expect(summary.restrictedBy).toContain("decision_proof_objects");
     expect(summary.counts.decisionProofObjects).toBe(2);
@@ -111,13 +120,11 @@ describe("deleteSessionSafely", () => {
   });
 
   it("preview mode populates restrictedBy when multiple RESTRICT tables have rows", async () => {
-    mockExecute.mockResolvedValue({
-      rows: [makeCountRow({
+    setCountResult(makeCountRow({
         decision_certificates: 1,
         enterprise_audit_entries: 3,
         falsifiability_records: 7,
-      })],
-    });
+      }));
     const summary = await storage.deleteSessionSafely(100, { preview: true });
     expect(summary.restrictedBy).toContain("decision_certificates");
     expect(summary.restrictedBy).toContain("enterprise_audit_entries");
@@ -128,9 +135,7 @@ describe("deleteSessionSafely", () => {
   // ── Successful deletion ─────────────────────────────────────────────────
 
   it("actual delete (no preview) calls db.transaction and returns deleted=true", async () => {
-    mockExecute.mockResolvedValue({
-      rows: [makeCountRow({ phase_executions: 3, output_bundles: 1 })],
-    });
+    setCountResult(makeCountRow({ phase_executions: 3, output_bundles: 1 }));
 
     const summary = await storage.deleteSessionSafely(7);
 
@@ -143,7 +148,7 @@ describe("deleteSessionSafely", () => {
   });
 
   it("actual delete emits an audit log row inside the transaction before the DELETE", async () => {
-    mockExecute.mockResolvedValue({ rows: [makeCountRow()] });
+    setCountResult(makeCountRow());
     const callOrder: string[] = [];
     mockInsert.mockImplementation(async () => { callOrder.push("insert"); return []; });
     mockDelete.mockImplementation(async () => { callOrder.push("delete"); return []; });
@@ -155,9 +160,7 @@ describe("deleteSessionSafely", () => {
   });
 
   it("actual delete preserves restrictedBy in summary even when deletion proceeds (non-blocking scenario)", async () => {
-    mockExecute.mockResolvedValue({
-      rows: [makeCountRow({ decision_proof_objects: 1 })],
-    });
+    setCountResult(makeCountRow({ decision_proof_objects: 1 }));
     const summary = await storage.deleteSessionSafely(200);
     expect(summary.restrictedBy).toContain("decision_proof_objects");
     expect(summary.deleted).toBe(true);
@@ -166,7 +169,7 @@ describe("deleteSessionSafely", () => {
   // ── Error propagation ───────────────────────────────────────────────────
 
   it("propagates FK violation from db.transaction (RESTRICT enforcement by DB)", async () => {
-    mockExecute.mockResolvedValue({ rows: [makeCountRow()] });
+    setCountResult(makeCountRow());
     const fkError = Object.assign(new Error("foreign key violation"), { code: "23503" });
     mockDb.transaction.mockRejectedValueOnce(fkError);
 
@@ -181,7 +184,7 @@ describe("deleteSessionSafely", () => {
   // ── DeletionSummary shape ───────────────────────────────────────────────
 
   it("DeletionSummary counts include all 48 expected keys", async () => {
-    mockExecute.mockResolvedValue({ rows: [makeCountRow()] });
+    setCountResult(makeCountRow());
     const summary = await storage.deleteSessionSafely(500, { preview: true });
     const keys = Object.keys(summary.counts);
     expect(keys).toHaveLength(48);
@@ -193,7 +196,7 @@ describe("deleteSessionSafely", () => {
   });
 
   it("all count values default to 0 when DB returns nulls", async () => {
-    mockExecute.mockResolvedValue({ rows: [{}] });
+    setCountResult({});
     const summary = await storage.deleteSessionSafely(600, { preview: true });
     for (const val of Object.values(summary.counts)) {
       expect(val).toBe(0);

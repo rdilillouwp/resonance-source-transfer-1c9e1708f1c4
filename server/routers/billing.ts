@@ -4,12 +4,119 @@ import { z } from "zod";
 import { storage } from "../storage";
 import { db } from "../db";
 import { sql, eq } from "drizzle-orm";
-import { auditLogs, creditsLedger, organizations, type InsertCreditPack, type BillingApiKey, type Organization } from "@shared/schema";
+import { auditLogs, creditsLedger, organizations, type InsertCreditPack, type BillingApiKey, type Organization, type Session } from "@shared/schema";
 import { requireAdminToken, requireSessionToken, logApiError, getSessionToken } from "../lib/http/helpers";
-import { isPaypalConfigured, createOrder, captureOrder, checkPaypalHealth, validateCapturedAmount, createSubscription, getSubscriptionStatus, chargeVaultedPayment } from "../lib/paypal-service";
-import { ALLOWED_TIER_SLUGS } from "../../shared/protocol-tiers";
+import { isPaypalConfigured, createOrder, captureOrder, checkPaypalHealth, validateCapturedAmount, createSubscription, getSubscriptionStatus } from "../lib/paypal-service";
+import { ALLOWED_TIER_SLUGS, isPositiveSafeCreditCost } from "../../shared/protocol-tiers";
+import {
+  PAID_BILLING_DISABLED_CODE,
+  PAID_BILLING_SETTLEMENT_ENABLED,
+} from "../lib/billing-release-policy";
+import {
+  resolveCanonicalPublicDelivery,
+  type CanonicalPublicDeliveryResult,
+} from "../lib/runtime/canonical-public-delivery";
 
 const router = Router();
+
+export type VerificationBundlePublicationAuthority =
+  | {
+      kind: "deliverable";
+      verificationStatus: "certified" | "advisory";
+      publicationState: "certified" | "advisory";
+      publicationId: string;
+      publicationBodySha256: string;
+    }
+  | {
+      kind: "non_delivery";
+      verificationStatus: "withheld" | "failed" | "pending";
+      publicationState: "withheld" | "failed" | null;
+      publicationId: null;
+      publicationBodySha256: null;
+    }
+  | {
+      kind: "integrity_error";
+      verificationStatus: "unavailable";
+      publicationState: null;
+      publicationId: null;
+      publicationBodySha256: null;
+      reason: string;
+    };
+
+/**
+ * Resolve the immutable publication binding behind a public verification
+ * bundle. Session columns are descriptive only; they cannot independently
+ * create a certified/advisory attestation.
+ */
+export async function resolveVerificationBundlePublicationAuthority(
+  session: Session,
+): Promise<VerificationBundlePublicationAuthority> {
+  const activePublication = await storage.getActivePublicationRecord(session.id);
+  const delivery: CanonicalPublicDeliveryResult = resolveCanonicalPublicDelivery(
+    session,
+    activePublication,
+  );
+
+  if (delivery.kind === "deliverable") {
+    return {
+      kind: "deliverable",
+      verificationStatus: delivery.publicationState,
+      publicationState: delivery.publicationState,
+      publicationId: delivery.publicationId,
+      publicationBodySha256: delivery.bodySha256,
+    };
+  }
+
+  if (delivery.kind === "integrity_error") {
+    return {
+      kind: "integrity_error",
+      verificationStatus: "unavailable",
+      publicationState: null,
+      publicationId: null,
+      publicationBodySha256: null,
+      reason: delivery.reason,
+    };
+  }
+
+  const publicationState = delivery.publicationState === "withheld"
+    ? "withheld" as const
+    : delivery.publicationState === "failed"
+      ? "failed" as const
+      : null;
+  const verificationStatus = publicationState === "withheld"
+    ? "withheld" as const
+    : publicationState === "failed"
+      || ["failed", "hardlocked", "hardlocked_reviewable", "knowledge_gap"]
+        .includes(session.status ?? "")
+      ? "failed" as const
+      : "pending" as const;
+
+  return {
+    kind: "non_delivery",
+    verificationStatus,
+    publicationState,
+    publicationId: null,
+    publicationBodySha256: null,
+  };
+}
+
+function sendVerificationBundleIntegrityFailure(
+  res: { status: (status: number) => { json: (body: unknown) => unknown } },
+  sessionId: number,
+  reason: string,
+) {
+  logRoute(
+    "error",
+    `[PUBLIC-VERIFICATION-BUNDLE] Session ${sessionId}: publication integrity failure (${reason})`,
+  );
+  return res.status(409).json({
+    verificationStatus: "unavailable",
+    publicationState: null,
+    publicationId: null,
+    publicationBodySha256: null,
+    message: "Verification bundle unavailable because the publication record could not be validated.",
+  });
+}
 
 type PendingOrder = {
   tier: string;
@@ -129,6 +236,8 @@ router.get("/api/admin/paypal/status", async (req, res) => {
       configured: isPaypalConfigured(),
       webhookIdConfigured: !!process.env.PAYPAL_WEBHOOK_ID,
       failedTerminalCount,
+      automaticOverageCaptureEnabled: false,
+      overageCaptureStatus: "disabled_unverified_vault_provenance",
     });
   } catch (err: unknown) {
     logApiError(req, err);
@@ -170,6 +279,12 @@ router.post("/api/admin/paypal-capture-attempts/:id/retry", async (req, res) => 
     }
     if (err instanceof Error && err.message.includes("already completed")) {
       return res.status(422).json({ message: err.message });
+    }
+    if (err instanceof Error && err.message.includes("[OVERAGE_CAPTURE_DISABLED]")) {
+      return res.status(423).json({
+        code: "OVERAGE_CAPTURE_DISABLED",
+        message: "Automatic and manual overage capture are disabled pending provider reconciliation.",
+      });
     }
     logApiError(req, err);
     res.status(500).json({ message: "Internal server error." });
@@ -290,8 +405,8 @@ router.post("/api/admin/billing/orgs/:id/credits", async (req, res) => {
     }
     const { amount, reason } = req.body;
     const parsedAmount = parseFloat(String(amount));
-    if (!Number.isFinite(parsedAmount) || parsedAmount === 0) {
-      return res.status(400).json({ message: "Amount must be a non-zero number" });
+    if (!Number.isFinite(parsedAmount) || parsedAmount <= 0) {
+      return res.status(400).json({ message: "Amount must be a positive number; live debit adjustments are disabled" });
     }
     if (!reason?.trim()) {
       return res.status(400).json({ message: "Reason is required" });
@@ -341,11 +456,15 @@ router.post("/api/admin/billing/tiers", async (req, res) => {
     if (!resolvedSlug || !phaseRange?.trim()) {
       return res.status(400).json({ message: "slug and phaseRange are required" });
     }
+    const parsedCreditCost = Number(creditCost);
+    if (!isPositiveSafeCreditCost(parsedCreditCost)) {
+      return res.status(400).json({ message: "creditCost must be a positive safe integer" });
+    }
     const tier = await storage.upsertProtocolTier({
       slug: resolvedSlug,
       name: resolvedName || resolvedSlug,
       phaseRange: phaseRange.trim(),
-      creditCost: parseInt(String(creditCost ?? "1"), 10) || 1,
+      creditCost: parsedCreditCost,
     });
     res.json(tier);
   } catch (err: unknown) {
@@ -515,53 +634,12 @@ router.get("/api/public/subscription-plans", async (_req, res) => {
 });
 
 async function activateSubscription(orgId: number, planSlug: string, paypalOrderId?: string): Promise<{ org: any; plan: any }> {
-  const plan = await storage.getSubscriptionPlanBySlug(planSlug);
-  if (!plan) throw new Error("Plan not found.");
-
-  try {
-    const updated = await db.transaction(async (tx) => {
-      const [orgRow] = await tx.update(organizations).set({
-        subscriptionPlanSlug: planSlug,
-        termsAcceptedAt: new Date(),
-        currentPeriodStart: new Date(),
-        monthlyCreditsUsed: 0,
-        overageChargesAccrued: "0",
-        ...(paypalOrderId ? { paypalSubscriptionId: paypalOrderId } : {}),
-      }).where(eq(organizations.id, orgId)).returning();
-
-      await tx.insert(creditsLedger).values({
-        orgId,
-        amount: String(plan.monthlyCredits),
-        type: "subscription_grant",
-        description: `Monthly credit grant for ${plan.name} plan${paypalOrderId ? ` (PayPal: ${paypalOrderId})` : ""}`,
-      });
-
-      await tx.insert(auditLogs).values({
-        sessionId: null,
-        action: "subscription_activated",
-        details: { orgId, planSlug, planName: plan.name, monthlyCredits: plan.monthlyCredits, monthlyPrice: plan.monthlyPrice, paypalOrderId: paypalOrderId || null },
-      });
-
-      return orgRow;
-    });
-
-    return { org: updated, plan };
-  } catch (dbErr: any) {
-    logRoute("error", `[payment] DB transaction failed for subscription activation (orgId=${orgId}, plan=${planSlug}, paypal=${paypalOrderId}):` + " " + (dbErr.message instanceof Error ? dbErr.message.message : String(dbErr.message)));
-    await storage.createAuditLog({
-      sessionId: null,
-      action: "payment_activation_failed",
-      details: {
-        orgId,
-        planSlug,
-        paypalOrderId: paypalOrderId || null,
-        error: dbErr.message,
-        context: "Database transaction failed after PayPal capture succeeded. Manual resolution required.",
-        timestamp: new Date().toISOString(),
-      },
-    });
-    throw new Error("Subscription activation failed. Your payment was received but the account upgrade could not be completed. Please contact support for assistance.");
-  }
+  void orgId;
+  void planSlug;
+  void paypalOrderId;
+  throw new Error(
+    `[${PAID_BILLING_DISABLED_CODE}] Paid activation requires an exact durable payment-to-ledger receipt.`,
+  );
 }
 
 router.post("/api/public/accept-terms", async (req, res) => {
@@ -614,6 +692,12 @@ router.get("/api/public/terms-status", async (req, res) => {
 router.post("/api/public/subscribe", async (req, res) => {
   try {
     if (!(await requireSessionToken(req, res))) return;
+    if (!PAID_BILLING_SETTLEMENT_ENABLED) {
+      return res.status(423).json({
+        code: PAID_BILLING_DISABLED_CODE,
+        message: "Paid subscriptions and passes are unavailable until exact payment settlement is enabled.",
+      });
+    }
     const token = getSessionToken(req) as string;
     const userSession = await storage.getUserSessionByToken(token);
     if (!userSession) {
@@ -777,6 +861,12 @@ router.post("/api/public/subscribe", async (req, res) => {
 router.post("/api/public/subscribe/capture", async (req, res) => {
   try {
     if (!(await requireSessionToken(req, res))) return;
+    if (!PAID_BILLING_SETTLEMENT_ENABLED) {
+      return res.status(423).json({
+        code: PAID_BILLING_DISABLED_CODE,
+        message: "Paid capture is disabled; no payment or credit grant was attempted.",
+      });
+    }
     const token = getSessionToken(req) as string;
     const userSession = await storage.getUserSessionByToken(token);
     if (!userSession) {
@@ -972,7 +1062,29 @@ router.get("/api/public/my-subscription", async (req, res) => {
     if (!status) {
       return res.json({ subscribed: false });
     }
-    return res.json({ subscribed: true, ...status });
+    const publicOrg = {
+      id: status.org.id,
+      name: status.org.name,
+      subscriptionPlanSlug: status.org.subscriptionPlanSlug,
+      billingMode: status.org.billingMode,
+      termsAcceptedAt: status.org.termsAcceptedAt,
+      monthlyCreditsUsed: status.org.monthlyCreditsUsed,
+      overageChargesAccrued: status.org.overageChargesAccrued,
+      currentPeriodStart: status.org.currentPeriodStart,
+      // Automatic capture is not effective authority in this release. Never
+      // expose the stored vault token or echo a stale legacy opt-in as usable.
+      autoOverageEnabled: false,
+      effectiveHasChargeAuthority: false,
+      overageCaptureStatus: "disabled_unverified_vault_provenance",
+    };
+    return res.json({
+      subscribed: true,
+      org: publicOrg,
+      plan: status.plan,
+      creditsBalance: status.creditsBalance,
+      monthlyCreditsUsed: status.monthlyCreditsUsed,
+      overageChargesAccrued: status.overageChargesAccrued,
+    });
   } catch (err: unknown) {
     logRoute("error", "[PUBLIC] Error fetching subscription:" + " " + (err instanceof Error ? err.message : String(err)));
     res.status(500).json({ message: "Internal server error." });
@@ -1004,6 +1116,14 @@ router.get("/api/public/verification-bundle/:sessionId", async (req, res) => {
     if (session.userSessionId !== userSession.id) {
       return res.status(403).json({ message: "Session does not belong to your account." });
     }
+    const publicationAuthority = await resolveVerificationBundlePublicationAuthority(session);
+    if (publicationAuthority.kind === "integrity_error") {
+      return sendVerificationBundleIntegrityFailure(
+        res,
+        sessionId,
+        publicationAuthority.reason,
+      );
+    }
     const auditRecords = await storage.getAuditLogs();
     // Allowlist of safe detail keys — only these fields may be included in the
     // public-safe audit summary; any key not explicitly listed is excluded.
@@ -1011,8 +1131,8 @@ router.get("/api/public/verification-bundle/:sessionId", async (req, res) => {
       "action", "stage", "context", "reason", "status", "result",
       "phase", "phaseName", "phaseId", "duration", "attempt",
       "confidence", "credibility", "coverageScore", "qualityScore",
-      "withholdReason", "terminationReason", "publicationState",
-      "outputStatus", "finalStatus", "error", "timestamp", "orgId",
+      "withholdReason", "terminationReason",
+      "error", "timestamp", "orgId",
     ]);
     const sessionAuditLogs = auditRecords
       .filter(log => log.sessionId === sessionId)
@@ -1034,17 +1154,14 @@ router.get("/api/public/verification-bundle/:sessionId", async (req, res) => {
       sessionId,
       runId,
       status: session.status,
-      publicationState: session.publicationState,
-      outputStatus: session.outputStatus,
-      finalStatus: session.finalStatus,
-      // Verification state: certified/advisory/withheld classification
-      verificationStatus: session.publicationState === "certified"
-        ? "certified"
-        : session.publicationState === "advisory"
-          ? "advisory"
-          : session.publicationState === "withheld" || session.finalStatus === "withheld"
-            ? "withheld"
-            : session.status === "completed" ? "delivered" : "pending",
+      publicationState: publicationAuthority.publicationState,
+      publicationId: publicationAuthority.publicationId,
+      publicationBodySha256: publicationAuthority.publicationBodySha256,
+      outputStatus: publicationAuthority.kind === "deliverable" ? session.outputStatus : null,
+      finalStatus: publicationAuthority.kind === "deliverable" ? session.finalStatus : null,
+      // Positive verification states exist only when the immutable publication
+      // and terminal receipt resolved to the same exact body.
+      verificationStatus: publicationAuthority.verificationStatus,
       withholdReason: session.withholdReason ?? null,
       terminationReason: (session as Record<string, unknown>).terminationReason as string | null ?? null,
       // Routing context (safe to expose — no user content)
@@ -1088,13 +1205,21 @@ router.get("/api/public/verification-bundle/:sessionId/download", async (req, re
     if (session.userSessionId !== userSession.id) {
       return res.status(403).json({ message: "Session does not belong to your account." });
     }
+    const publicationAuthority = await resolveVerificationBundlePublicationAuthority(session);
+    if (publicationAuthority.kind === "integrity_error") {
+      return sendVerificationBundleIntegrityFailure(
+        res,
+        sessionId,
+        publicationAuthority.reason,
+      );
+    }
     const auditRecords = await storage.getAuditLogs();
     const SAFE_DOWNLOAD_DETAIL_KEYS = new Set([
       "action", "stage", "context", "reason", "status", "result",
       "phase", "phaseName", "phaseId", "duration", "attempt",
       "confidence", "credibility", "coverageScore", "qualityScore",
-      "withholdReason", "terminationReason", "publicationState",
-      "outputStatus", "finalStatus", "error", "timestamp", "orgId",
+      "withholdReason", "terminationReason",
+      "error", "timestamp", "orgId",
     ]);
     const sessionAuditLogs = auditRecords
       .filter(log => log.sessionId === sessionId)
@@ -1113,9 +1238,12 @@ router.get("/api/public/verification-bundle/:sessionId/download", async (req, re
       sessionId,
       exportedAt: new Date().toISOString(),
       status: session.status,
-      publicationState: session.publicationState,
-      outputStatus: session.outputStatus,
-      finalStatus: session.finalStatus,
+      publicationState: publicationAuthority.publicationState,
+      publicationId: publicationAuthority.publicationId,
+      publicationBodySha256: publicationAuthority.publicationBodySha256,
+      verificationStatus: publicationAuthority.verificationStatus,
+      outputStatus: publicationAuthority.kind === "deliverable" ? session.outputStatus : null,
+      finalStatus: publicationAuthority.kind === "deliverable" ? session.finalStatus : null,
       createdAt: session.createdAt?.toISOString() ?? null,
       finalizationClaimedAt: session.finalizationClaimedAt?.toISOString() ?? null,
       auditSummary: sessionAuditLogs.slice(-50),
@@ -1152,39 +1280,33 @@ router.patch("/api/public/overage-consent", async (req, res) => {
     if (!myOrg) {
       return res.status(404).json({ message: "No organization found for this session." });
     }
-    if (!myOrg.subscriptionPlanSlug) {
-      return res.status(400).json({ message: "You must have an active subscription to manage overage consent." });
-    }
-    if (myOrg.billingMode === "pass") {
-      return res.status(400).json({ message: "Overage is not available for 30-day passes. Upgrade to a monthly subscription." });
-    }
-    // Enabling auto-overage requires a valid vault token to ensure overages can be charged.
     if (parsed.data.autoOverageEnabled) {
-      const vaultToken = parsed.data.approvedVaultToken ?? myOrg.approvedVaultToken;
-      if (!vaultToken) {
-        return res.status(400).json({
-          message: "A valid vaulted payment instrument is required to enable automatic overage. Please add a payment method first.",
-          requiresVaultToken: true,
-        });
-      }
+      return res.status(423).json({
+        code: "OVERAGE_CAPTURE_DISABLED",
+        message: "Automatic overage cannot be enabled until vaulted-payment consent is re-established.",
+        effectiveAutoOverageEnabled: false,
+        effectiveHasChargeAuthority: false,
+      });
     }
     await storage.updateOrganizationSubscription(myOrg.id, {
-      autoOverageEnabled: parsed.data.autoOverageEnabled,
-      ...(parsed.data.approvedVaultToken ? { approvedVaultToken: parsed.data.approvedVaultToken } : {}),
-      // Disabling overage clears the vault token
-      ...(!parsed.data.autoOverageEnabled ? { approvedVaultToken: null } : {}),
+      autoOverageEnabled: false,
+      approvedVaultToken: null,
     });
     await storage.createAuditLog({
       sessionId: null,
       action: "overage_consent_updated",
       details: {
         orgId: myOrg.id,
-        autoOverageEnabled: parsed.data.autoOverageEnabled,
-        hasVaultToken: parsed.data.autoOverageEnabled ? true : false,
+        autoOverageEnabled: false,
+        hasVaultToken: false,
         timestamp: new Date().toISOString(),
       },
     });
-    return res.json({ success: true, autoOverageEnabled: parsed.data.autoOverageEnabled });
+    return res.json({
+      success: true,
+      autoOverageEnabled: false,
+      effectiveHasChargeAuthority: false,
+    });
   } catch (err: unknown) {
     logRoute("error", "PATCH /api/public/overage-consent error:" + " " + (err instanceof Error ? err.message : String(err)));
     res.status(500).json({ message: "Internal server error." });
@@ -1221,96 +1343,26 @@ router.post("/api/public/credit-gate", async (req, res) => {
     if (balance >= creditCost) {
       return res.json({ ok: true, creditBalance: balance, creditCost });
     }
-    // Credits are insufficient — check if auto-overage can cover the gap.
+    // Automatic overage is fail-closed for this release. The stored vault token
+    // has no durable provider setup/consent provenance, so this endpoint cannot
+    // safely create a replayable unattended charge or grant credits.
     const creditsNeeded = creditCost - balance;
-    const autoOverageEnabled = myOrg.autoOverageEnabled ?? false;
-    const hasVaultToken = Boolean(myOrg.approvedVaultToken);
-    const isPass = myOrg.billingMode === "pass";
-    // Hard-stop conditions: overage is off, no vault token, or this is a pass (no overage for passes)
-    if (!autoOverageEnabled || !hasVaultToken || isPass) {
-      return res.status(402).json({
-        ok: false,
-        hardStop: true,
-        creditBalance: balance,
-        creditCost,
-        creditsNeeded,
-        reason: isPass
-          ? "Your 30-day pass does not support automatic overage. Purchase a new pass or upgrade to a subscription."
-          : !autoOverageEnabled
-            ? "You don't have enough credits for this analysis. Enable automatic overage in account settings, or purchase a credit top-up."
-            : "A vaulted payment method is required for automatic overage. Add a payment method in account settings.",
-        topUpUrl: "/billing?action=topup",
-        autoOverageEnabled,
-        hasVaultToken,
-      });
-    }
-    // Auto-overage is enabled and vault token is present — charge the vault and grant credits.
-    // Requirement: charge must succeed before credits are granted; charge failure is a hard stop.
-    const plan = myOrg.subscriptionPlanSlug
-      ? await storage.getSubscriptionPlanBySlug(myOrg.subscriptionPlanSlug)
-      : null;
-    const overageRate = plan ? parseFloat(plan.overageRate ?? "1.0000") : 1.0;
-    const chargeAmount = (creditsNeeded * overageRate).toFixed(2);
-    if (!isPaypalConfigured()) {
-      // PayPal not configured — fail-closed (cannot charge overage without payment processor)
-      return res.status(402).json({
-        ok: false,
-        hardStop: true,
-        creditBalance: balance,
-        creditCost,
-        creditsNeeded,
-        reason: "Payment processor not configured. Please contact support to top up your credits.",
-        topUpUrl: "/billing?action=topup",
-      });
-    }
-    const chargeResult = await chargeVaultedPayment(
-      myOrg.approvedVaultToken!,
-      chargeAmount,
-      `Overage: ${creditsNeeded} credit(s) at ${plan?.name ?? "plan"} rate`,
-    );
-    if (!chargeResult || !chargeResult.success) {
-      await storage.createAuditLog({
-        sessionId: null,
-        action: "overage_charge_failed",
-        details: {
-          orgId: myOrg.id,
-          creditsNeeded,
-          chargeAmount,
-          reason: chargeResult?.reason ?? "null_response",
-          timestamp: new Date().toISOString(),
-        },
-      });
-      return res.status(402).json({
-        ok: false,
-        hardStop: true,
-        creditBalance: balance,
-        creditCost,
-        creditsNeeded,
-        reason: "Overage charge failed. Please update your payment method or purchase a credit top-up.",
-        topUpUrl: "/billing?action=topup",
-        chargeFailureReason: chargeResult?.reason,
-      });
-    }
-    // Charge succeeded — grant the overage credits before returning
-    await storage.addCredits(myOrg.id, String(creditsNeeded), `Overage grant: ${creditsNeeded} credit(s), charged $${chargeAmount} (capture: ${chargeResult.captureId ?? "n/a"})`);
-    await storage.createAuditLog({
-      sessionId: null,
-      action: "overage_credits_granted",
-      details: {
-        orgId: myOrg.id,
-        creditsGranted: creditsNeeded,
-        chargeAmount,
-        captureId: chargeResult.captureId ?? null,
-        timestamp: new Date().toISOString(),
-      },
-    });
-    return res.json({
-      ok: true,
-      creditBalance: balance + creditsNeeded,
+    const configuredLegacyState = {
+      autoOverageEnabled: myOrg.autoOverageEnabled ?? false,
+      hasVaultToken: Boolean(myOrg.approvedVaultToken),
+    };
+    return res.status(402).json({
+      ok: false,
+      hardStop: true,
+      creditBalance: balance,
       creditCost,
-      creditsGranted: creditsNeeded,
-      overageCharged: chargeAmount,
-      captureId: chargeResult.captureId,
+      creditsNeeded,
+      reason: "Automatic overage and paid top-ups are disabled. Contact support to arrange verified credits before starting this analysis.",
+      topUpUrl: null,
+      overageDisabled: true,
+      effectiveAutoOverageEnabled: false,
+      effectiveHasChargeAuthority: false,
+      configuredLegacyState,
     });
   } catch (err: unknown) {
     logRoute("error", "POST /api/public/credit-gate error:" + " " + (err instanceof Error ? err.message : String(err)));
@@ -1321,6 +1373,12 @@ router.post("/api/public/credit-gate", async (req, res) => {
 router.post("/api/billing/subscribe", async (req, res) => {
   try {
     if (!(await requireAdminToken(req, res))) return;
+    if (!PAID_BILLING_SETTLEMENT_ENABLED) {
+      return res.status(423).json({
+        code: PAID_BILLING_DISABLED_CODE,
+        message: "Paid subscription settlement is disabled for this release.",
+      });
+    }
     const schema = z.object({
       orgId: z.number().int().positive(),
       planSlug: z.string().min(1),
@@ -1388,6 +1446,12 @@ router.post("/api/billing/subscribe", async (req, res) => {
 router.post("/api/billing/subscribe/capture", async (req, res) => {
   try {
     if (!(await requireAdminToken(req, res))) return;
+    if (!PAID_BILLING_SETTLEMENT_ENABLED) {
+      return res.status(423).json({
+        code: PAID_BILLING_DISABLED_CODE,
+        message: "Paid capture is disabled; no activation or grant was attempted.",
+      });
+    }
     const schema = z.object({ orderId: z.string().min(1) });
     const parsed = schema.safeParse(req.body);
     if (!parsed.success) {

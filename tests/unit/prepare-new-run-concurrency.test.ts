@@ -42,7 +42,7 @@ const {
   dbMock,
 } = vi.hoisted(() => {
   // Each entry is { selects: any[][], updates: any[][] } — one per transaction call.
-  const txQueue: Array<{ selects: any[][]; updates: any[][] }> = [];
+  const txQueue: Array<{ selects: any[][]; updates: any[][]; executes: any[][] }> = [];
   let _txCallCount = 0;
 
   // makeChain: builds a fluent Drizzle-style chainable that resolves to `result`
@@ -75,6 +75,7 @@ const {
 
       let selectIdx = 0;
       let updateIdx = 0;
+      let executeIdx = 0;
 
       const tx: any = {
         select: vi.fn().mockImplementation(() => {
@@ -87,6 +88,7 @@ const {
         }),
         delete: vi.fn().mockImplementation(() => makeChain([])),
         insert: vi.fn().mockImplementation(() => makeChain([])),
+        execute: vi.fn().mockImplementation(async () => ({ rows: entry.executes[executeIdx++] ?? [] })),
       };
 
       return cb(tx);
@@ -103,8 +105,9 @@ const {
   const enqueueTransaction = (
     selects: any[][],
     updates: any[][],
+    executes: any[][] = [],
   ) => {
-    txQueue.push({ selects, updates });
+    txQueue.push({ selects, updates, executes });
   };
 
   const txCallCountRef = { get: () => _txCallCount, reset: () => { _txCallCount = 0; txQueue.length = 0; } };
@@ -185,13 +188,16 @@ const makeAccountSession = (overrides: Record<string, any> = {}) => ({
   inviteCodeId: null,
   isAdmin: false,
   hasRun: false,
+  activeRunClaimId: null,
   ...overrides,
 });
 
 // A minimal lockedSession row (returned by the FOR UPDATE select on userSessions).
-const makeLockedSession = (reservedRunBalance: number | null = null) => ({
+const makeLockedSession = (reservedRunBalance: number | null = null, activeRunClaimId: string | null = null) => ({
+  id: 1,
   hasRun: false,
   reservedRunBalance,
+  activeRunClaimId,
 });
 
 // The four selects inside prepareNewRun (account path, normal run):
@@ -394,12 +400,19 @@ describe("prepareNewRun — concurrency and account balance guardrails", () => {
     // deduction should occur.
     enqueueTransaction(
       [
-        [makeAccountSession()],          // select 1: userSessions plain read
-        [],                              // select 2: active sessions (none)
-        [makeLockedSession(1)],          // select 3: userSessions FOR UPDATE (reservation found)
-        // select 4 (accounts) never reached — idempotent early return
+        [makeAccountSession({ reservedRunBalance: 1, activeRunClaimId: "claim-1" })],
       ],
       [],  // no updates expected
+      [[{
+        status: "reserved",
+        source: "account",
+        account_id: 42,
+        amount: 1,
+        session_id: null,
+        comparison_group_id: null,
+        expected_session_count: null,
+        binding_complete: false,
+      }]],
     );
 
     const result = await stor.prepareNewRun("tok-abc", 1, undefined, 0);
@@ -429,8 +442,21 @@ describe("atomicClaimSessionToken — prepare/run cost mismatch", () => {
 
   // Helper: locked userSessions row for atomicClaimSessionToken
   const makeLockedClaim = (reservedRunBalance: number | null) => ({
+    id: 1,
+    accountId: 42,
     hasRun: false,
     reservedRunBalance,
+    activeRunClaimId: reservedRunBalance === null ? null : "claim-1",
+  });
+
+  const reservedClaim = (amount: number = 1) => ({
+    claim_id: "claim-1",
+    user_session_id: 1,
+    source: "account",
+    account_id: 42,
+    amount,
+    status: "reserved",
+    expected_session_count: null,
   });
 
   // ── 11. Normal path: reserved === amount, no shortfall ────────────────────
@@ -443,6 +469,7 @@ describe("atomicClaimSessionToken — prepare/run cost mismatch", () => {
       [
         [{ id: "sid-1" }],              // userSessions claim
       ],
+      [[reservedClaim(1)], [{ claim_id: "claim-1" }]],
     );
 
     const result = await stor.atomicClaimSessionToken("tok-abc", 42, 1);
@@ -460,6 +487,7 @@ describe("atomicClaimSessionToken — prepare/run cost mismatch", () => {
         [{ newBalance: 4 }],            // accounts deduction (shortfall=1)
         [{ id: "sid-1" }],             // userSessions claim
       ],
+      [[reservedClaim(1)], [{ claim_id: "claim-1" }]],
     );
 
     const result = await stor.atomicClaimSessionToken("tok-abc", 42, 2);
@@ -474,6 +502,7 @@ describe("atomicClaimSessionToken — prepare/run cost mismatch", () => {
         [{ runBalance: 0 }],            // accounts FOR UPDATE (balance=0, shortfall=1)
       ],
       [],                               // no updates — rejected before deduction
+      [[reservedClaim(1)]],
     );
 
     const result = await stor.atomicClaimSessionToken("tok-abc", 42, 2);
@@ -492,6 +521,7 @@ describe("atomicClaimSessionToken — prepare/run cost mismatch", () => {
         [{ newBalance: 2 }],            // accounts deduction
         [{ id: "sid-1" }],             // userSessions claim
       ],
+      [[]],
     );
 
     const result = await stor.atomicClaimSessionToken("tok-abc", 42, 1);

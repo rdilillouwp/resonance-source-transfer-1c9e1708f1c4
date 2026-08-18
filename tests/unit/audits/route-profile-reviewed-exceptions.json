@@ -622,7 +622,7 @@
   },
   {
     "file": "server/lib/runtime/output/artifact-for-session.ts",
-    "line": 45,
+    "line": 30,
     "column": 11,
     "name": "routeProfile",
     "context": "switch (routeProfile) {",
@@ -631,16 +631,25 @@
   },
   {
     "file": "server/lib/runtime/output/artifact-for-session.ts",
-    "line": 130,
-    "column": 36,
+    "line": 61,
+    "column": 70,
     "name": "routeProfile",
-    "context": "const routeProfile = asString(ai.routeProfile);",
+    "context": "const routeProfile = asString((session as Record<string, unknown>).routeProfile)",
     "category": "display-report-or-non-enforcement",
-    "note": "Display/report/telemetry/labeling use of routeProfile: this site renders, logs, maps-for-UI, or persists a label/lookup key and does not gate execution-tier, budget, phase-family, or enforcement behavior. Confirmed by reading the full enclosing function; no lockedRouteFamily precedence is applicable because no enforcement decision is made here. [+1 AdaptiveIntelligenceShape import drift task #2510]"
+    "note": "Artifact-only labeling input. This value is mapped into RunContext.routeFamily so the public artifact can label its route; it does not select phases, budgets, providers, finalization, publication, or any other enforcement behavior. The artifact body and publication permission come exclusively from the active canonical publication record, so lockedRouteFamily precedence is not an answer-authority concern at this read."
   },
   {
     "file": "server/lib/runtime/output/artifact-for-session.ts",
-    "line": 131,
+    "line": 62,
+    "column": 20,
+    "name": "routeProfile",
+    "context": "?? asString(ai.routeProfile);",
+    "category": "display-report-or-non-enforcement",
+    "note": "Fallback for the same artifact-only route label when the session-column label is absent. It affects RunContext.routeFamily presentation only and cannot select phases, budgets, providers, finalization, publication, or an answer body; the latter remain bound to the active canonical publication record."
+  },
+  {
+    "file": "server/lib/runtime/output/artifact-for-session.ts",
+    "line": 63,
     "column": 41,
     "name": "routeProfile",
     "context": "const routeFamily = deriveRouteFamily(routeProfile);",

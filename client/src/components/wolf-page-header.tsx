@@ -1,6 +1,7 @@
-import wolfMaskPath from "@assets/D2F6D6BE-55E5-48CE-AA36-8B6166934DEE_1773213051756.png";
 import type { LucideIcon } from "lucide-react";
 import { createContext, useContext } from "react";
+
+const wolfMaskPath = "/favicon.png";
 
 const EmbeddedContext = createContext(false);
 

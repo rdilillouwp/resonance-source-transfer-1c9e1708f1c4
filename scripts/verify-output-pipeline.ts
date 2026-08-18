@@ -33,17 +33,16 @@
 //
 //   (5) `synthesized_output` writes are scoped
 //       `synthesizedOutput:` field writes inside a `.set({ ... })`
-//       payload may appear ONLY in `server/storage.ts` (the canonical
-//       column writer where the `chosenSource === "synth"` /
-//       `synthMode === "preserve_and_mark_stale"` gate lives). Any
-//       other production write is rejected.
+//       payload may appear ONLY in `server/storage.ts`. Canonical writes
+//       must carry the chosen-source gate; a legacy/resumed compatibility
+//       mirror must carry one narrowly-scoped documented allow marker and
+//       remain fenced by canonical-publication authority.
 //
-//   (6) Gate-call existence
-//       The view path (`server/lib/runtime/output/public-response-for-session.ts`)
-//       must invoke `truthIntegrityGate(`, and the resolver must
-//       invoke `runIntegrityGate(` (which wraps the gate). If either
-//       call disappears, the cross-path consistency invariant cannot
-//       hold.
+//   (6) Immutable active-publication projection
+//       Terminal resolution must invoke `runIntegrityGate(`. The public
+//       view path must NOT re-run a mutable gate: it must resolve the one
+//       active publication, require an exact deliverable tuple/receipt/hash,
+//       and return only the sealed publication bytes.
 //
 // Per-line allow marker (use sparingly, with a documented reason):
 //   // pipeline-verifier-allow:<reason>
@@ -53,8 +52,8 @@
 // in a comment or diagnostic) but every use must carry a reason.
 //
 // Excluded paths (never scanned):
-//   node_modules, .git, .local, attached_assets, benchmarks/baseline,
-//   dist, build, coverage
+//   node_modules, .git, .local, attached_assets, artifacts, reports,
+//   benchmarks/baseline, dist, build, coverage
 //
 // Run standalone:  npx tsx scripts/verify-output-pipeline.ts
 // Exit code:       0 = clean, 2 = violations
@@ -79,14 +78,17 @@ const ROOT = resolve(import.meta.dirname, "..");
 
 // Paths excluded from every scan. Mirrors the locked exclusion list in
 // the task spec. `.local` and `attached_assets` host non-source artifacts;
-// `benchmarks/baseline` carries archived runs whose recorded bodies
-// pre-date Task #1168 and would otherwise trigger the legacy-literal
-// scan.
+// `artifacts` and `reports` are immutable/generated evidence trees and can
+// contain whole historical source snapshots; `benchmarks/baseline` carries
+// archived runs whose recorded bodies pre-date Task #1168 and would otherwise
+// trigger the legacy-literal scan. None of these roots is executable source.
 const EXCLUDED_GLOBS: string[] = [
   "node_modules",
   ".git",
   ".local",
   "attached_assets",
+  "artifacts",
+  "reports",
   "benchmarks/baseline",
   "dist",
   "build",
@@ -528,24 +530,59 @@ function checkScopedSynthesizedOutputWrites(): Violation[] {
   return violations;
 }
 
-// ─── Check (6): gate-call existence on both paths ───────────────────────
+// ─── Check (6): immutable active-publication public projection ──────────
 
 const VIEW_PATH_FILE = "server/lib/runtime/output/public-response-for-session.ts";
+const CANONICAL_DELIVERY_FILE = "server/lib/runtime/canonical-public-delivery.ts";
 
 function checkGateCallExistence(): Violation[] {
   const violations: Violation[] = [];
   if (existsSync(resolve(ROOT, VIEW_PATH_FILE))) {
     const lines = readLines(VIEW_PATH_FILE);
-    const hasViewGate = lines.some((l) => /\btruthIntegrityGate\s*\(/.test(l));
-    if (!hasViewGate) {
+    const source = lines.join("\n");
+    const requiredProjectionTokens = [
+      "storage.getActivePublicationRecord(sessionId)",
+      "resolveCanonicalPublicDelivery(session, activePublication)",
+      'delivery.kind !== "deliverable"',
+      "answer: delivery.body",
+    ];
+    const missing = requiredProjectionTokens.filter((token) => !source.includes(token));
+    const hasReadTimeGate = lines.some((l) => /\btruthIntegrityGate\s*\(/.test(l));
+    if (missing.length > 0 || hasReadTimeGate) {
       violations.push({
         file: VIEW_PATH_FILE,
         line: 1,
-        excerpt: "(no truthIntegrityGate(...) call found)",
-        rule: "view-path-missing-gate-call",
+        excerpt: hasReadTimeGate
+          ? "(read-time truthIntegrityGate(...) call found)"
+          : `(missing active-publication projection tokens: ${missing.join(", ")})`,
+        rule: "view-path-not-active-publication-projection",
         hint:
-          `The view path must invoke truthIntegrityGate(...) directly so the ` +
-          `published body matches the body the resolver wrote at terminal time.`,
+          `The public view must load the active publication, pass it through ` +
+          `resolveCanonicalPublicDelivery, reject non-deliverable results, and return ` +
+          `only delivery.body. It must not re-run truthIntegrityGate at read time.`,
+      });
+    }
+  }
+  if (existsSync(resolve(ROOT, CANONICAL_DELIVERY_FILE))) {
+    const source = readLines(CANONICAL_DELIVERY_FILE).join("\n");
+    const requiredAuthorityTokens = [
+      "isExactPositiveTuple(session)",
+      "terminal_commit_receipt_incomplete",
+      "publication_id_mismatch",
+      "publication_rendered_hash_mismatch",
+      "publication_internal_hash_mismatch",
+      "terminal_body_hash_mismatch",
+    ];
+    const missing = requiredAuthorityTokens.filter((token) => !source.includes(token));
+    if (missing.length > 0) {
+      violations.push({
+        file: CANONICAL_DELIVERY_FILE,
+        line: 1,
+        excerpt: `(missing canonical delivery authority tokens: ${missing.join(", ")})`,
+        rule: "canonical-delivery-authority-incomplete",
+        hint:
+          `Canonical public delivery must bind the exact positive tuple, immutable ` +
+          `terminal receipt, active publication identity, and all three body hashes.`,
       });
     }
   }

@@ -222,57 +222,34 @@ describe("getSessionAbortControllerCount — registry behavior", () => {
 
 // ─── D. Credit restoration double-refund guard ────────────────────────────────
 
-describe("D1 — wasMarked gate: routes.ts ghost branches gate credits on tryUnmarkSessionTokenUsed return value", () => {
+describe("D1 — ghost refunds use the exact session-bound debit receipt", () => {
   const routesSource = readSource("server/routes.ts");
 
-  it("wasMarked variable appears in the no_input_recorded ghost branch credit path", () => {
-    // The wasMarked guard must be present so a token that was already unmarked
-    // by a concurrent writer does not produce a second credit restore.
-    // Anchor: 'reason: "no_input_recorded"' appears inside ghost_candidate_superseded
-    // at the start of the no_input_recorded branch, well before wasMarked and addAccountRunBalance.
+  it("no_input_recorded uses restoreSessionCredits and no raw balance/token mutator", () => {
     const noInputIdx = routesSource.indexOf('"no_input_recorded"');
     expect(noInputIdx).toBeGreaterThanOrEqual(0);
-    // Scan a generous window that covers the ghost audit + credit-restore section.
     const segment = routesSource.slice(noInputIdx, noInputIdx + 7000);
-    expect(segment).toContain("wasMarked");
+    expect(segment).toContain("restoreSessionCredits");
+    expect(segment).not.toContain("tryUnmarkSessionTokenUsed");
+    expect(segment).not.toContain("addAccountRunBalance");
   });
 
-  it("wasMarked variable appears in the execution_pipeline_stalled ghost branch credit path", () => {
-    // Anchor on the first occurrence of the execution_pipeline_stalled reason field,
-    // which lives inside the ghost_candidate_superseded audit for that branch.
+  it("execution_pipeline_stalled uses restoreSessionCredits and no raw balance/token mutator", () => {
     const stallIdx = routesSource.indexOf('"execution_pipeline_stalled"');
     expect(stallIdx).toBeGreaterThanOrEqual(0);
     const segment = routesSource.slice(stallIdx, stallIdx + 7000);
-    expect(segment).toContain("wasMarked");
+    expect(segment).toContain("restoreSessionCredits");
+    expect(segment).not.toContain("tryUnmarkSessionTokenUsed");
+    expect(segment).not.toContain("addAccountRunBalance");
   });
 
-  it("wasMarked variable appears in the mid_run_stalled ghost branch credit path", () => {
-    // Anchor on the first occurrence of the mid_run_stalled reason field,
-    // which lives inside the ghost_session_detected audit for that branch.
+  it("mid_run_stalled uses restoreSessionCredits and no raw balance/token mutator", () => {
     const midRunIdx = routesSource.indexOf('"mid_run_stalled"');
     expect(midRunIdx).toBeGreaterThanOrEqual(0);
     const segment = routesSource.slice(midRunIdx, midRunIdx + 7000);
-    expect(segment).toContain("wasMarked");
-  });
-
-  it("addAccountRunBalance is present in the no_input_recorded ghost branch credit path", () => {
-    // Account-based credit restoration — if userSess has accountId, credits go through
-    // addAccountRunBalance, not restoreRunCredits, to prevent double-restore.
-    const noInputIdx = routesSource.indexOf('"no_input_recorded"');
-    const segment = routesSource.slice(noInputIdx, noInputIdx + 7000);
-    expect(segment).toContain("addAccountRunBalance");
-  });
-
-  it("addAccountRunBalance is present in the execution_pipeline_stalled ghost branch credit path", () => {
-    const stallIdx = routesSource.indexOf('"execution_pipeline_stalled"');
-    const segment = routesSource.slice(stallIdx, stallIdx + 7000);
-    expect(segment).toContain("addAccountRunBalance");
-  });
-
-  it("addAccountRunBalance is present in the mid_run_stalled ghost branch credit path", () => {
-    const midRunIdx = routesSource.indexOf('"mid_run_stalled"');
-    const segment = routesSource.slice(midRunIdx, midRunIdx + 7000);
-    expect(segment).toContain("addAccountRunBalance");
+    expect(segment).toContain("restoreSessionCredits");
+    expect(segment).not.toContain("tryUnmarkSessionTokenUsed");
+    expect(segment).not.toContain("addAccountRunBalance");
   });
 });
 

@@ -189,6 +189,26 @@ describe("INV-B — fresh claim: reclaim fails (not yet past TTL)", () => {
   });
 });
 
+describe("interrupted sessions remain parked for explicit resume", () => {
+  it("does not reclaim a stale finalization claim from an interrupted session", async () => {
+    const storage = makeStorage({
+      reclaimResult: true,
+      session: {
+        id: 5015,
+        status: "interrupted",
+        finalizationClaimedBy: "old-pid-claim",
+        adaptiveIntelligence: {},
+      },
+    });
+
+    const result = await reclaimStaleSessionFinalization(5015, storage, 1);
+
+    expect(result.claimed).toBe(false);
+    expect(storage.reclaimStaleFinalization).not.toHaveBeenCalled();
+    expect(storage.reclaimStaleFinalizationWithLease).not.toHaveBeenCalled();
+  });
+});
+
 // ── INV-C: after reclaim+clear, new tryClaimFinalization wins ─────────────
 
 describe("INV-C — post-reclaim: tryClaimFinalization can succeed", () => {

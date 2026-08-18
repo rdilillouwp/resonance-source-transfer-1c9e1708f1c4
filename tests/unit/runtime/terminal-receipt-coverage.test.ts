@@ -75,15 +75,29 @@ function receiptCallPrecedesReturn(
   return false;
 }
 
-// ─── T1 — Advisory terminal paths carry a receipt call ───────────────────────
-describe("T1: Advisory terminal paths call _writeReceiptNonBlocking", () => {
+// ─── T1 — Raw positive persistence is retired; retained branches still order receipts ─
+describe("T1: positive publication authority and retained receipt ordering", () => {
+  it("rejects certified/advisory before compatibility-writer side effects", () => {
+    const guard = persistSrc.indexOf(
+      'if (outcome.publicationState === "certified" || outcome.publicationState === "advisory")',
+    );
+    const firstCompatibilitySideEffect = persistSrc.indexOf(
+      "if (options?.artifactGraph && options.artifactGraph.artifacts.length > 0)",
+    );
+    expect(guard).toBeGreaterThanOrEqual(0);
+    expect(persistSrc.slice(guard, firstCompatibilitySideEffect)).toContain(
+      "positive publication is retired",
+    );
+    expect(guard).toBeLessThan(firstCompatibilitySideEffect);
+  });
+
   it("gate_repair_pass path: receipt called immediately before the publicationState return", () => {
     // After _emitTransition("finalization.gate_repair_pass"), receipt fires then return.
     expect(
       receiptCallPrecedesReturn(
         persistSrc,
         `_writeReceiptNonBlocking(outcome.sessionId, "gate_repair_pass")`,
-        "return { sessionId: outcome.sessionId",
+        "return terminalWriteResult(",
         3,
       ),
     ).toBe(true);
@@ -95,7 +109,7 @@ describe("T1: Advisory terminal paths call _writeReceiptNonBlocking", () => {
       receiptCallPrecedesReturn(
         persistSrc,
         `_writeReceiptNonBlocking(outcome.sessionId, "invariant_reroute")`,
-        "return { sessionId: outcome.sessionId",
+        "return terminalWriteResult(",
         3,
       ),
     ).toBe(true);
@@ -130,7 +144,7 @@ describe("T2: Withheld terminal paths call _writeReceiptNonBlocking", () => {
       receiptCallPrecedesReturn(
         persistSrc,
         `_writeReceiptNonBlocking(outcome.sessionId, "gate_force_withhold")`,
-        "return { sessionId: outcome.sessionId",
+        "return terminalWriteResult(",
         3,
       ),
     ).toBe(true);
@@ -141,7 +155,7 @@ describe("T2: Withheld terminal paths call _writeReceiptNonBlocking", () => {
       receiptCallPrecedesReturn(
         persistSrc,
         `_writeReceiptNonBlocking(outcome.sessionId, "repair_invariant_reroute")`,
-        "return { sessionId: outcome.sessionId",
+        "return terminalWriteResult(",
         3,
       ),
     ).toBe(true);
@@ -213,10 +227,10 @@ describe("T4: completed_with_errors / degraded terminal carries a receipt", () =
     expect(hasAdvisoryToCwe).toBe(true);
   });
 
-  it("gate_repair_pass receipt covers advisory (completed_with_errors) path", () => {
-    expect(
-      persistSrc.includes(`_writeReceiptNonBlocking(outcome.sessionId, "gate_repair_pass")`),
-    ).toBe(true);
+  it("CPA owns advisory persistence and validates the typed atomic receipt", () => {
+    expect(cpaSrc).toContain("parseTerminalTruthWriteReceipt(_rawReceipt)");
+    expect(cpaSrc).toContain("isSuccessfulTerminalTruthWriteReceipt(_receipt)");
+    expect(cpaSrc).toContain("terminal receipt failed decision/body identity check");
   });
 });
 

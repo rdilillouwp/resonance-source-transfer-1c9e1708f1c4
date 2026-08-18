@@ -18,6 +18,9 @@ interface FakeSession {
   finalStatus: string | null;
   outputStatus: string | null;
   failureReason: string | null;
+  publicationState: string | null;
+  terminalDecisionId: string | null;
+  terminalDecisionBodySha256: string | null;
 }
 
 // Module-level to avoid hoisting issues.
@@ -35,6 +38,9 @@ function makeSession(id: number): FakeSession {
     finalStatus: null,
     outputStatus: null,
     failureReason: null,
+    publicationState: null,
+    terminalDecisionId: null,
+    terminalDecisionBodySha256: null,
   };
 }
 
@@ -59,6 +65,33 @@ vi.mock("../../server/storage", () => ({
       const s = _sessions.get(id);
       if (s) s.status = status;
       return s ?? { id, status } as any;
+    }),
+    persistNonDeliveryTerminalDecision: vi.fn(async (args: Record<string, unknown>) => {
+      const id = Number(args.sessionId);
+      const canonicalPublicationDecisionId = `cpd-v2-test-${id}`;
+      const selectedBodySha256 = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855";
+      const failureReason = String(args.failureReason ?? "session_failed");
+      const s = _sessions.get(id);
+      if (s) {
+        s.status = "failed";
+        s.finalStatus = "failed";
+        s.outputStatus = "failed";
+        s.failureReason = failureReason;
+        s.publicationState = "failed";
+        s.terminalDecisionId = canonicalPublicationDecisionId;
+        s.terminalDecisionBodySha256 = selectedBodySha256;
+      }
+      _statusUpdates.push({ id, status: "failed" });
+      _finalizationUpdates.push({ id, fs: "failed", os: "failed", reason: failureReason });
+      return {
+        disposition: "committed" as const,
+        committed: true as const,
+        sessionId: id,
+        canonicalPublicationDecisionId,
+        selectedBodySha256,
+        terminalCommittedAt: "2026-08-18T00:00:00.000Z",
+        routeExecutionGeneration: 1,
+      };
     }),
   tryClaimFinalization: vi.fn(async () => true),
     clearFinalizationClaim: vi.fn(async () => {}),

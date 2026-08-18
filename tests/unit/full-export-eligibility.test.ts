@@ -13,9 +13,10 @@
  * guard was widened to a Set so that DEGRADED_DECISION sessions with a sealed
  * publication ledger are exportable on the same footing as clean-completion sessions.
  *
- * Non-terminal statuses (in_progress, running, finalizing, awaiting_clarification)
+ * Non-terminal statuses (in_progress, running, finalizing,
+ * awaiting_clarification, interrupted)
  * and other terminal statuses without a guaranteed sealed publication ledger
- * (degraded, hardlocked, hardlocked_reviewable, knowledge_gap, failed, interrupted)
+ * (degraded, hardlocked, hardlocked_reviewable, knowledge_gap, failed)
  * must remain ineligible.
  *
  * This test mirrors the exact set used in server/routes.ts so any future change
@@ -57,7 +58,6 @@ describe("full-export eligibility predicate", () => {
       SESSION_STATUS.HARDLOCKED_REVIEWABLE,
       SESSION_STATUS.KNOWLEDGE_GAP,
       SESSION_STATUS.FAILED,
-      SESSION_STATUS.INTERRUPTED,
     ] as const;
     for (const status of ineligibleTerminal) {
       expect(FULL_EXPORT_ELIGIBLE_STATUSES.has(status)).toBe(false);

@@ -705,11 +705,13 @@ describe("Delivery layer structural invariants", () => {
     expect(src).toContain("forceDegraded.force = true");
   });
 
-  it("public-response-for-session.ts reads expoDisclosedUncertainties (source check)", async () => {
+  it("public-response-for-session.ts never appends expo text after publication", async () => {
     const fs = await import("node:fs/promises");
     const src = await fs.readFile("server/lib/runtime/output/public-response-for-session.ts", "utf-8");
-    expect(src).toContain("expoDisclosedUncertainties");
-    expect(src).toContain("_applyExpoUncerts");
+    expect(src).not.toContain("expoDisclosedUncertainties");
+    expect(src).not.toContain("_applyExpoUncerts");
+    expect(src).toContain("resolveCanonicalPublicDelivery");
+    expect(src).toContain("answer: delivery.body");
     expect(src).toContain("A note on what could not be fully resolved");
   });
 

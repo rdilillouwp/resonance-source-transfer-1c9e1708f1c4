@@ -29,6 +29,7 @@ import {
   __setTerminalOutcomeV2FlagForTests,
   __resetTerminalOutcomeV2FlagForTests,
 } from "../../server/lib/runtime/terminal-outcome/feature-flag";
+import { committedTerminalTruthReceipt } from "./terminal-truth-write-receipt-fixture";
 
 // ─── Storage mock ───────────────────────────────────────────────────────────
 
@@ -39,6 +40,7 @@ const auditLogCaptures: unknown[] = [];
 const mockStorage = {
   persistTerminalTruthAtomic: vi.fn(async (payload: StoragePayload) => {
     captures.push({ ...payload });
+    return committedTerminalTruthReceipt(payload);
   }),
   createAuditLog: vi.fn(async (entry: unknown) => {
     auditLogCaptures.push(entry);
@@ -62,6 +64,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   mockStorage.persistTerminalTruthAtomic.mockImplementation(async (payload: StoragePayload) => {
     captures.push({ ...payload });
+    return committedTerminalTruthReceipt(payload);
   });
   mockStorage.createAuditLog.mockImplementation(async (entry: unknown) => {
     auditLogCaptures.push(entry);
@@ -83,7 +86,7 @@ afterAll(() => {
 const CLEAN_SUBSTANTIVE_BODY =
   "Decision: Proceed with the proposed strategy. The evidence across all evaluated " +
   "perspectives consistently supports a measured implementation with explicit " +
-  "checkpoints at 30, 60, and 90 days. The primary constraint is resource allocation " +
+  "checkpoints at the opening, midpoint, and closing stages. The primary constraint is resource allocation " +
   "during the initial phase — this is the binding factor that determines execution " +
   "velocity. If resource availability changes, the sequencing should be revisited " +
   "before the next milestone. Start today by confirming team capacity and setting " +
@@ -120,8 +123,8 @@ async function resolveAndEnrich(sessionId: number, overrides: Record<string, unk
 
 // ─── Scenario 1: certified + withheldCauses → mandatory reroute to advisory ─
 
-describe("Task #1334 — invariant reroute: certified + withheldCauses → advisory", () => {
-  it("reroutes to advisory when certified outcome carries non-empty withheldCauses", async () => {
+describe("Task #1334 — retired positive writer: certified + withheldCauses", () => {
+  it("rejects before storage instead of persisting the legacy advisory reroute", async () => {
     const { persistTerminalOutcome } = await import(
       "../../server/lib/runtime/terminal-outcome/persist-terminal-outcome"
     );
@@ -134,38 +137,19 @@ describe("Task #1334 — invariant reroute: certified + withheldCauses → advis
     // Confirm resolver produced certified with clean body.
     expect((outcome as { publicationState: string }).publicationState).toBe("certified");
 
-    await persistTerminalOutcome(
+    await expect(persistTerminalOutcome(
       storage as unknown as import("../../server/storage").IStorage,
       outcome as Parameters<typeof persistTerminalOutcome>[1],
-    );
+    )).rejects.toThrow("positive publication is retired");
 
-    expect(captures).toHaveLength(1);
-    const persisted = captures[0];
-
-    // Mandatory reroute must have corrected certified → advisory.
-    expect(persisted.publicationState).toBe("advisory");
-    expect(persisted.publicationReasonCode).toBe("ADVISORY_VERIFIED_PHASE_RESCUE");
-
-    // advisoryReason encodes the violation code.
-    expect(typeof persisted.advisoryReason).toBe("string");
-    expect((persisted.advisoryReason as string)).toContain("CERTIFIED_WITH_WITHHOLD_CAUSES");
-
-    // Substantive body is preserved under advisory.
-    expect(typeof persisted.finalAnswer).toBe("string");
-    expect((persisted.finalAnswer as string).length).toBeGreaterThan(100);
-
-    // Mirror encodes the invariant correction.
-    expect((persisted.mirror as Record<string, unknown>).invariantRerouteApplied).toContain(
-      "CERTIFIED_WITH_WITHHOLD_CAUSES",
-    );
-    expect((persisted.mirror as Record<string, unknown>).publicationState).toBe("advisory");
+    expect(captures).toHaveLength(0);
   });
 });
 
 // ─── Scenario 2: observability — audit event emitted on reroute ─────────────
 
-describe("Task #1334 — invariant reroute: INVARIANT_VIOLATION_CAUGHT audit event", () => {
-  it("emits INVARIANT_VIOLATION_CAUGHT category audit event when reroute is applied", async () => {
+describe("Task #1334 — retired positive writer has no reroute side effects", () => {
+  it("does not emit INVARIANT_VIOLATION_CAUGHT or reach storage", async () => {
     const { persistTerminalOutcome } = await import(
       "../../server/lib/runtime/terminal-outcome/persist-terminal-outcome"
     );
@@ -175,33 +159,19 @@ describe("Task #1334 — invariant reroute: INVARIANT_VIOLATION_CAUGHT audit eve
       withheldCauses: ["blocking_check_failed"],
     });
 
-    await persistTerminalOutcome(
+    await expect(persistTerminalOutcome(
       storage as unknown as import("../../server/storage").IStorage,
       outcome as Parameters<typeof persistTerminalOutcome>[1],
-    );
+    )).rejects.toThrow("positive publication is retired");
 
-    // createAuditLog must have been called (emitInvariantViolationCaught).
-    expect(mockStorage.createAuditLog.mock.calls.length).toBeGreaterThan(0);
-
-    // At least one audit entry must have the PUBLICATION_LIFECYCLE category
-    // and INVARIANT_VIOLATION_CAUGHT action.
-    // Fields used by createAuditLog: { action, eventCategory, details, sessionId }
     const entries = auditLogCaptures as Array<Record<string, unknown>>;
     const invariantEntry = entries.find(
       (e) =>
         e.eventCategory === "PUBLICATION_LIFECYCLE" &&
         e.action === "INVARIANT_VIOLATION_CAUGHT",
     );
-    expect(invariantEntry).toBeDefined();
-
-    if (invariantEntry) {
-      const details = invariantEntry.details as Record<string, unknown>;
-      expect(details.detectedState).toBe("certified");
-      expect(details.correctedState).toBe("advisory");
-      expect(typeof details.violationCode).toBe("string");
-      expect((details.violationCode as string)).toContain("CERTIFIED_WITH_WITHHOLD_CAUSES");
-      expect(details.failureType).toBe("PRODUCT_FAILURE");
-    }
+    expect(invariantEntry).toBeUndefined();
+    expect(captures).toHaveLength(0);
   });
 
   it("does NOT emit INVARIANT_VIOLATION_CAUGHT when outcome is clean", async () => {
@@ -212,10 +182,10 @@ describe("Task #1334 — invariant reroute: INVARIANT_VIOLATION_CAUGHT audit eve
 
     const cleanOutcome = await resolveAndEnrich(7003);
 
-    await persistTerminalOutcome(
+    await expect(persistTerminalOutcome(
       storage as unknown as import("../../server/storage").IStorage,
       cleanOutcome as Parameters<typeof persistTerminalOutcome>[1],
-    );
+    )).rejects.toThrow("positive publication is retired");
 
     // No INVARIANT_VIOLATION_CAUGHT entry in the audit log.
     const entries = auditLogCaptures as Array<Record<string, unknown>>;
@@ -226,16 +196,14 @@ describe("Task #1334 — invariant reroute: INVARIANT_VIOLATION_CAUGHT audit eve
     );
     expect(invariantEntry).toBeUndefined();
 
-    // Storage write must still have happened (clean certified path).
-    expect(captures).toHaveLength(1);
-    expect(captures[0].publicationState).toBe("certified");
+    expect(captures).toHaveLength(0);
   });
 });
 
 // ─── Scenario 3: clean certified — no reroute (regression guard) ─────────────
 
 describe("Task #1334 — invariant reroute: clean certified path (no reroute)", () => {
-  it("does not reroute when certified outcome is fully valid", async () => {
+  it("retires the raw certified writer before storage", async () => {
     const { persistTerminalOutcome } = await import(
       "../../server/lib/runtime/terminal-outcome/persist-terminal-outcome"
     );
@@ -243,17 +211,12 @@ describe("Task #1334 — invariant reroute: clean certified path (no reroute)", 
 
     const cleanOutcome = await resolveAndEnrich(7004);
 
-    await persistTerminalOutcome(
+    await expect(persistTerminalOutcome(
       storage as unknown as import("../../server/storage").IStorage,
       cleanOutcome as Parameters<typeof persistTerminalOutcome>[1],
-    );
+    )).rejects.toThrow("positive publication is retired");
 
-    expect(captures).toHaveLength(1);
-    const persisted = captures[0];
-
-    // Clean certified path: publication state preserved, no reroute applied.
-    expect(persisted.publicationState).toBe("certified");
-    expect((persisted.mirror as Record<string, unknown>).invariantRerouteApplied).toBeUndefined();
+    expect(captures).toHaveLength(0);
   });
 });
 
@@ -380,7 +343,7 @@ describe("Task #1334 — invariant reroute: short body with advisory-recommendat
 // ─── Scenario 4: multiple withheldCauses entries — all surfaced ─────────────
 
 describe("Task #1334 — invariant reroute: certified + multiple withheldCauses", () => {
-  it("reroutes to advisory and surface violation code when multiple withheldCauses entries present", async () => {
+  it("rejects the raw positive intent without persisting any rerouted body", async () => {
     const { persistTerminalOutcome } = await import(
       "../../server/lib/runtime/terminal-outcome/persist-terminal-outcome"
     );
@@ -390,22 +353,12 @@ describe("Task #1334 — invariant reroute: certified + multiple withheldCauses"
       withheldCauses: ["blocking_check_failed", "secondary_validator_reject", "scope_exceeded"],
     });
 
-    await persistTerminalOutcome(
+    await expect(persistTerminalOutcome(
       storage as unknown as import("../../server/storage").IStorage,
       outcome as Parameters<typeof persistTerminalOutcome>[1],
-    );
+    )).rejects.toThrow("positive publication is retired");
 
-    expect(captures).toHaveLength(1);
-    const persisted = captures[0];
-
-    // Rerouted to advisory regardless of how many causes are present.
-    expect(persisted.publicationState).toBe("advisory");
-    expect((persisted.advisoryReason as string)).toContain("CERTIFIED_WITH_WITHHOLD_CAUSES");
-
-    // Only one violation code fires (CERTIFIED_WITH_WITHHOLD_CAUSES is the
-    // singular violation for the causes-present condition, regardless of count).
-    const rerouted = (persisted.mirror as Record<string, unknown>).invariantRerouteApplied as string;
-    expect(rerouted).toContain("CERTIFIED_WITH_WITHHOLD_CAUSES");
+    expect(captures).toHaveLength(0);
   });
 });
 
@@ -417,7 +370,7 @@ describe("Task #1334 — invariant reroute: certified + multiple withheldCauses"
 // roll back the transaction).
 
 describe("Task #1831 — _applyInvariantReroute advisory payload: finalStatus and outputStatus are 'degraded'", () => {
-  it("advisory reroute payload carries finalStatus='degraded' and outputStatus='degraded'", async () => {
+  it("does not expose the obsolete advisory payload through the retired writer", async () => {
     const { persistTerminalOutcome } = await import(
       "../../server/lib/runtime/terminal-outcome/persist-terminal-outcome"
     );
@@ -427,32 +380,12 @@ describe("Task #1831 — _applyInvariantReroute advisory payload: finalStatus an
       withheldCauses: ["blocking_check_failed"],
     });
 
-    await persistTerminalOutcome(
+    await expect(persistTerminalOutcome(
       storage as unknown as import("../../server/storage").IStorage,
       outcome as Parameters<typeof persistTerminalOutcome>[1],
-    );
+    )).rejects.toThrow("positive publication is retired");
 
-    expect(captures).toHaveLength(1);
-    const persisted = captures[0];
-
-    // Publication state must be advisory (invariant reroute applied).
-    expect(persisted.publicationState).toBe("advisory");
-
-    // Core fix: finalStatus must be "degraded", NOT "completed_with_errors".
-    expect(persisted.finalStatus).toBe("degraded");
-
-    // Core fix: outputStatus must be "degraded", NOT "advisory".
-    expect(persisted.outputStatus).toBe("degraded");
-
-    // targetStatus stays as completed_with_errors (the session status column).
-    expect(persisted.targetStatus).toBe("completed_with_errors");
-
-    // Mirror must also carry outputStatus="degraded", not "advisory".
-    const mirror = persisted.mirror as Record<string, unknown>;
-    if (mirror.publicResponse && typeof mirror.publicResponse === "object") {
-      const pr = mirror.publicResponse as Record<string, unknown>;
-      expect(pr.outputStatus).toBe("degraded");
-    }
+    expect(captures).toHaveLength(0);
   });
 
   it("advisory reroute payload regression guard: short body falls back to failed branch", async () => {

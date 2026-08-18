@@ -1,28 +1,21 @@
 // ═══════════════════════════════════════════════════════════════════════════
-// TERMINAL_OUTCOME_V2 FEATURE FLAG — Task #1048 (safe-migration spec §3)
+// TERMINAL_OUTCOME_V2 AUTHORITY RETIREMENT — Task #1048
 //
-// THE single source of truth for whether the V2 terminal contract is
-// active. Every legacy writer of terminal columns consults this flag at
-// the top of its function and returns early when V2 is enabled. The V2
-// writer (persistTerminalOutcome) consults it conversely — it refuses to
-// run when V2 is disabled.
+// The rollout flag is retired operationally. Canonical terminal truth always
+// flows through the atomic decision/body-receipt authority, and every public
+// projection remains on the canonical path. A stale falsy environment value is
+// logged and ignored; it cannot restore a legacy writer or delivery surface.
 //
-// MUTUAL EXCLUSION INVARIANT (safe-migration §3, master spec §17):
-//   At any given moment, exactly one of {legacy writers, V2 writer} is
-//   active. There is no runtime state in which both can write terminal
-//   truth. The build-time uniqueness check enforces this statically;
-//   this module enforces it dynamically.
+// WRITER INVARIANT:
+//   There is exactly one terminal-truth writer in every runtime mode. An
+//   explicit TERMINAL_OUTCOME_V2=false can never reactivate a legacy terminal-
+//   column writer, disable the canonical persister, or select legacy delivery.
 //
-// ROLLOUT POLICY (Task #1255 — finish V2 migration):
-//   • All environments: default ON. Production no longer requires explicit
-//     opt-in; the V2 writer is the canonical path and V1 writers are guarded
-//     out via legacyTerminalWriteShouldBypass(). Setting TERMINAL_OUTCOME_V2
-//     explicitly to a falsy value still works as an emergency rollback —
-//     in that case isTerminalOutcomeV2Enabled() emits a console.warn the
-//     first time it is read so the rollback is visible in startup logs.
-//   Setting TERMINAL_OUTCOME_V2 explicitly always wins over the default —
-//   set "0" / "false" / "no" / "off" to force-disable (emergency rollback
-//   only), or "1" / "true" / "yes" / "on" to force-enable.
+// RETIREMENT POLICY:
+//   • All environments use canonical writers and projections.
+//   • Explicit falsy values are unsupported stale configuration and ignored.
+//   • FORCE_V1_FALLBACK remains the separately-scoped read-only forensic
+//     rollback; it never changes terminal writer authority.
 //
 // Recognized truthy values: "1", "true", "yes", "on" (case-insensitive).
 // Recognized falsy values:  "0", "false", "no", "off" (case-insensitive).
@@ -32,45 +25,30 @@
 const TRUTHY = new Set(["1", "true", "yes", "on"]);
 const FALSY = new Set(["0", "false", "no", "off"]);
 
-function envDefaultsToOn(): boolean {
-  // Task #1255 — V2 is the single output path. Default ON in every
-  // environment, including production. The previous production-OFF default
-  // (Task #1048 rollout policy) has been retired.
-  return true;
-}
+/** Process-level cache so stale configuration is diagnosed once. */
+let cached: true | null = null;
 
-/** Process-level cache so we read the env var once per process. Tests
- *  can call `__resetTerminalOutcomeV2FlagForTests` to invalidate. */
-let cached: boolean | null = null;
-
-/** Returns true ⇔ the V2 terminal contract is active for this process. */
-export function isTerminalOutcomeV2Enabled(): boolean {
+/** The canonical terminal contract is permanently active. */
+export function isTerminalOutcomeV2Enabled(): true {
   if (cached !== null) return cached;
   const raw = process.env.TERMINAL_OUTCOME_V2;
   if (typeof raw === "string") {
     const norm = raw.trim().toLowerCase();
-    if (TRUTHY.has(norm)) { cached = true; return cached; }
     if (FALSY.has(norm)) {
-      cached = false;
-      // Task #1255 — V2 is the canonical writer path. An explicit
-      // disable is an emergency rollback, not a steady-state config.
-      // Emit one loud warning the first time anyone resolves the flag
-      // so the rollback shows up in startup / first-request logs.
+      // Emit one loud warning so unsupported stale configuration is visible,
+      // but do not let it alter writer or delivery authority.
       // Suppress in test environments to keep test output clean.
       if ((process.env.NODE_ENV || "").toLowerCase() !== "test") {
         // eslint-disable-next-line no-console
         console.warn(
-          "[TERMINAL_OUTCOME_V2] flag explicitly DISABLED via env — " +
-            "running on legacy V1 writers. This is an emergency rollback path; " +
-            "remove TERMINAL_OUTCOME_V2=" + raw + " from the environment to restore V2.",
+          "[TERMINAL_OUTCOME_V2] unsupported falsy value ignored — canonical " +
+            "writer and delivery authority remain enabled. Remove " +
+            "TERMINAL_OUTCOME_V2=" + raw + " from the environment.",
         );
       }
-      return cached;
     }
   }
-  // No explicit env override — fall back to environment-aware default
-  // (Task #1255: ON in every environment, including production).
-  cached = envDefaultsToOn();
+  cached = true;
   return cached;
 }
 
@@ -139,27 +117,32 @@ export function __setForceV1FallbackFlagForTests(value: boolean | null): void {
   cachedForceV1Fallback = value;
 }
 
-/** Test-only: explicitly set the flag without touching process.env.
- *  Useful when a test wants to assert behavior under both flag states
- *  without having to remember to clear env vars afterward. */
+/** Test-only cache primer retained for compatibility. `false` is intentionally
+ * ignored because the retired operational mode can no longer be selected. */
 export function __setTerminalOutcomeV2FlagForTests(value: boolean | null): void {
-  cached = value;
+  cached = value === null ? null : true;
 }
 
-/** Guard helper for legacy writers. A legacy writer's first line should
- *  be `if (legacyTerminalWriteShouldBypass()) return;` (or equivalent —
- *  some entry points must return a structured no-op). */
-export function legacyTerminalWriteShouldBypass(): boolean {
-  return isTerminalOutcomeV2Enabled();
+/**
+ * Terminal writer ownership is no longer a rollout decision. The literal
+ * return type makes the invariant explicit to callers and reviewers: the
+ * canonical atomic authority owns terminal truth in every runtime mode.
+ */
+export function canonicalTerminalWriterOwnsTruth(): true {
+  return true;
 }
 
-/** Guard helper for the V2 writer. The V2 writer's first line should
- *  throw if called when the flag is off — that's a programmer error. */
+/** Compatibility guard used by legacy call sites while their dead branches
+ * are removed incrementally. It must remain true regardless of the old flag. */
+export function legacyTerminalWriteShouldBypass(): true {
+  return canonicalTerminalWriterOwnsTruth();
+}
+
+/**
+ * Historical entry assertion retained for API compatibility. The canonical
+ * persister is now always authorized, so a read-compatibility flag must never
+ * make it throw before writing the terminal receipt.
+ */
 export function assertTerminalOutcomeV2Enabled(callerLabel: string): void {
-  if (!isTerminalOutcomeV2Enabled()) {
-    throw new Error(
-      `[terminal-outcome] ${callerLabel} called with TERMINAL_OUTCOME_V2 disabled — ` +
-        `V2 path must not run while the flag is off`,
-    );
-  }
+  void callerLabel;
 }
