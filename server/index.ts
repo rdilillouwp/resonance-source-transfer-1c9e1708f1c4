@@ -813,25 +813,17 @@ app.use((req, res, next) => {
         import("./storage"),
         import("./lib/runtime/terminal-closure"),
       ]);
+      // Scope the legacy-debit guard to user_sessions with a genuinely
+      // unresolved reserved balance.  Pre-0104 sessions have active_run_claim_id
+      // and terminal_decision_id both NULL (new columns); flagging them solely
+      // because those columns are absent sweeps the entire historical population.
+      // reserved_run_balance IS NOT NULL is the correct pre-debit-system signal
+      // for financial state that requires operator review.
       const legacy = await db.execute(sql`
         SELECT us.id
         FROM user_sessions us
         WHERE us.active_run_claim_id IS NULL
-          AND (us.has_run = TRUE OR us.reserved_run_balance IS NOT NULL)
-          AND (
-            us.reserved_run_balance IS NOT NULL
-            OR NOT EXISTS (SELECT 1 FROM sessions s WHERE s.user_session_id = us.id)
-            OR EXISTS (
-              SELECT 1 FROM sessions s
-              WHERE s.user_session_id = us.id
-                AND NOT (
-                  s.status IN ('completed', 'completed_with_errors')
-                  AND s.publication_state IN ('certified', 'advisory')
-                  AND s.terminal_decision_id IS NOT NULL
-                  AND s.terminal_decision_body_sha256 IS NOT NULL
-                )
-            )
-          )
+          AND us.reserved_run_balance IS NOT NULL
         ORDER BY us.id
         LIMIT 20
       `);
