@@ -63,7 +63,21 @@ export interface AdaptiveIntelligenceShape {
   synthesisDurationMs?: number | null;
   synthesisStatus?: string | null;
   synthesisAttempted?: boolean | null;
+  synthesisStartedAt?: string | null;
+  synthesisFinishedAt?: string | null;
   synthesisFailureClass?: string | null;
+  /** Durable terminal evidence: synthesis/recovery produced no viable public candidate. */
+  noUsableAnswerReason?: { code?: string; source?: string; recordedAt?: string } | null;
+  humanEvaluationRequired?: boolean;
+  humanEvaluationReason?: string | null;
+  humanEvaluationRequestedAt?: string | null;
+  noViableCandidateDeclared?: boolean;
+  noViableCandidateTerminalizationVersion?: string | null;
+  noViableCandidateTerminalizationStartedAt?: string | null;
+  noViableCandidateTerminalizedAt?: string | null;
+  noViableCandidateTerminalizationSource?: string | null;
+  noViableCandidateTerminalizationFallbackUsed?: boolean | null;
+  degradedRequiredPhases?: Array<{ phaseId: string; status: string }> | null;
   synthesisSkippedReason?: string | null;
   synthesisSkippedBackfilledAtTerminal?: boolean | null;
   synthesisRoute?: string | null;

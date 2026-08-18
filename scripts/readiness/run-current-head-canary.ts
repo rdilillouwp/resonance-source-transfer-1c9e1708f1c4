@@ -33,6 +33,11 @@ import {
   parseCollectiveCanaryAccounting,
   type CollectiveCanaryAccounting,
 } from "./collective-plan-accounting";
+import {
+  createFinalizationLivelockState,
+  observeFinalizationLivelock,
+  type FinalizationLivelockState,
+} from "./finalization-livelock-detector";
 
 interface LoginResponse {
   requires2FA?: boolean;
@@ -47,6 +52,23 @@ interface PhaseModelsResponse {
     action?: unknown;
     at?: unknown;
     ageMs?: unknown;
+  } | null;
+  collectivePlanExecution?: {
+    status?: unknown;
+    completedPhaseIds?: unknown;
+    failedPhaseIds?: unknown;
+    missingPhaseIds?: unknown;
+  } | null;
+  terminalization?: {
+    sessionStatus?: unknown;
+    publicationState?: unknown;
+    outputStatus?: unknown;
+    currentPhaseIndex?: unknown;
+    synthesisStatus?: unknown;
+    humanEvaluationRequired?: unknown;
+    noUsableAnswerCode?: unknown;
+    terminalStateLocked?: unknown;
+    finalizationClaimedBy?: unknown;
   } | null;
 }
 
@@ -134,10 +156,14 @@ const stallTimeoutMs = Number(process.env.RESONANCE_CANARY_STALL_TIMEOUT_MS ?? 1
 const livenessPollMs = Number(process.env.RESONANCE_CANARY_LIVENESS_POLL_MS ?? 10_000);
 const pollMs = Number(process.env.RESONANCE_CANARY_POLL_MS ?? 2_000);
 const bootTimeoutMs = Number(process.env.RESONANCE_CANARY_BOOT_TIMEOUT_MS ?? 120_000);
+const finalizationLivelockTimeoutMs = Number(process.env.RESONANCE_CANARY_FINALIZATION_LIVELOCK_MS ?? 90_000);
+const finalizationLivelockMinimumObservations = Number(process.env.RESONANCE_CANARY_FINALIZATION_LIVELOCK_POLLS ?? 6);
 if (!Number.isFinite(stallTimeoutMs) || stallTimeoutMs <= 0) throw new Error("RESONANCE_CANARY_STALL_TIMEOUT_MS must be > 0");
 if (!Number.isFinite(livenessPollMs) || livenessPollMs <= 0) throw new Error("RESONANCE_CANARY_LIVENESS_POLL_MS must be > 0");
 if (!Number.isFinite(pollMs) || pollMs <= 0) throw new Error("RESONANCE_CANARY_POLL_MS must be > 0");
 if (!Number.isFinite(bootTimeoutMs) || bootTimeoutMs <= 0) throw new Error("RESONANCE_CANARY_BOOT_TIMEOUT_MS must be > 0");
+if (!Number.isFinite(finalizationLivelockTimeoutMs) || finalizationLivelockTimeoutMs <= 0) throw new Error("RESONANCE_CANARY_FINALIZATION_LIVELOCK_MS must be > 0");
+if (!Number.isFinite(finalizationLivelockMinimumObservations) || finalizationLivelockMinimumObservations < 2) throw new Error("RESONANCE_CANARY_FINALIZATION_LIVELOCK_POLLS must be >= 2");
 if (process.env.RESONANCE_CANARY_TIMEOUT_MS?.trim()) {
   console.warn("[readiness-canary] RESONANCE_CANARY_TIMEOUT_MS is deprecated and ignored; session lifetime is governed by durable liveness freshness.");
 }
@@ -393,6 +419,7 @@ try {
   let lastFreshLivenessObservedAtMs = pollingStartedAtMs;
   let lastLiveness: SessionLivenessSnapshot | null = null;
   let lastLivenessHttpFailure: string | null = null;
+  let finalizationLivelockState: FinalizationLivelockState = createFinalizationLivelockState();
 
   while (true) {
     pollIndex += 1;
@@ -450,6 +477,37 @@ try {
         } else {
           lastLivenessHttpFailure = null;
           lastLiveness = parseSessionLiveness(livenessResponse.json.liveness);
+          const _terminalization = livenessResponse.json.terminalization ?? null;
+          const _collective = livenessResponse.json.collectivePlanExecution ?? null;
+          const _completedIds = Array.isArray(_collective?.completedPhaseIds) ? _collective!.completedPhaseIds as unknown[] : null;
+          const _failedIds = Array.isArray(_collective?.failedPhaseIds) ? _collective!.failedPhaseIds as unknown[] : null;
+          const _missingIds = Array.isArray(_collective?.missingPhaseIds) ? _collective!.missingPhaseIds as unknown[] : null;
+          const _livelockResult = observeFinalizationLivelock(
+            finalizationLivelockState,
+            {
+              status: typeof _terminalization?.sessionStatus === "string" ? _terminalization.sessionStatus : null,
+              publicationState: typeof _terminalization?.publicationState === "string" ? _terminalization.publicationState : null,
+              synthesisStatus: typeof _terminalization?.synthesisStatus === "string" ? _terminalization.synthesisStatus : null,
+              humanEvaluationRequired: _terminalization?.humanEvaluationRequired === true,
+              noUsableAnswerCode: typeof _terminalization?.noUsableAnswerCode === "string" ? _terminalization.noUsableAnswerCode : null,
+              collectivePlanExecutionStatus: typeof _collective?.status === "string" ? _collective.status : null,
+              completedCount: _completedIds?.length ?? null,
+              failedCount: _failedIds?.length ?? null,
+              missingCount: _missingIds?.length ?? null,
+              terminalStateLocked: _terminalization?.terminalStateLocked === true,
+              finalizationClaimedBy: typeof _terminalization?.finalizationClaimedBy === "string" ? _terminalization.finalizationClaimedBy : null,
+            },
+            Date.now(),
+            finalizationLivelockTimeoutMs,
+            finalizationLivelockMinimumObservations,
+          );
+          finalizationLivelockState = _livelockResult;
+          if (_livelockResult.liveLock) {
+            throw new Error(
+              `FINALIZATION_LIVELOCK session=${sessionId} unchanged_for_ms=${_livelockResult.unchangedForMs} ` +
+              `observations=${_livelockResult.observationCount} fingerprint=${_livelockResult.fingerprint}`,
+            );
+          }
           if (lastLiveness && lastLiveness.ageMs <= stallTimeoutMs) {
             lastFreshLivenessObservedAtMs = Date.now();
             lastObserverLivenessAt = lastLiveness.at;
@@ -468,7 +526,11 @@ try {
           }
         }
       } catch (error) {
-        lastLivenessHttpFailure = error instanceof Error ? error.message : String(error);
+        const message = error instanceof Error ? error.message : String(error);
+        if (message.startsWith("FINALIZATION_LIVELOCK ")) {
+          throw error;
+        }
+        lastLivenessHttpFailure = message;
       }
 
       const sessionAgeMs = Date.now() - pollingStartedAtMs;

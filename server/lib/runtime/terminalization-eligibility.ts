@@ -126,6 +126,12 @@ export interface TerminalizationEligibilityEvidence {
   userCancelled: boolean;
   /** True when a hard safety enforcement gate fired. */
   hardSafetyBlocked: boolean;
+  /** Durable synthesis-arbitration verdict: no safe public candidate exists. */
+  noViableCandidateDeclared?: boolean;
+  /** Human review is required, but the execution session must still terminalize. */
+  humanEvaluationRequired?: boolean;
+  /** Machine-readable reason for the human-review terminal outcome. */
+  humanEvaluationReason?: string | null;
   /**
    * True when the session has been conclusively identified as a genuine
    * knowledge gap (no information available to answer the query, not a
@@ -279,6 +285,23 @@ export function evaluateTerminalizationEligibility(
       eligible: true,
       action: "proceed",
       reason: "phase_settlement_only:steps_1_3_passed",
+    };
+  }
+
+  // ── Step 4: Explicit no-viable / human-review outcome ───────────────────
+  // A durable arbitration verdict is terminal evidence, not permission to keep
+  // the execution session in_progress.  Human review happens outside the live
+  // execution lifecycle.  This rule intentionally runs after phase settlement
+  // and synthesis-in-progress checks so it cannot close active work early.
+  if (
+    ev.noViableCandidateDeclared ||
+    (ev.humanEvaluationRequired && ev.humanEvaluationReason === "NO_VIABLE_PHASE_CANDIDATES")
+  ) {
+    return {
+      eligible: true,
+      action: "proceed",
+      reason: "legitimate_blocker:no_viable_candidate_human_review",
+      blockerType: "no_viable_candidate_human_review",
     };
   }
 
@@ -443,5 +466,12 @@ export function buildTerminalizationEligibilityEvidenceFromAi(
       ai.hardSafetyBlock === true ||
       ai.safetyHardBlock === true ||
       ai.safetyRefusal === true,
+    noViableCandidateDeclared:
+      (ai.noUsableAnswerReason as { code?: string } | null | undefined)?.code === "NO_VIABLE_PHASE_CANDIDATES" ||
+      ai.humanEvaluationReason === "NO_VIABLE_PHASE_CANDIDATES" ||
+      ai.noViableCandidateDeclared === true,
+    humanEvaluationRequired: ai.humanEvaluationRequired === true,
+    humanEvaluationReason:
+      typeof ai.humanEvaluationReason === "string" ? ai.humanEvaluationReason : null,
   };
 }

@@ -43,6 +43,7 @@ import type { PublicationRecord } from "@shared/schema";
 import { logSessionEvent } from "./audit-logger";
 import { getCanonicalFinalAnswer } from "@shared/v2-output-authority";
 import { storage } from "../../storage";
+import { shouldEmitReadTimeDiagnostic } from "./read-time-diagnostic-dedupe";
 import {
   isCanonicalCombination,
   isCanonicalPublicationStateTuple,
@@ -301,13 +302,25 @@ export async function publishFromSession(
   // getPublication(), but public delivery stays fail-closed.
   const seal = assessPublicationSeal(session);
   if (!seal.sealed) {
-    logSessionEvent(session.id, "publication_deferred_unsealed", {
+    const fingerprint = JSON.stringify({
       reason: seal.reason,
       publicationState: session.publicationState ?? null,
       status: session.status ?? null,
       finalStatus: session.finalStatus ?? null,
       outputStatus: session.outputStatus ?? null,
-    }).catch(() => {});
+    });
+    // Ordinary polling of a live session must not create one audit row per read.
+    // Emit only when the unsealed tuple changes; terminal-looking conflicts remain
+    // observable while an unchanged in-progress tuple is logged once.
+    if (shouldEmitReadTimeDiagnostic("publication_deferred_unsealed", session.id, fingerprint)) {
+      logSessionEvent(session.id, "publication_deferred_unsealed", {
+        reason: seal.reason,
+        publicationState: session.publicationState ?? null,
+        status: session.status ?? null,
+        finalStatus: session.finalStatus ?? null,
+        outputStatus: session.outputStatus ?? null,
+      }).catch(() => {});
+    }
     return null;
   }
 

@@ -241,8 +241,18 @@ export function getKeepAlivePoolConfig(): KeepAlivePoolConfig {
  * Task #1543 — extracted from the OpenAI provider's `CALL_TIMEOUT_MS = 300_000`
  * and extended to Anthropic and Gemini so a single env var controls all three.
  */
-export function resolveProviderCallTimeoutMs(): number {
-  return readEnvInt("PROVIDER_CALL_TIMEOUT_MS", 180_000);
+export function resolveProviderCallTimeoutMs(
+  provider?: "openai" | "anthropic" | "gemini",
+): number {
+  const sharedTimeoutMs = readEnvInt("PROVIDER_CALL_TIMEOUT_MS", 180_000);
+  // Gemini may be tuned independently after observed production latency is
+  // reviewed, but defaults to the same full reasoning ceiling. Availability is
+  // handled by the bounded startup probe/health quarantine rather than by
+  // silently shortening legitimate Gemini generations.
+  if (provider === "gemini") {
+    return readEnvInt("GEMINI_PROVIDER_CALL_TIMEOUT_MS", sharedTimeoutMs);
+  }
+  return sharedTimeoutMs;
 }
 
 /**

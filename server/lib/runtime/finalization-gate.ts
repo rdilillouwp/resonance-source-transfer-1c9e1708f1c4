@@ -1,4 +1,8 @@
 import { storage } from "../../storage";
+import {
+  inferNoViableCandidate,
+  NO_VIABLE_PHASE_CANDIDATES,
+} from "./no-viable-candidate";
 import { abortSessionExecution } from "./session-execution-abort";
 import { createHash } from "crypto";
 import { logSessionEvent } from "./audit-logger";
@@ -6002,12 +6006,14 @@ export async function applyFinalizationGate(
 
   let _collectivePlanExecution: CollectivePlanExecutionSnapshot | null =
     readCollectivePlanExecutionSnapshot(sessionAI);
+  let _collectiveAuditEvents: Array<{ action?: string | null; details?: unknown }> = [];
   const _collectivePlan = readCollectivePhasePlan(sessionAI);
   if (_collectivePlan) {
     const [phaseExecutions, auditEvents] = await Promise.all([
       storage.getPhaseExecutions(sessionId).catch(() => []),
       storage.getAuditLogs(sessionId, 5000).catch(() => []),
     ]);
+    _collectiveAuditEvents = auditEvents;
     const priorFailureKind =
       _collectivePlanExecution?.status === "partial_infra_abort"
         ? "infra"
@@ -6030,6 +6036,66 @@ export async function applyFinalizationGate(
       action: "collective_plan_finalization_reconciled",
       details: _collectivePlanExecution as unknown as Record<string, unknown>,
     }).catch(() => {});
+  }
+
+  // Reconcile a fully disposed collective ticket whose synthesis reached a
+  // terminal failure but produced no public candidate.  This inference is
+  // deliberately made at the canonical finalization boundary so watchdog and
+  // foreground re-entry converge on the same one-way outcome.
+  if (_collectivePlanExecution && _collectivePlanExecution.missingPhaseIds.length === 0) {
+    const _fgPhaseExecutions = await storage.getPhaseExecutions(sessionId).catch(() => []);
+    const _fgNoViable = inferNoViableCandidate({
+      ai: sessionAI,
+      sessionStatus: session?.status,
+      synthesizedOutput: session?.synthesizedOutput,
+      publicDecisionOutput: sessionAI.publicDecisionOutput,
+      collectivePlanExecution: _collectivePlanExecution,
+      phaseExecutions: _fgPhaseExecutions,
+      auditEvents: _collectiveAuditEvents,
+    });
+    if (_fgNoViable.declared || _fgNoViable.inferred) {
+      const _fgNoSynthesisStarted = _collectiveAuditEvents.some(
+        (event) => event.action === "synthesis_not_started_no_viable_candidates",
+      );
+      const { terminalizeNoViableCandidate } = await import(
+        "./no-viable-candidate-terminalizer"
+      );
+      await terminalizeNoViableCandidate({
+        storage,
+        sessionId,
+        source: "finalization_gate_no_viable_candidate",
+        userInput:
+          ((session as unknown as Record<string, unknown> | null)?.originalInput as string | undefined) ??
+          (sessionAI.userInput as string | undefined) ??
+          "",
+        detail: _fgNoViable.reason,
+        synthesisDisposition: _fgNoSynthesisStarted
+          ? "not_started_no_candidates"
+          : "attempted_no_viable_candidate",
+      });
+      return {
+        finalStatus: "failed",
+        outputStatus: "withheld",
+        failureReason: NO_VIABLE_PHASE_CANDIDATES,
+        details: {
+          completedPhases: _collectivePlanExecution.completedPhaseIds.length,
+          requiredPhases: _collectivePlanExecution.plannedPhaseIds.length,
+          hasPublicDecisionOutput: false,
+          hasSynthesizedOutput: false,
+          hasStandardOutput: !!session?.standardOutput,
+          validationPassed: false,
+          timedOutPhases: [],
+          stuckRunningPhases: [],
+          degradedSubsystems: ["no_viable_candidate"],
+          evidenceAlignmentPassed: null,
+          epistemicGroundingPassed: null,
+          trustInputs: null,
+          executionCoverage: null,
+          certificationForbiddenReasons: [NO_VIABLE_PHASE_CANDIDATES],
+          forcedDegradedReasons: [],
+        },
+      };
+    }
   }
 
   if (featureFlags.canonicalPublicationAuthorityV1) {
@@ -6160,6 +6226,49 @@ export async function applyFinalizationGate(
   }
 
   const result = await computeFinalizationGate(sessionId, { allowModelRecovery: options.allowModelRecovery });
+
+  // The no-viable helper above has already committed the canonical withheld
+  // tuple and terminal lock. Do not send that session through the legacy
+  // post-compute persistence path a second time: doing so can emit contradictory
+  // failed-progress metadata or attempt a late rewrite against the immutable
+  // knowledge-gap/withheld lock. Verify convergence from a fresh row, emit one
+  // compatibility receipt, and return the computed summary unchanged.
+  if (
+    result.failureReason === NO_VIABLE_PHASE_CANDIDATES &&
+    result.outputStatus === "withheld"
+  ) {
+    const _noViableTerminal = await storage.getSession(sessionId);
+    const _noViableAi =
+      (_noViableTerminal?.adaptiveIntelligence as Record<string, unknown> | null) ?? {};
+    if (
+      !_noViableTerminal ||
+      _noViableTerminal.publicationState !== "withheld" ||
+      _noViableTerminal.status === "in_progress" ||
+      _noViableTerminal.status === "finalizing" ||
+      _noViableAi.terminalStateLocked !== true
+    ) {
+      throw new Error(
+        `[FINALIZATION-GATE] session=${sessionId}: no-viable terminalizer returned ` +
+        `without a converged withheld lock (status=${String(_noViableTerminal?.status)} ` +
+        `publicationState=${String(_noViableTerminal?.publicationState)} ` +
+        `terminalStateLocked=${String(_noViableAi.terminalStateLocked)})`,
+      );
+    }
+    await storage.createAuditLog({
+      sessionId,
+      action: "finalization_gate_no_viable_already_terminalized",
+      details: {
+        status: _noViableTerminal.status,
+        publicationState: _noViableTerminal.publicationState,
+        publicationReasonCode: _noViableTerminal.publicationReasonCode ?? null,
+        canonicalPublicationDecisionId:
+          typeof _noViableAi.canonicalPublicationDecisionId === "string"
+            ? _noViableAi.canonicalPublicationDecisionId
+            : null,
+      },
+    }).catch(() => {});
+    return result;
+  }
 
   // Task #2162 — Contested tradeoff detection.
   // A "contested tradeoff" session is one where the analysis produced a

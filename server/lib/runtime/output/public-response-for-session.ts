@@ -62,6 +62,7 @@ import type {
 } from "@shared/confidence-resolution";
 import type { CertificateRequiredFieldKey } from "@shared/publication-contract";
 import type { AdaptiveIntelligenceShape } from "@shared/adaptive-intelligence-shape";
+import { shouldEmitReadTimeDiagnostic } from "../read-time-diagnostic-dedupe";
 
 // ── Task #1769: Synthesis-loss accounting trace ───────────────────────────────
 // Fire-and-forget emit after every truth-integrity gate run. Zero latency
@@ -71,6 +72,19 @@ import type { AdaptiveIntelligenceShape } from "@shared/adaptive-intelligence-sh
  *  audit_logs. The action name is the stable contract: "synthesis_arbitration_trace".
  *  Fire-and-forget — must never throw; must never add latency to the critical path. */
 export async function emitSynthesisArbitrationTrace(trace: SynthesisArbitrationTrace): Promise<void> {
+  const fingerprint = JSON.stringify({
+    lockedRouteFamily: trace.lockedRouteFamily,
+    synthCandidatePresent: trace.synthCandidatePresent,
+    synthCandidateLength: trace.synthCandidateLength,
+    selectedCandidateType: trace.selectedCandidateType,
+    publicState: trace.publicState,
+    withholdReasonCode: trace.withholdReasonCode,
+    synthRejected: trace.synthRejected,
+    synthRejectionReason: trace.synthRejectionReason,
+    recoverySelectedReason: trace.recoverySelectedReason,
+    humanEvaluationRequired: trace.humanEvaluationRequired,
+  });
+  if (!shouldEmitReadTimeDiagnostic("synthesis_arbitration_trace", trace.sessionId, fingerprint)) return;
   try {
     await storage.createAuditLog({
       sessionId: trace.sessionId,

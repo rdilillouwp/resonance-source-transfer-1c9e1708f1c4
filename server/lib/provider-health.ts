@@ -778,10 +778,50 @@ export async function runProviderHealthChecks(): Promise<AllProviderHealth> {
  * Logs results; never throws.
  */
 let _periodicHealthTimer: ReturnType<typeof setInterval> | null = null;
+let _initialHealthPromise: Promise<AllProviderHealth> | null = null;
+
+function startSharedInitialHealthProbe(): Promise<AllProviderHealth> {
+  // If an earlier startup/barrier probe already populated every provider, do
+  // not launch a duplicate delayed startup probe while phase execution is live.
+  if (Object.values(_health).every((entry) => entry.checkedAt !== null)) {
+    return Promise.resolve(_health);
+  }
+  if (_initialHealthPromise === null) {
+    _initialHealthPromise = runProviderHealthChecks().finally(() => {
+      // Manual/admin refreshes call runProviderHealthChecks directly.  Clearing
+      // this promise does not erase the settled health snapshot above.
+      _initialHealthPromise = null;
+    });
+  }
+  return _initialHealthPromise;
+}
+
+/**
+ * Wait for one shared initial probe before the first phase group dispatches.
+ * The wait is bounded and the execution heartbeat remains active, so an
+ * unavailable provider is quarantined once per fresh process instead of once
+ * per early phase without creating a new liveness gap.
+ */
+export async function awaitInitialProviderHealthCheck(
+  timeoutMs = 60_000,
+): Promise<{ completed: boolean; health: AllProviderHealth }> {
+  if (Object.values(_health).every((entry) => entry.checkedAt !== null)) {
+    return { completed: true, health: _health };
+  }
+  const probe = startSharedInitialHealthProbe();
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  const timeout = new Promise<null>((resolve) => {
+    timer = setTimeout(() => resolve(null), Math.max(1, timeoutMs));
+    timer.unref?.();
+  });
+  const result = await Promise.race([probe, timeout]);
+  if (timer !== null) clearTimeout(timer);
+  return { completed: result !== null, health: result ?? _health };
+}
 
 export function scheduleStartupProviderHealthCheck(delayMs = 5_000): void {
   setTimeout(() => {
-    runProviderHealthChecks().catch((err) => {
+    startSharedInitialHealthProbe().catch((err) => {
       console.warn("[provider-health] Startup probe failed unexpectedly:", err instanceof Error ? err.message : String(err));
     });
   }, delayMs);

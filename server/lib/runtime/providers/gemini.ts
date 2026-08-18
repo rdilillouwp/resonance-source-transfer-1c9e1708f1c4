@@ -104,7 +104,7 @@ export async function callGemini(
 
   // Task #1543 — read fresh per-call so a runtime PROVIDER_CALL_TIMEOUT_MS
   // env change takes effect without a process restart.
-  const GEMINI_CALL_TIMEOUT_MS = resolveProviderCallTimeoutMs();
+  const GEMINI_CALL_TIMEOUT_MS = resolveProviderCallTimeoutMs("gemini");
   // Task #1104 — bounded single-attempt retry on transient errors.
   // Caller-driven aborts and 4xx auth/validation errors do NOT trigger
   // a retry. See callAnthropic for matching pattern.

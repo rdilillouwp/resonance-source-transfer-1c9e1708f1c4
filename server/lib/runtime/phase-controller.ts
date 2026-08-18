@@ -77,6 +77,12 @@ import { runInAttributionContext as __attribRunInContext } from "./attribution-c
 import { buildEthicsProtocolPhases } from "./ethics-phase-graph";
 import { buildPsychProtocolPhases } from "./psych-phase-graph";
 import { NoViableSynthesisCandidateError } from "./synthesis-errors";
+import {
+  buildNoViableCandidateStamp,
+  inferNoViableCandidate,
+  isNoViableCandidateDeclared,
+  isNoViableSynthesisFailureMessage,
+} from "./no-viable-candidate";
 import { buildSynthesisObligations } from "./synthesis-obligations";
 import { qualifiesForCorrectiveSynthesis } from "./corrective-synthesis-eligibility";
 import {
@@ -5054,50 +5060,37 @@ Return ONLY the question text, nothing else.`,
           throw new NoViableSynthesisCandidateError(sessionId, _h9DegradedRequired);
         } catch (_h10Err: unknown) {
           if (_h10Err instanceof NoViableSynthesisCandidateError) {
-            // H11 — Persist machine-readable root cause reason code BEFORE
-            // returning so callers and watchdog paths can read the code without
-            // re-scanning the audit log.
-            await patchAdaptiveIntelligence(sessionId, {
-              noUsableAnswerReason: {
-                code: "NO_VIABLE_PHASE_CANDIDATES" as const,
-                source: "pre_synthesis_check",
-                recordedAt: new Date().toISOString(),
-              },
-            }).catch((e: unknown) =>
-              console.warn(
-                `[H11] noUsableAnswerReason persist failed for session ${sessionId}:`,
-                e instanceof Error ? e.message : String(e),
-              ),
-            );
             console.error(
               `[H10][PHASE-TRUTH] Session ${sessionId}: No viable synthesis candidates.`,
               { degradedRequiredPhases: _h9DegradedRequired, reasonCode: _h10Err.code },
             );
-            // H10 terminal write — persist knowledge_gap status so the session is
-            // never left as in_progress. Without this write the watchdog waits for
-            // its full timeout before force-failing, producing a generic failure
-            // reason instead of the machine-readable NO_VIABLE_PHASE_CANDIDATES code.
-            // noUsableAnswerReason is already stamped by H11 above before we reach
-            // this point, so the AI blob carries the root-cause code independently.
+            // Human review is a terminal publication outcome, not permission to
+            // leave the execution session alive.  Use the canonical terminalizer,
+            // verify the terminal tuple, and only then stop finalization liveness.
+            // Any terminalization error is re-thrown so the outer canonical
+            // closure path runs immediately; it is never swallowed for a watchdog.
+            const { terminalizeNoViableCandidate } = await import(
+              "./no-viable-candidate-terminalizer"
+            );
             try {
-              await writeCanonicalTerminalStatus({
-                sessionId,
-                reason: "hard_withhold",
-                inputs: {
-                  hasDeliverable: false,
-                  hardWithheld: true,
-                  certificationBlocked: false,
-                  infrastructureFailed: false,
-                },
+              await terminalizeNoViableCandidate({
                 storage,
+                sessionId,
+                source: "phase_controller_h10_zero_inventory",
+                userInput: userInput || "",
+                degradedRequiredPhases: _h9DegradedRequired,
+                detail: _h10Err.message,
+                synthesisDisposition: "not_started_no_candidates",
               });
-            } catch (_h10WriteErr: unknown) {
-              console.error(
-                `[H10] Terminal write failed for session ${sessionId} — watchdog will handle recovery:`,
-                _h10WriteErr instanceof Error ? _h10WriteErr.message : String(_h10WriteErr),
-              );
+            } finally {
+              // Stop this finalizer's heartbeat after either successful canonical
+              // closure or a thrown terminalization failure. The latter is allowed
+              // to propagate immediately to the outer canonical closure path; it
+              // must not keep a fresh lease that delays watchdog recovery.
+              if (_finalizationHeartbeatInterval !== null) {
+                clearInterval(_finalizationHeartbeatInterval);
+              }
             }
-            if (_finalizationHeartbeatInterval !== null) clearInterval(_finalizationHeartbeatInterval);
             return { ecpeSummary: null };
           }
           throw _h10Err;
@@ -6797,6 +6790,7 @@ Return ONLY the question text, nothing else.`,
       throw synthErr;
     }
     const synthErrMsg = synthErr instanceof Error ? synthErr.message : String(synthErr);
+    const _noViableSynthesisFailure = isNoViableSynthesisFailureMessage(synthErrMsg);
     console.error(`[SYNTHESIS] All recovery steps failed for session ${sessionId}:`, synthErrMsg);
     await storage.createAuditLog({
       sessionId,
@@ -6839,9 +6833,21 @@ Return ONLY the question text, nothing else.`,
     // guard exempts this session — all other suppression sites set this pair.
     // synthesisSkippedReason carries the original error so it is auditable.
     await patchAdaptiveIntelligence(sessionId, {
-      synthesisStatus: "skipped_with_reason",
-      synthesisSkippedReason: `synthesis_threw_before_completion: ${synthErrMsg.slice(0, 200)}`,
+      synthesisStatus: _noViableSynthesisFailure ? "failed" : "skipped_with_reason",
+      synthesisSkippedReason: _noViableSynthesisFailure
+        ? `no_viable_candidate_after_synthesis: ${synthErrMsg.slice(0, 200)}`
+        : `synthesis_threw_before_completion: ${synthErrMsg.slice(0, 200)}`,
+      synthesisFinishedAt: new Date().toISOString(),
+      synthesisAttempted: true,
       synthesisMs: 0,
+      ...(_noViableSynthesisFailure
+        ? {
+            ...buildNoViableCandidateStamp("phase_controller_synthesis_exhausted"),
+            noViableCandidateDeclared: true,
+            synthesisFailureClass: "no_viable_candidate",
+            synthesisFailureDetail: synthErrMsg.slice(0, 500),
+          }
+        : {}),
     }).catch((e: unknown) => console.error(
       `[SYNTHESIS][SKIP-STAMP-FAILED] Session ${sessionId}: synthesisStatus skipped_with_reason stamp failed — ` +
       `terminalization guard will not see the skip exemption and will fail-close this session:`,
@@ -7088,6 +7094,12 @@ Return ONLY the question text, nothing else.`,
           }
           await storage.updateSessionSynthesizedOutput(sessionId, _r2Result.recoveredBody, _finalizeCapturedGeneration);
           await patchAdaptiveIntelligence(sessionId, {
+            humanEvaluationRequired: false,
+            humanEvaluationReason: null,
+            noViableCandidateDeclared: false,
+            noUsableAnswerReason: null,
+          });
+          await patchAdaptiveIntelligence(sessionId, {
             recoverySucceeded: true,
             recoverySource: _r2Result.recoveredSource,
             recoveryLadderSteps: _r2Result.ladderStepsAttempted,
@@ -7265,6 +7277,12 @@ Return ONLY the question text, nothing else.`,
         "standard_output";
 
       await storage.updateSessionSynthesizedOutput(sessionId, emergencyOutput, _finalizeCapturedGeneration);
+      await patchAdaptiveIntelligence(sessionId, {
+        humanEvaluationRequired: false,
+        humanEvaluationReason: null,
+        noViableCandidateDeclared: false,
+        noUsableAnswerReason: null,
+      });
       // Task #1243 — root-cause invalidation for the grief-painting repro:
       // the emergency contract enforcer fires only after the primary
       // synthesis writer no-op'd (post-strip < 100 chars), leaving the
@@ -7360,6 +7378,49 @@ Return ONLY the question text, nothing else.`,
       console.log(`[SYNTHESIS-CONTRACT] Session ${sessionId}: Emergency contract enforced (${emergencyOutput.length} chars, source=${emergencySource}, phases=${phasesCompleted})`);
     } catch (contractErr) {
       console.error(`[SYNTHESIS-CONTRACT] Emergency contract enforcement failed for session ${sessionId}:`, contractErr);
+    }
+  }
+
+  // Final synthesis exhaustion is a terminal outcome.  Human review occurs
+  // outside the live execution lifecycle; it must never leave this session in
+  // in_progress/finalizing while read endpoints poll forever.
+  {
+    const _noViableSession = await storage.getSession(sessionId);
+    const _noViableAi = (_noViableSession?.adaptiveIntelligence as AdaptiveIntelligenceShape) || {};
+    const _noViablePlan = _noViableAi.collectivePlanExecution as {
+      status?: string | null;
+      missingPhaseIds?: string[] | null;
+    } | null | undefined;
+    const [_noViablePhaseExecutions, _noViableAuditEvents] = await Promise.all([
+      storage.getPhaseExecutions(sessionId).catch(() => []),
+      storage.getAuditLogs(sessionId, 5000).catch(() => []),
+    ]);
+    const _noViableInference = inferNoViableCandidate({
+      ai: _noViableAi,
+      sessionStatus: _noViableSession?.status,
+      synthesizedOutput: _noViableSession?.synthesizedOutput,
+      publicDecisionOutput: _noViableAi.publicDecisionOutput,
+      collectivePlanExecution: _noViablePlan,
+      phaseExecutions: _noViablePhaseExecutions,
+      auditEvents: _noViableAuditEvents,
+    });
+    const _noViableHasPublicBody =
+      (typeof _noViableSession?.synthesizedOutput === "string" && _noViableSession.synthesizedOutput.trim().length >= 50) ||
+      (typeof _noViableAi.publicDecisionOutput === "string" && _noViableAi.publicDecisionOutput.trim().length >= 50);
+
+    if ((_noViableInference.declared || _noViableInference.inferred) && !_noViableHasPublicBody) {
+      const { terminalizeNoViableCandidate } = await import(
+        "./no-viable-candidate-terminalizer"
+      );
+      await terminalizeNoViableCandidate({
+        storage,
+        sessionId,
+        source: "phase_controller_post_recovery_exhausted",
+        userInput: userInput || "",
+        detail: _noViableInference.reason,
+        synthesisDisposition: "attempted_no_viable_candidate",
+      });
+      return { ecpeSummary };
     }
   }
 
@@ -11578,6 +11639,43 @@ export async function runSessionToCompletion(
       return { finalized: true, hardlocked: false, phaseEvents: [] };
     }
     throw error;
+  }
+
+  // On a fresh process, wait once (while the execution heartbeat is already
+  // active) for provider probes to populate the runtime health quarantine.
+  // This prevents the first several phases from each paying the full timeout
+  // for a provider that the startup probe already knows is unavailable.
+  if (process.env.NODE_ENV !== "test" && process.env.SKIP_INITIAL_PROVIDER_HEALTH_BARRIER !== "1") {
+    try {
+      const { awaitInitialProviderHealthCheck } = await import("../provider-health");
+      const _healthBarrierTimeoutMs = Number(
+        process.env.INITIAL_PROVIDER_HEALTH_BARRIER_MS ?? "60000",
+      );
+      const _healthBarrier = await awaitInitialProviderHealthCheck(
+        Number.isFinite(_healthBarrierTimeoutMs) && _healthBarrierTimeoutMs > 0
+          ? _healthBarrierTimeoutMs
+          : 60_000,
+      );
+      await writeGenerationFencedHeartbeat({
+        sessionId,
+        action: "provider_health_barrier_completed",
+        details: {
+          completed: _healthBarrier.completed,
+          providers: Object.fromEntries(
+            Object.entries(_healthBarrier.health).map(([name, value]) => [
+              name,
+              { status: value.status, model: value.model, checkedAt: value.checkedAt },
+            ]),
+          ),
+          timestamp: Date.now(),
+        },
+      }).catch(() => ({ written: false }));
+    } catch (error) {
+      console.warn(
+        `[RUN-TO-COMPLETION] provider health barrier failed open for session ${sessionId}:`,
+        error instanceof Error ? error.message : String(error),
+      );
+    }
   }
 
   let awaitingGroupDispatch = true;

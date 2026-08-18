@@ -482,7 +482,10 @@ function ttlFor(kind: RuntimeModelFailureKind): number {
     case "empty_output":
       return readNonNegativeInt("MODEL_HEALTH_EMPTY_OUTPUT_MS", 90_000);
     case "rate_limited":
-      return readNonNegativeInt("MODEL_HEALTH_RATE_LIMITED_MS", 30_000);
+      // Keep the quarantine at least as long as the 60-90s 429 backoff window.
+      // A 30s quarantine expired while peers were still backing off, causing
+      // concurrent phases to re-enter the same provider throttle window.
+      return readNonNegativeInt("MODEL_HEALTH_RATE_LIMITED_MS", 90_000);
     case "provider_transient":
     case "unknown":
       return readNonNegativeInt("MODEL_HEALTH_TRANSIENT_MS", 30_000);

@@ -76,6 +76,10 @@ import { stripUserSourcedInferredLabels } from "../output/banned-language-filter
 import { hasTrustedCompletedSynthesis, hasTrustedSynthesisStarted } from "../synthesis-state";
 import { abortSessionExecution } from "../session-execution-abort";
 import {
+  NO_VIABLE_PHASE_CANDIDATES,
+  isNoViableCandidateDeclared,
+} from "../no-viable-candidate";
+import {
   deriveCollectivePlanExecutionSnapshot,
   deriveCollectivePlanExecutionSnapshotFromRecords,
   readCollectivePhasePlan,
@@ -280,6 +284,10 @@ export interface TerminalDecisionEvidence {
   /** True when the session carries a persisted collective plan. Missing or
    * untrustworthy completion evidence then fails closed instead of certifying. */
   collectivePlanExpected?: boolean;
+  /** Durable final synthesis verdict. Human review is terminal, not in-progress. */
+  noViableCandidateDeclared?: boolean;
+  humanEvaluationRequired?: boolean;
+  humanEvaluationReason?: string | null;
 }
 
 // ── Canonical publication decision ────────────────────────────────────────────
@@ -481,7 +489,31 @@ export function decideCanonicalPublication(
     };
   }
 
-  // ── Step 2: Safe substantive candidate (≥ 300 chars) ─────────────────────
+  // ── Step 2: Explicit no-viable / human-review terminal outcome ──────────
+  // A human-review requirement is a publication outcome, never an instruction
+  // to leave the execution session alive.  The marker is written only after the
+  // recovery ladder is exhausted (successful recovery clears it), so it takes
+  // precedence over raw phase-artifact rescue candidates and closes the ticket
+  // to one canned withheld outcome.
+  if (
+    evidence.noViableCandidateDeclared ||
+    (evidence.humanEvaluationRequired && evidence.humanEvaluationReason === NO_VIABLE_PHASE_CANDIDATES)
+  ) {
+    return {
+      publicationClass: "runtime_failure",
+      publicationState: "withheld",
+      selectedArtifactId: null,
+      selectedArtifactSource: null,
+      selectedBody: CANONICAL_WITHHOLD_FINAL_ANSWER,
+      reasonCode: "WITHHELD_EMPTY_OR_INVALID",
+      terminalStatus: "knowledge_gap",
+      evidence,
+      boundedBody: null,
+      decidedAt,
+    };
+  }
+
+  // ── Step 3: Safe substantive candidate (≥ 300 chars) ─────────────────────
   const substantiveCandidate = evidence.candidateInventory.find(
     (c) => c.deliveryEligible && c.isSafetyCompatible && c.bodyLength >= 300,
   );
@@ -722,6 +754,9 @@ export function emptyTerminalDecisionEvidence(
     knowledgeGapSignals: [],
     collectivePlanExecution: null,
     collectivePlanExpected: false,
+    noViableCandidateDeclared: false,
+    humanEvaluationRequired: false,
+    humanEvaluationReason: null,
     userInput,
     sessionId,
   };
@@ -1503,6 +1538,12 @@ export function buildTerminalDecisionEvidenceFromSession(
         ((collectivePlanExecution.failedPhaseIds?.length ?? 0) > 0 ||
          (collectivePlanExecution.blockedPhaseIds?.length ?? 0) > 0)),
     collectivePlanExpected: collectivePlan !== null,
+    noViableCandidateDeclared: isNoViableCandidateDeclared(ai),
+    humanEvaluationRequired:
+      ai.humanEvaluationRequired === true || isNoViableCandidateDeclared(ai),
+    humanEvaluationReason:
+      asNonEmptyString(ai.humanEvaluationReason) ??
+      (isNoViableCandidateDeclared(ai) ? NO_VIABLE_PHASE_CANDIDATES : null),
   });
 }
 
@@ -1559,7 +1600,18 @@ function mapToV2ReasonCode(decision: CanonicalPublicationDecision): string {
 export async function persistCanonicalPublicationDecision(
   storage: IStorage,
   decision: CanonicalPublicationDecision,
-  context: { sessionId: number; routeFamily?: string | null },
+  context: {
+    sessionId: number;
+    routeFamily?: string | null;
+    /**
+     * Extra adaptive-intelligence evidence that must commit atomically with the
+     * terminal tuple. Canonical fields written below always win over this patch.
+     */
+    evidenceMirror?: Record<string, unknown> | null;
+    /** Optional specific DB withhold_reason while publicationReasonCode remains canonical. */
+    withholdReasonOverride?: string | null;
+    synthesizedOutputModeOverride?: "overwrite" | "preserve_and_mark_stale";
+  },
   resolveBody?: (artifactId: string) => Promise<string | null>,
 ): Promise<{
   sessionId: number;
@@ -1845,6 +1897,7 @@ export async function persistCanonicalPublicationDecision(
   };
 
   const mirror: Record<string, unknown> = {
+    ...(context.evidenceMirror ?? {}),
     terminalOutcome,
     publicationState: decision.publicationState,
     publicationReasonCode: v2ReasonCode,
@@ -1928,14 +1981,17 @@ export async function persistCanonicalPublicationDecision(
     publicationReasonCode: v2ReasonCode,
     synthValidationState: tuple.synthValidationState,
     advisoryReason: decision.publicationState === "advisory" ? v2ReasonCode : null,
-    withholdReason: decision.publicationState === "withheld" ? v2ReasonCode : null,
+    withholdReason:
+      decision.publicationState === "withheld"
+        ? (context.withholdReasonOverride ?? v2ReasonCode)
+        : null,
     finalAnswer: finalAnswerForEnvelope,
     finalStatus: tuple.finalStatus,
     outputStatus: tuple.outputStatus,
     failureReason: decision.publicationState === "failed" ? decision.reasonCode : null,
     targetStatus: tuple.targetStatus,
     mirror,
-    synthesizedOutputMode: "overwrite",
+    synthesizedOutputMode: context.synthesizedOutputModeOverride ?? "overwrite",
     canonicalPublicationDecisionId: decisionId,
   });
 
@@ -2131,6 +2187,9 @@ export async function runCanonicalPublicationForSession(
       providerExhausted: evidence.providerAvailable === false,
       userCancelled: false,
       hardSafetyBlocked: evidence.hardSafetyBlock,
+      noViableCandidateDeclared: evidence.noViableCandidateDeclared === true,
+      humanEvaluationRequired: evidence.humanEvaluationRequired === true,
+      humanEvaluationReason: evidence.humanEvaluationReason ?? null,
       sessionCreatedAt: _rcpSessionCreatedAt,
     });
     if (!_rcpElig.eligible) {
@@ -2244,6 +2303,126 @@ export async function forceCanonicalRuntimeFailureForSession(
     return { persisted: true, decisionId: result.canonicalPublicationDecisionId };
   } catch (e) {
     return { persisted: false, error: e instanceof Error ? e.message : String(e) };
+  }
+}
+
+/**
+ * Emergency canonical WITHHELD writer for an exhausted synthesis with no viable
+ * public candidate.  This preserves the single-writer contract: even the
+ * fallback persists a canonical publication decision and terminal tuple rather
+ * than raw-writing session columns.
+ */
+export async function forceCanonicalWithheldForSession(
+  storage: IStorage,
+  sessionId: number,
+  options?: {
+    userInput?: string | null;
+    reasonCode?: string;
+    source?: string;
+    synthesisDisposition?: "not_started_no_candidates" | "attempted_no_viable_candidate";
+    evidenceMirror?: Record<string, unknown> | null;
+  },
+): Promise<
+  | { persisted: true; decisionId: string; reasonCode: string }
+  | { persisted: false; error: string }
+> {
+  const readExistingWithheld = async (): Promise<
+    | { persisted: true; decisionId: string; reasonCode: string }
+    | null
+  > => {
+    const existing = await storage.getSession(sessionId).catch(() => null);
+    if (!existing) return null;
+    const ai = asRecord(existing.adaptiveIntelligence) ?? {};
+    const decisionId = asNonEmptyString(ai.canonicalPublicationDecisionId);
+    if (
+      ai.terminalStateLocked === true &&
+      existing.publicationState === "withheld" &&
+      decisionId
+    ) {
+      return {
+        persisted: true,
+        decisionId,
+        reasonCode: existing.publicationReasonCode ?? "WITHHELD_EMPTY_OR_INVALID",
+      };
+    }
+    return null;
+  };
+
+  try {
+    // Watchdog and foreground finalization can race. Converge idempotently when
+    // either caller already committed the exact withheld terminal tuple.
+    const alreadyWithheld = await readExistingWithheld();
+    if (alreadyWithheld) return alreadyWithheld;
+
+    const session = await storage.getSession(sessionId);
+    if (!session) {
+      return { persisted: false, error: `session ${sessionId} not found` };
+    }
+    const sessionRecord = session as unknown as Record<string, unknown>;
+    const liveCollectivePlanExecution = await deriveLiveCollectiveExecutionForPublication(
+      storage,
+      sessionId,
+      sessionRecord,
+    );
+    const disposition = options?.synthesisDisposition ?? "attempted_no_viable_candidate";
+    const synthesisAttempted = disposition === "attempted_no_viable_candidate";
+    const evidence = buildTerminalDecisionEvidenceFromSession(sessionRecord, {
+      userInput: options?.userInput ?? null,
+      collectivePlanExecutionOverride: liveCollectivePlanExecution,
+    });
+    evidence.synthesisAttempted = synthesisAttempted;
+    evidence.synthesisStatus = synthesisAttempted ? "failed" : "skipped_with_reason";
+    evidence.synthesisState = synthesisAttempted ? "failed" : "not_required";
+    evidence.noViableCandidateDeclared = true;
+    evidence.humanEvaluationRequired = true;
+    evidence.humanEvaluationReason = NO_VIABLE_PHASE_CANDIDATES;
+
+    const reasonCode = options?.reasonCode ?? "WITHHELD_EMPTY_OR_INVALID";
+    const emergencyDecision: CanonicalPublicationDecision = {
+      publicationClass: "runtime_failure",
+      publicationState: "withheld",
+      selectedArtifactId: null,
+      selectedArtifactSource: null,
+      selectedBody: CANONICAL_WITHHOLD_FINAL_ANSWER,
+      reasonCode,
+      terminalStatus: "knowledge_gap",
+      evidence,
+      boundedBody: null,
+      decidedAt: new Date().toISOString(),
+    };
+    const result = await persistCanonicalPublicationDecision(
+      storage,
+      emergencyDecision,
+      {
+        sessionId,
+        evidenceMirror: options?.evidenceMirror ?? null,
+        // Keep the public publication reason in the existing compatibility
+        // registry while preserving the precise synthesis root cause in the
+        // dedicated DB withhold_reason field.
+        withholdReasonOverride: NO_VIABLE_PHASE_CANDIDATES,
+        // A canned withheld explanation is a publication artifact, not a
+        // synthesized answer. Do not make downstream readers believe that full
+        // synthesis completed merely because the canonical writer needs a body.
+        synthesizedOutputModeOverride: "preserve_and_mark_stale",
+      },
+    );
+    await logSessionEvent(sessionId, "emergency_canonical_withheld_persisted", {
+      source: options?.source ?? "forceCanonicalWithheldForSession",
+      reasonCode,
+      synthesisDisposition: disposition,
+      canonicalPublicationDecisionId: result.canonicalPublicationDecisionId,
+    }).catch(() => {});
+    return {
+      persisted: true,
+      decisionId: result.canonicalPublicationDecisionId,
+      reasonCode,
+    };
+  } catch (error) {
+    // A concurrent canonical writer may have won after our pre-read. Treat the
+    // exact withheld tuple as success; never overwrite a different terminal lock.
+    const racedWithheld = await readExistingWithheld();
+    if (racedWithheld) return racedWithheld;
+    return { persisted: false, error: error instanceof Error ? error.message : String(error) };
   }
 }
 

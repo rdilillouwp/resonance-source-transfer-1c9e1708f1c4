@@ -697,8 +697,8 @@ export const STORAGE_TS_TERMINAL_WRITE_LEDGER: StorageWriteLedgerEntry[] = [
     method: "repairNullPublicationStates (drift-addendum-2 — liveness-patch shift)",
     sites: [
       {
-        startLine: 3568,
-        endLine: 3580,
+        startLine: 3589,
+        endLine: 3593,
         note:
           "db.update(sessions).set({ publicationState: targetPublicationState, updatedAt }) — " +
           "same write as original [2763-2767] and drift-addendum [3218-3231] entries; line " +
@@ -715,8 +715,8 @@ export const STORAGE_TS_TERMINAL_WRITE_LEDGER: StorageWriteLedgerEntry[] = [
     method: "cleanupStaleSessions (drift-addendum-2 — liveness-patch shift)",
     sites: [
       {
-        startLine: 4324,
-        endLine: 4342,
+        startLine: 4343,
+        endLine: 4374,
         note:
           "db.transaction → tx.update(sessions).set({ status='failed', " +
           "publicationState=COALESCE(publication_state,'failed'), routeExecutionGeneration+1 }) " +
@@ -736,8 +736,8 @@ export const STORAGE_TS_TERMINAL_WRITE_LEDGER: StorageWriteLedgerEntry[] = [
     method: "updateSessionPublicationState (drift-addendum-2 — liveness-patch shift)",
     sites: [
       {
-        startLine: 5654,
-        endLine: 5672,
+        startLine: 5679,
+        endLine: 5688,
         note:
           "db.update(sessions).set({ publicationState, publicationReasonCode, r6OutcomeReason, " +
           "synthValidationState, advisoryReason, withholdReason }) — same write block as original " +
@@ -755,14 +755,21 @@ export const STORAGE_TS_TERMINAL_WRITE_LEDGER: StorageWriteLedgerEntry[] = [
     method: "persistTerminalTruthAtomic (drift-addendum-2 — liveness-patch shift)",
     sites: [
       {
-        startLine: 5824,
-        endLine: 5908,
+        startLine: 5849,
+        endLine: 5867,
         note:
           "Step 1 (in-tx): publicationState, publicationReasonCode, r6OutcomeReason, " +
-          "synthValidationState, advisoryReason, withholdReason. Step 3 (in-tx): finalStatus, " +
-          "outputStatus, failureReason. Same two-step write pattern as original [4648-4666] / " +
-          "[4716-4723] and drift-addenda [5321-5341] / [5386-5401] entries; line numbers shifted " +
-          "by liveness-patch insertions (execution-generation fence advancement added inline).",
+          "synthValidationState, advisoryReason, withholdReason. Same write pattern as original " +
+          "[4648-4666] and drift-addendum [5321-5341]; line numbers shifted by liveness-patch " +
+          "insertions (execution-generation fence advancement added inline).",
+      },
+      {
+        startLine: 5917,
+        endLine: 5924,
+        note:
+          "Step 3 (in-tx): finalStatus, outputStatus, failureReason. Same write pattern as " +
+          "original [4716-4723] and drift-addendum [5386-5401]; line numbers shifted by " +
+          "liveness-patch insertions.",
       },
     ],
     classification: "canonical-writer-internal",
@@ -778,8 +785,8 @@ export const STORAGE_TS_TERMINAL_WRITE_LEDGER: StorageWriteLedgerEntry[] = [
     method: "updateSessionFinalizationStatus (drift-addendum-2 — liveness-patch shift)",
     sites: [
       {
-        startLine: 6074,
-        endLine: 6088,
+        startLine: 6097,
+        endLine: 6106,
         note:
           "db.update(sessions).set({ finalStatus, outputStatus, failureReason, ... }) — " +
           "same write as original [4847-4856] and drift-addendum [5521-5536] entries; " +
@@ -1107,12 +1114,15 @@ function rgPattern(pattern: string): WriterHit[] {
   try {
     if (useRg) {
       stdout = execSync(
-        `rg --no-heading --line-number -e "${pattern}" -t ts -t js .`,
+        `rg --no-heading --line-number -e "${pattern}" -t ts -t js ` +
+          `--glob '!artifacts/**' --glob '!node_modules/**' --glob '!dist/**' --glob '!build/**' .`,
         { cwd: ROOT, encoding: "utf-8", maxBuffer: 16 * 1024 * 1024 },
       );
     } else {
       stdout = execSync(
-        `grep -rn --include="*.ts" --include="*.js" -E "${pattern}" .`,
+        `grep -rn --include="*.ts" --include="*.js" ` +
+          `--exclude-dir=artifacts --exclude-dir=node_modules --exclude-dir=dist --exclude-dir=build ` +
+          `-E "${pattern}" .`,
         { cwd: ROOT, encoding: "utf-8", maxBuffer: 16 * 1024 * 1024 },
       );
     }

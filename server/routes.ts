@@ -5617,6 +5617,52 @@ export async function registerRoutes(
                 15 * 60 * 1000,
                 Date.now(),
               );
+              const stdLen = _freshF.standardOutput?.trim().length ?? 0;
+              const _aiF = (_freshF.adaptiveIntelligence as Record<string, unknown> | null) ?? {};
+              const [{ isNoViableCandidateDeclared }, _auditF] = await Promise.all([
+                import("./lib/runtime/no-viable-candidate"),
+                storage.getAuditLogs(s.id, 5000).catch(() => []),
+              ]);
+              const _auditDeclaresNoViableF = _auditF.some((event: { action?: string | null }) =>
+                event.action === "synthesis_not_started_no_viable_candidates" ||
+                event.action === "no_viable_candidate_declared" ||
+                event.action === "no_viable_candidate_terminalization_failed",
+              );
+              // A durable no-viable verdict was produced by finalization itself,
+              // after the collective ticket settled. It is terminal evidence,
+              // not ordinary stale-session evidence. Recover it immediately even
+              // if the last finalization heartbeat is still inside the generic
+              // 15-minute liveness window; otherwise a failed H10 terminal write
+              // leaves the session in limbo until that unrelated lease expires.
+              if (isNoViableCandidateDeclared(_aiF) || _auditDeclaresNoViableF) {
+                const { terminalizeNoViableCandidate } = await import(
+                  "./lib/runtime/no-viable-candidate-terminalizer"
+                );
+                const _watchdogNoSynthesisStarted = _auditF.some(
+                  (event: { action?: string | null }) =>
+                    event.action === "synthesis_not_started_no_viable_candidates",
+                );
+                await terminalizeNoViableCandidate({
+                  storage,
+                  sessionId: s.id,
+                  source: "watchdog_synthesis_missing_no_viable_candidate",
+                  userInput: typeof _aiF.userInput === "string" ? _aiF.userInput : "",
+                  detail: "watchdog branch F recovered durable no-viable-candidate evidence",
+                  synthesisDisposition: _watchdogNoSynthesisStarted
+                    ? "not_started_no_candidates"
+                    : "attempted_no_viable_candidate",
+                });
+                await storage.createAuditLog({
+                  sessionId: s.id,
+                  action: "watchdog_no_viable_candidate_withheld",
+                  details: {
+                    standardOutputLength: stdLen,
+                    sessionAgeMs: ageMs,
+                    latestLivenessAt: _livenessF.latest?.at ?? null,
+                  },
+                }).catch(() => {});
+                continue;
+              }
               if (!_livenessF.shouldTerminate) {
                 await storage.createAuditLog({
                   sessionId: s.id,
@@ -5632,7 +5678,6 @@ export async function registerRoutes(
                 }).catch(() => {});
                 continue;
               }
-              const stdLen = _freshF.standardOutput?.trim().length ?? 0;
               const recoveryEvent = _buildRecoveryEvent("validated_complete_synthesis_missing", ageMs, s.currentPhaseIndex ?? 0, "failed_recoverable");
               const _resultF = await _markFR(s.id, s.currentPhaseIndex ?? 0, "validated_complete_synthesis_missing_watchdog", {
                 errorClass: "ValidatedCompleteSynthesisMissing",
@@ -11165,6 +11210,18 @@ Rules:
         error: persistedCollectiveExecution?.error ?? null,
       });
       const executionFacts = deriveCollectiveExecutionFacts(phaseExecutionRows, auditLogs);
+      const _phaseModelsAi = (session.adaptiveIntelligence as Record<string, unknown> | null) ?? {};
+      const _phaseModelsNoUsable = (_phaseModelsAi.noUsableAnswerReason as { code?: unknown } | null | undefined)?.code;
+      const _phaseModelsAuditNoViable = auditLogs.some((event) =>
+        event.action === "synthesis_not_started_no_viable_candidates" ||
+        event.action === "no_viable_candidate_declared" ||
+        event.action === "no_viable_candidate_terminalization_failed",
+      );
+      const _phaseModelsNoUsableCode = typeof _phaseModelsNoUsable === "string"
+        ? _phaseModelsNoUsable
+        : _phaseModelsAuditNoViable
+          ? "NO_VIABLE_PHASE_CANDIDATES"
+          : null;
       return res.json({
         models,
         providers,
@@ -11183,6 +11240,18 @@ Rules:
           distinctCompletedPhaseIds: executionFacts.completedPhaseIds,
           failedPhaseIds: executionFacts.failedPhaseIds,
           semanticRerunCount: executionFacts.rerunCount,
+        },
+        terminalization: {
+          sessionStatus: session.status ?? null,
+          publicationState: session.publicationState ?? null,
+          outputStatus: session.outputStatus ?? null,
+          currentPhaseIndex: session.currentPhaseIndex ?? null,
+          synthesisStatus: typeof _phaseModelsAi.synthesisStatus === "string" ? _phaseModelsAi.synthesisStatus : null,
+          humanEvaluationRequired:
+            _phaseModelsAi.humanEvaluationRequired === true || _phaseModelsAuditNoViable,
+          noUsableAnswerCode: _phaseModelsNoUsableCode,
+          terminalStateLocked: _phaseModelsAi.terminalStateLocked === true,
+          finalizationClaimedBy: session.finalizationClaimedBy ?? null,
         },
       });
     } catch (err) {
