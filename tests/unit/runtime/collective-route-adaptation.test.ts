@@ -4,6 +4,8 @@ import {
   evaluateRouteAdaptation,
 } from "../../../server/lib/runtime/route-detection";
 import { buildCollectivePhasePlan } from "../../../server/lib/runtime/collective-phase-plan";
+import { ETHICS_PHASE_SEQUENCE } from "../../../server/lib/runtime/ethics-phase-graph";
+import { PSYCH_PHASE_SEQUENCE } from "../../../server/lib/runtime/psych-phase-graph";
 
 describe("collective route adaptation", () => {
   it("never applies requested phase removals", () => {
@@ -19,7 +21,7 @@ describe("collective route adaptation", () => {
     expect(adapted).toContain("phase_13");
   });
 
-  it("does not let generated phase prose self-authorize optional additions to a sealed collective plan", () => {
+  it("does not let incidental generated prose self-authorize prompt-only optional phases", () => {
     const input = "Explain why my database migration is deadlocking.";
     const planned = buildCollectivePhasePlan({ input });
     expect(planned.phaseIds).not.toContain("phase_7");
@@ -40,6 +42,49 @@ describe("collective route adaptation", () => {
     expect(adaptation.added).toEqual([]);
     const result = applyRouteAdaptation(planned.phaseIds, adaptation, completed);
     expect(result).toEqual(planned.phaseIds);
+  });
+
+  it("lets passed-phase evidence add the ethics overlay despite a conflicting output-contract label", () => {
+    const input = "Explain why my database migration is deadlocking.";
+    const planned = buildCollectivePhasePlan({ input });
+    expect(planned.decisionOverlayApplied).toBe(false);
+
+    const adaptation = evaluateRouteAdaptation(
+      planned.phaseIds[0],
+      "The evidence reveals an ethical trade-off: preventing customer harm conflicts with the operator's contractual obligation.",
+      planned.phaseIds,
+      new Set([planned.phaseIds[0]]),
+      "standard",
+      {
+        originalInput: input,
+        collectivePlanApplied: true,
+        lockedRouteFamily: "diagnostic_software_architecture",
+      },
+    );
+
+    expect(adaptation.removed).toEqual([]);
+    expect(adaptation.added).toEqual([...ETHICS_PHASE_SEQUENCE]);
+    expect(adaptation.added).not.toContain("phase_7");
+    expect(adaptation.added).not.toContain("phase_8");
+    expect(adaptation.added).not.toContain("phase_12");
+  });
+
+  it("lets passed-phase evidence add the music-psych overlay after initial planning", () => {
+    const input = "Analyze the structure and imagery in these song lyrics.";
+    const planned = buildCollectivePhasePlan({ input });
+    expect(planned.psychologicalOverlayApplied).toBe(false);
+
+    const adaptation = evaluateRouteAdaptation(
+      planned.phaseIds[0],
+      "The song evidence reveals recurring attachment anxiety and trauma-linked identity patterns in the listener's playlist.",
+      planned.phaseIds,
+      new Set([planned.phaseIds[0]]),
+      "standard",
+      { originalInput: input, collectivePlanApplied: true },
+    );
+
+    expect(adaptation.removed).toEqual([]);
+    expect(adaptation.added).toEqual([...PSYCH_PHASE_SEQUENCE]);
   });
 
   it("still allows legacy/non-collective adaptation to discover newly material optional phases", () => {

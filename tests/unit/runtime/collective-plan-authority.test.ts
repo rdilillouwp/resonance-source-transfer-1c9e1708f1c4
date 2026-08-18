@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { buildCollectivePhasePlan } from "../../../server/lib/runtime/collective-phase-plan";
+import {
+  buildCollectivePhasePlan,
+  mergeCollectivePhaseOverlay,
+} from "../../../server/lib/runtime/collective-phase-plan";
+import { ETHICS_PHASE_SEQUENCE } from "../../../server/lib/runtime/ethics-phase-graph";
 import {
   deriveCollectiveExecutionFacts,
   deriveCollectivePlanExecutionSnapshotFromRecords,
@@ -185,5 +189,52 @@ describe("collective plan runtime authority", () => {
       reason: "test",
       requestedAt: new Date(0).toISOString(),
     })).toThrow("reordered or removed sealed phases");
+  });
+
+  it("advances overlay and active-family metadata with the revised membership", () => {
+    const base = buildCollectivePhasePlan({ input: "Explain this database deadlock." });
+    expect(base.decisionOverlayApplied).toBe(false);
+    const candidate = mergeCollectivePhaseOverlay(base.phaseIds, ETHICS_PHASE_SEQUENCE);
+
+    const extended = extendCollectivePhasePlan(base, {
+      requestId: "test-extension-ethics",
+      authority: "runtime_materiality",
+      sourceComponent: "governor_route_adaptation",
+      phaseIds: [...ETHICS_PHASE_SEQUENCE],
+      candidatePhaseIds: candidate,
+      triggeringEvidence: ["passed_phase_revealed_decision_or_ethics_materiality"],
+      reason: "A passed phase revealed a material ethics conflict",
+      requestedAt: new Date(0).toISOString(),
+    });
+
+    expect(extended.phaseIds).toEqual(candidate);
+    expect(extended.isExpress).toBe(false);
+    expect(extended.decisionOverlayApplied).toBe(true);
+    expect(extended.psychologicalOverlayApplied).toBe(false);
+    expect(extended.activePhaseFamilies).toContain("decision");
+  });
+
+  it("clears express metadata when runtime evidence expands an atomic plan", () => {
+    const express = buildCollectivePhasePlan({
+      input: "What is the capital of France?",
+      expressApproved: true,
+    });
+    expect(express.isExpress).toBe(true);
+    const candidate = ["phase_1", "phase_2", "phase_24"];
+
+    const extended = extendCollectivePhasePlan(express, {
+      requestId: "test-extension-express",
+      authority: "runtime_materiality",
+      sourceComponent: "express_expansion_gate",
+      phaseIds: ["phase_2"],
+      candidatePhaseIds: candidate,
+      triggeringEvidence: ["hidden_materiality"],
+      reason: "The intake phase revealed non-atomic materiality",
+      requestedAt: new Date(0).toISOString(),
+    });
+
+    expect(extended.phaseIds).toEqual(candidate);
+    expect(extended.isExpress).toBe(false);
+    expect(extended.profile).toBe("analysis");
   });
 });

@@ -1399,13 +1399,16 @@ export function governorDetectRoute(
       ..._planFamilies,
     ]),
     isComposite: composition?.isComposite === true || _plan.activePhaseFamilies.length > 1,
-    collectivePlanApplied: composition?.collectivePlanApplied === true || !_plan.isExpress,
+    // Express changes the breadth of the exact plan, not whether the plan owns
+    // membership. Even [phase_1, phase_24] must be protected from classifier-
+    // driven pruning; prompt-time expansion remains a separate runtime concern.
+    collectivePlanApplied: true,
   };
 
   const classification = classifyInput(input);
-  // R07: when lockedRouteFamily is not yet known (most routes.ts call sites), classify
-  // the route family on the fly to ensure PAR sessions get the preflight bypass even
-  // before the route is locked. classifyRouteFamily is regex-only (fast, no I/O).
+  // R07: when the stable output-contract family is not yet known (most routes.ts
+  // call sites), classify it on the fly for legacy preflight policy. This value
+  // never grants phase add/remove authority. classifyRouteFamily is regex-only.
   const _preflightFamily = lockedRouteFamily ?? classifyRouteFamily(input).routeFamily;
   const preflight = preflightSufficiency(input, _preflightFamily);
   let tier = overrideTier ?? applyPreflightToTier(preflight, classification.tier);
@@ -1534,10 +1537,11 @@ export function governorDetectRoute(
     adjustments.push(`Domain classifier: family=${domainFamily}, confidence=${domainClassification.confidence} (${domainClassification.confidenceNumeric.toFixed(3)}), signals=${domainClassification.signalsMatched.join(",") || "none"}, version=${domainClassification.classifierVersion}`);
   }
 
-  // Task #601: Strict preflight scan — compare planned phase IDs against active family hard-exclusions.
-  // This is a comprehensive check (unlike heuristic tier-based preflight) that logs each blocked phase.
-  // Emits deferred per-phase route_contamination_preflight audit events for each blocked phase.
-  if (domainFamily && _domainHardExclusions[domainFamily]) {
+  // Legacy-only contamination compatibility. A collective materiality plan is
+  // route-family independent, so an output-contract/domain label may never
+  // remove one of its selected phases. Historical non-collective callers retain
+  // their former diagnostic scan until those sessions age out.
+  if (!effectiveComposition.collectivePlanApplied && domainFamily && _domainHardExclusions[domainFamily]) {
     const hardExcludeSet = new Set(_domainHardExclusions[domainFamily]);
     const strictPreflightBlocked: string[] = [];
     for (const phaseId of finalPhaseIds) {
@@ -1632,20 +1636,16 @@ export function governorAdaptRoute(
   initialTier?: ComplexityTier,
   options?: { lowDepthEntry?: boolean; originalInput?: string; isDecisionSession?: boolean; domainFamily?: string | null; activePhaseFamilies?: Set<PhaseFamily>; isComposite?: boolean; collectivePlanApplied?: boolean },
 ): { adaptation: RouteAdaptation; approved: boolean; newRoute: string[] | null; reason: string; authority: "governor"; preSkipRecords: Array<{ phaseId: string; classification: string; reason: string; trustImpact: string }>; midRunEscalation: { fired: true; triggerPhase: string; reason: string; escalatedRouteLabel: string } | null } {
-  // Task #2334: thread the already-resolved domain/route family into the
-  // PHASE_RELEVANCE reactivation loop so it consults the canonical lock
-  // instead of re-deriving contamination risk from raw spine output alone.
+  // Domain/route family remains available in options for output-contract
+  // attribution, but it is deliberately not forwarded as phase authority.
   const adaptation = evaluateRouteAdaptation(completedPhaseId, spineOutput, currentRoute, completedPhaseIds, initialTier, {
     ...options,
-    lockedRouteFamily: options?.domainFamily ?? null,
     collectivePlanApplied: options?.collectivePlanApplied,
   });
 
   // --- TASK T002: Adaptive Routing Enhancement ---
   // Extend route dynamically based on signals in spineOutput
-  // Task #601: Route lock — domain-family hard exclusions prevent contamination phases from being added
-  // by adaptive routing for non-matching domains.
-  const domainFamily = options?.domainFamily ?? null;
+  // These evidence-driven additions are route-family independent.
   const lowerSpine = spineOutput.toLowerCase();
   const adaptiveSignals = [
     { pattern: /\b(contradiction|conflict|discrepancy|inconsistent)\b/i, phase: "phase_9b", reason: "Contradiction or evidence conflict detected" },
@@ -1653,24 +1653,12 @@ export function governorAdaptRoute(
     { pattern: /\b(weak grounding|unsupported|insufficient evidence)\b/i, phase: "phase_9b", reason: "Weak grounding or evidence gap detected" }
   ];
 
-  // Collective phase membership is route-independent. The legacy hard-exclusion
-  // registry remains readable for diagnostics, but it is intentionally empty and
-  // cannot veto a phase selected by the material-value planner.
-  const hardExcluded = new Set<string>();
-
   for (const signal of adaptiveSignals) {
     if (signal.pattern.test(lowerSpine)) {
-      const isHardExcluded = hardExcluded.has(signal.phase);
       if (!completedPhaseIds.has(signal.phase) && !currentRoute.includes(signal.phase) && !adaptation.added.includes(signal.phase)) {
-        if (isHardExcluded) {
-          // Task #601: route_contamination_blocked — adaptive routing is suppressed for hard-excluded phases
-          console.warn(`[DOMAIN-CONTAMINATION] route_contamination_blocked: phase ${signal.phase} excluded for domain=${domainFamily} (signal: ${signal.reason})`);
-          adaptation.reasons.push(`[CONTAMINATION-BLOCKED] ${signal.phase} suppressed: domain=${domainFamily} hard-exclusion`);
-        } else {
-          adaptation.added.push(signal.phase);
-          adaptation.reasons.push(`Adaptive: ${signal.reason}`);
-          console.log(`[GOVERNOR] Adaptive route extension: adding ${signal.phase} due to signal "${signal.reason}"`);
-        }
+        adaptation.added.push(signal.phase);
+        adaptation.reasons.push(`Adaptive: ${signal.reason}`);
+        console.log(`[GOVERNOR] Adaptive route extension: adding ${signal.phase} due to signal "${signal.reason}"`);
       }
     }
   }
@@ -1680,13 +1668,6 @@ export function governorAdaptRoute(
     adaptation.reasons.push(
       `Decision output contract retained while ${adaptation.added.length} newly-material collective phase(s) were added`,
     );
-  }
-
-  // Task #601: Post-run contamination summary (route_contamination_summary) —
-  // emit a summary log of all blocked contamination phases after adaptation run.
-  const blockedByDomain = adaptation.reasons.filter(r => r.includes("[CONTAMINATION-BLOCKED]"));
-  if (blockedByDomain.length > 0) {
-    console.log(`[GOVERNOR] route_contamination_summary: domain=${domainFamily} blocked ${blockedByDomain.length} phase(s) from adaptive routing — ${blockedByDomain.join(" | ")}`);
   }
 
   if (adaptation.added.length === 0 && adaptation.removed.length === 0) {
@@ -1956,9 +1937,9 @@ export function getExecutionBudget(
  * `domainFamily_classifier`. The `routeProfile_derived` source must never trigger
  * the cap (policy from Task #2002) — the authority-source guard enforces this.
  *
- * Authority resolution order (mirrors resolveCanonicalRouteAuthority):
- *   1. `lockedRouteFamily` — highest authority (governor-locked value)
- *   2. `domainFamily` — Task #2356 domain-classifier output, overrides only when lock absent
+ * Output-policy resolution order (mirrors resolveCanonicalRouteAuthority):
+ *   1. `lockedRouteFamily` — stable output-contract value
+ *   2. `domainFamily` — domain-classifier fallback when the stable value is absent
  *   3. Canonical route authority resolver fallbacks — consulted last; routeProfile
  *      is a valid fallback for effectiveFamily but must NOT trigger the budget cap.
  *
@@ -1971,7 +1952,7 @@ export function getExecutionBudget(
  * the authority source and override path are observable from the audit trail alone.
  *
  * @param tier - Governor tier for the session.
- * @param lockedRouteFamily - The governor-locked route family (authoritative).
+ * @param lockedRouteFamily - Stable output-contract family; not phase-membership authority.
  * @param options.sessionId - Required for audit emission; fire-and-forget.
  * @param options.isDecisionSession - Stale pre-governor flag; consulted only
  *   by resolveCanonicalRouteAuthority as a last resort.

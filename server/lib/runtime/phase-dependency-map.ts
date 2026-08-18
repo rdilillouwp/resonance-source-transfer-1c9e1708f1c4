@@ -633,6 +633,50 @@ export function computeParallelGroups(
 }
 
 /**
+ * Rebuild the not-yet-dispatched scheduler frontier after an additive route
+ * revision. Terminally disposed phases are removed by identity, then the
+ * remaining exact route order is regrouped using the current prerequisite map.
+ * This prevents the old `groups.push([newPhase])` behavior from placing newly
+ * material analysis after already-queued closing/synthesis phases.
+ */
+export function rebuildPendingPhaseGroups(args: {
+  phaseRoute: readonly string[];
+  disposedPhaseIds: ReadonlySet<string>;
+  prerequisitePhaseIds?: ReadonlyMap<string, readonly string[]>;
+}): string[][] {
+  const seen = new Set<string>();
+  const pending: string[] = [];
+  for (const phaseId of args.phaseRoute) {
+    if (!phaseId || seen.has(phaseId)) {
+      throw new Error(`[PHASE_SCHEDULER_REVISION_INVALID] duplicate or empty phase ID: ${phaseId || "<empty>"}`);
+    }
+    seen.add(phaseId);
+    if (!args.disposedPhaseIds.has(phaseId)) pending.push(phaseId);
+  }
+  return computeParallelGroups(pending, args.prerequisitePhaseIds ?? new Map());
+}
+
+/**
+ * True immediately before the pending scheduler crosses into closing work.
+ * Queue exhaustion is deliberately not considered a pre-synthesis boundary:
+ * by then the final delivery phase has already run and additive discovery is
+ * too late to preserve immutable completed work.
+ */
+export function isPreSynthesisSchedulerBoundary(args: {
+  groups: readonly (readonly string[])[];
+  activeGroupIndex: number;
+  disposedPhaseIds: ReadonlySet<string>;
+  closingPhaseIds: ReadonlySet<string>;
+}): boolean {
+  const pendingPhaseIds = args.groups
+    .slice(args.activeGroupIndex + 1)
+    .flat()
+    .filter((phaseId) => !args.disposedPhaseIds.has(phaseId));
+  return pendingPhaseIds.length > 0 &&
+    pendingPhaseIds.every((phaseId) => args.closingPhaseIds.has(phaseId));
+}
+
+/**
  * Startup-time guard for commutativeWith annotations (Task #1418).
  *
  * Iterates every entry in PHASE_DEPENDENCY_MAP that carries a `commutativeWith`

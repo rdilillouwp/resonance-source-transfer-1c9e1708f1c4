@@ -503,7 +503,7 @@ export async function persistCanonicalTerminalState(
       const _guardRouteFamilyUnavailableReason =
         typeof _guardAi.routeFamilyUnavailableReason === "string" &&
         (_guardAi.routeFamilyUnavailableReason as string).length > 0;
-      // General-analysis sessions that were never classified as a decision route
+      // General-analysis sessions without a resolved output-contract family may
       // have lockedRouteFamily=null (the classifier returns "unclassified" and we
       // don't write that string to AI). When synthesis completed successfully
       // (synthesisStatus="succeeded" + synthesisMs present), the absence of a

@@ -5,6 +5,10 @@ import {
   isSatisfiedPrerequisiteAuditAction,
   isSatisfiedPrerequisiteAuditEvent,
 } from "../../../server/lib/runtime/phase-scheduler-semantics";
+import {
+  isPreSynthesisSchedulerBoundary,
+  rebuildPendingPhaseGroups,
+} from "../../../server/lib/runtime/phase-dependency-map";
 
 describe("phase scheduler continuation semantics", () => {
   it("treats PARTIAL as degraded terminal progress, not a failed/missing phase", () => {
@@ -58,5 +62,51 @@ describe("phase scheduler continuation semantics", () => {
       { status: "passed" },
       { status: "degraded" },
     ])).toBe("continue");
+  });
+
+  it("rebuilds the pending frontier in revised route order before closing phases", () => {
+    const groups = rebuildPendingPhaseGroups({
+      phaseRoute: ["phase_1", "phase_17", "psych_1", "psych_2", "phase_19", "phase_24"],
+      disposedPhaseIds: new Set(["phase_1", "phase_17"]),
+      prerequisitePhaseIds: new Map<string, readonly string[]>([
+        ["psych_1", []],
+        ["psych_2", ["psych_1"]],
+      ]),
+    });
+
+    expect(groups.flat()).toEqual(["psych_1", "psych_2", "phase_19", "phase_24"]);
+    expect(groups.flat().indexOf("psych_2")).toBeLessThan(groups.flat().indexOf("phase_19"));
+    expect(groups.flat().filter((phaseId) => phaseId === "psych_1")).toHaveLength(1);
+  });
+
+  it("fails closed instead of normalizing a duplicate revised route", () => {
+    expect(() => rebuildPendingPhaseGroups({
+      phaseRoute: ["phase_1", "psych_1", "psych_1", "phase_24"],
+      disposedPhaseIds: new Set(["phase_1"]),
+    })).toThrow("duplicate or empty phase ID");
+  });
+
+  it("opens convergence before closing work, never after final delivery", () => {
+    const groups = [
+      ["phase_1"],
+      ["phase_17"],
+      ["phase_19"],
+      ["phase_24"],
+    ];
+    const closingPhaseIds = new Set(["phase_19", "phase_24"]);
+
+    expect(isPreSynthesisSchedulerBoundary({
+      groups,
+      activeGroupIndex: 1,
+      disposedPhaseIds: new Set(["phase_1", "phase_17"]),
+      closingPhaseIds,
+    })).toBe(true);
+
+    expect(isPreSynthesisSchedulerBoundary({
+      groups,
+      activeGroupIndex: 3,
+      disposedPhaseIds: new Set(groups.flat()),
+      closingPhaseIds,
+    })).toBe(false);
   });
 });

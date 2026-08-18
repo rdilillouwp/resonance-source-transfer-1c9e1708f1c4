@@ -32,8 +32,8 @@ if (failures.length === 0) {
   assert(planner.includes("\"not_material\""), "explicit phase-omission rationale missing");
   assert(detection.includes("buildCollectivePhasePlan"), "route detection does not use collective planner");
   assert(detection.includes("const filteredTail = remainingTail"), "route adaptation can still remove selected phases");
-  assert(routes.includes("Advisory LLM disagreed with deterministic lock"), "LLM route classifier is not explicitly advisory");
-  assert(!/_lockedRouteFamily\s*=\s*_llmFamily/.test(routes), "LLM classifier can overwrite deterministic route lock");
+  assert(routes.includes("Advisory LLM disagreed with deterministic output contract"), "LLM route classifier is not explicitly advisory");
+  assert(!/_lockedRouteFamily\s*=\s*_llmFamily/.test(routes), "LLM classifier can overwrite the deterministic output contract");
   assert(routes.includes("User requested EXPRESS presentation, but the prompt was not strictly atomic"), "user express mode can still force cognition shedding");
   assert(routes.includes("collectivePlanApplied: _collectivePlan?.isExpress !== true"), "sealed execution plan lacks collective marker");
   assert(decision.includes("FORBIDDEN_FAMILIES_FOR_DECISION: Set<PhaseFamily> = new Set()"), "decision route still forbids phase families");

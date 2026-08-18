@@ -539,19 +539,27 @@ export interface RoutePolicy {
 /**
  * Immutable, hash-verified execution plan for a session.
  *
- * Built by the governor after route locking and persisted to
- * adaptive_intelligence.executionPlan. All downstream enforcement consumers
- * MUST call resolveCanonicalRouteAuthority({ executionPlan }) instead of
- * reading lockedRouteFamily / domainFamily / routeProfile directly.
+ * Built by the governor after initial planning and persisted to
+ * adaptive_intelligence.executionPlan. The output-contract fields are stable,
+ * while phaseRoute/phaseEligibility may advance through an explicitly audited
+ * additive runtime-materiality revision. All output-policy consumers MUST call
+ * resolveCanonicalRouteAuthority({ executionPlan }) instead of reading legacy
+ * family fields directly.
  */
 export interface SessionExecutionPlan {
   /** Unique plan identifier (UUID v4). */
   planId: string;
+  /** Monotonic route-membership revision. Absent on plans created before dynamic revision support. */
+  planRevision?: number;
+  /** Prior execution-plan ID replaced by this additive revision. */
+  supersedesPlanId?: string | null;
+  /** Auditable reason for the additive revision; null/absent on the initial plan. */
+  extensionReason?: string | null;
   /** Schema version. Always 1. */
   schemaVersion: 1;
   /** The session this plan was built for. */
   sessionId: number;
-  /** Sealed route family — single authority for all downstream enforcement. */
+  /** Legacy field name for the stable output-contract family; never phase-membership authority. */
   lockedRouteFamily: string;
   /** Canonical effectiveFamily from resolver (may differ from lockedRouteFamily for legacy adapters). */
   effectiveFamily: string | null;

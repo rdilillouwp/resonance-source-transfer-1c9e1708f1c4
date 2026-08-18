@@ -7071,7 +7071,10 @@ export async function registerRoutes(
       const provider = req.body.provider || "openai";
 
       const sessionAI = (session.adaptiveIntelligence as AdaptiveIntelligenceShape) || {};
-      if (sessionAI.isDecisionSession) {
+      // Historical unplanned decision sessions retain the family-registration
+      // guard. Required collective sessions are governed by their exact sealed
+      // plan revision; a decision/output label may not veto a planned phase.
+      if (sessionAI.isDecisionSession && sessionAI.collectivePlanRequired !== true) {
         const nextPhaseIndex = session.currentPhaseIndex ?? 0;
         const nextPhaseId = session.phaseRoute?.[nextPhaseIndex];
         if (nextPhaseId) {
@@ -7081,7 +7084,7 @@ export async function registerRoutes(
           const familyCheck = validateNoForbiddenPhaseFamily(nextPhaseId, true, executePhaseDef);
           if (!familyCheck.valid) {
             return res.status(400).json({
-              message: `Decision session cannot advance into phase ${nextPhaseId} (family=${familyCheck.family}). Only decision and packaging phases are allowed.`,
+              message: `Legacy decision session cannot advance into unregistered phase ${nextPhaseId} (family=${familyCheck.family}).`,
               routeAuthorityBlocked: true,
               forbiddenPhase: nextPhaseId,
               forbiddenFamily: familyCheck.family,
@@ -9485,9 +9488,9 @@ export async function registerRoutes(
         collectivePhasePlan: adminCollectivePlan as unknown as Record<string, unknown> | null,
       }).catch(err => console.error(`[DECISION-ROUTE-AUTHORITY] Failed to persist for admin session ${session.id}:`, err));
 
-      // Stamp lockedRouteFamily so TerminalizationGuard's routeFamily invariant is satisfied.
-      // Normal user sessions run the route-family classifier inside the governor block and always
-      // stamp lockedRouteFamily (falling back to SAFE_FALLBACK_ROUTE when confidence is low).
+      // Stamp the historical lockedRouteFamily field so TerminalizationGuard's
+      // output-policy invariant is satisfied. It never authorizes admin phase membership.
+      // Normal user sessions persist the same classifier field with a safe fallback.
       // Admin test-run sessions skip that governor block, so we explicitly stamp the safe fallback
       // here. Without this the guard fires FAIL-CLOSED on every terminal write for admin sessions.
       import("./lib/runtime/route-families").then(({ SAFE_FALLBACK_ROUTE }) => {
@@ -15248,14 +15251,14 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
 
       const lowDepthCandidate = isLowDepthCandidate(input.trim());
 
-      // Task #607: Run authoritative route-family classifier BEFORE any phase graph construction.
-      // The locked family is used to drive ethics graph selection, DRA supplemental checks,
-      // and phase execution governance in phase-controller.
+      // Classify the initial output contract before plan construction. This
+      // family label controls presentation/certification policy only; the
+      // collective planner and its runtime revisions own phase membership.
       // initRouteAuditSession is called after session creation (requires session.id).
       // Task #1972: Route classification is a SINGLE-WRITE INVARIANT.
-      // Once _lockedRouteFamily is assigned by the deterministic classifier, no downstream
-      // component may overwrite it. The LLM classifier is advisory observability only: it may
-      // report disagreement, but it cannot change the locked route or collective phase plan.
+      // Once the legacy-named _lockedRouteFamily field is assigned, downstream
+      // components may not rewrite the output contract. The LLM classifier is
+      // advisory observability only and has no phase add/remove/veto authority.
       //
       // LLM invocation logic (raised from fallback-only to threshold-based):
       //   • keyword confidence < ROUTE_LLM_CONFIDENCE_THRESHOLD (data-derived constant), OR
@@ -15317,7 +15320,7 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
                   ` (reason=${_llmInvokeReason}, keyword=${_keywordFamily}, hint=${_classifierResult.hintApplied ?? "none"})`,
                 );
                 if (_llmFamily !== _keywordFamily) {
-                  console.warn(`[ROUTE-FAMILY] Advisory LLM disagreed with deterministic lock: ${_keywordFamily} vs ${_llmFamily}; deterministic lock retained`);
+                  console.warn(`[ROUTE-FAMILY] Advisory LLM disagreed with deterministic output contract: ${_keywordFamily} vs ${_llmFamily}; deterministic output contract retained`);
                   _preSessionRouteAuditEvents.push({
                     action: "route_family_llm_advisory_disagreement",
                     details: {
@@ -15409,24 +15412,24 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
         }
 
         if (!_lockedRouteFamily) {
-          // Classifier returned no family — force safe fallback to prevent unclassified execution
+          // Keep output/certification policy defined when classification yields no family.
           _lockedRouteFamily = _SAFE_ROUTE;
-          console.warn(`[ROUTE-FAMILY] Classifier returned no family — forced to safe fallback route: ${_SAFE_ROUTE}`);
+          console.warn(`[ROUTE-FAMILY] Classifier returned no family — forced to safe fallback output contract: ${_SAFE_ROUTE}`);
         }
       } catch (_classifyErr) {
-        // Classifier failed — force safe fallback route (no prompt enters execution without a lock)
+        // Classifier failed — keep output/certification policy defined with the
+        // safe fallback. This label never owns phase membership.
         try {
           const { SAFE_FALLBACK_ROUTE: _SAFE_ROUTE_FALLBACK } = await import("./lib/runtime/route-families");
           _lockedRouteFamily = _SAFE_ROUTE_FALLBACK;
-          console.error(`[ROUTE-FAMILY] Pre-execution classifier failed — forced to safe fallback route: ${_SAFE_ROUTE_FALLBACK}`, _classifyErr);
+          console.error(`[ROUTE-FAMILY] Pre-execution classifier failed — forced to safe fallback output contract: ${_SAFE_ROUTE_FALLBACK}`, _classifyErr);
         } catch (err: unknown) {
           console.error("[ROUTE-FAMILY] Pre-execution classifier and fallback import both failed:", _classifyErr);
         }
       }
 
-      // Task #1972 step 6 — Single-write invariant: lockedRouteFamily is now sealed.
-      // After this line, _lockedRouteFamily must not be reassigned. Any downstream component
-      // that needs the locked family reads it from adaptiveIntelligence after persistence.
+      // Single-write output-contract invariant. The persisted field keeps its
+      // historical name for schema compatibility; this seal is not a phase-route seal.
       // _lockedRouteFamilySealed is a const binding that enforces this immutability — only
       // _lockedRouteFamilySealed (not _lockedRouteFamily) is referenced downstream.
       const _lockedRouteFamilySealed: string = _lockedRouteFamily ?? "personal_advisory_reflection";
@@ -15463,16 +15466,17 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
       // construction `governorDetectRoute` calls — so the governor pruning points
       // (shouldSkipPhase, strict_preflight) and the composite MED budget floor are
       // active-set-aware. The DRA allowed-families override and the structural
-      // phaseRoute widening (after the ethics block) reuse this same set. Express,
-      // psych-pure, and ethics-locked routes are intentionally NOT widened later.
+      // phaseRoute widening (after the ethics block) reuse this same set on the
+      // legacy path. Collective sessions ignore this label-derived widening and
+      // execute the exact planner-owned revision instead.
       const { logRouteAuthorityEvent: logRouteAuthorityEventFn, applyDecisionRouteAuthority: applyDecisionRouteAuthorityFn, validateDecisionRouteAuthority: validateDRA, computeCappedActiveCapabilitySet: computeCappedActiveCapabilitySetFn, activeFamiliesAllowedSet: activeFamiliesAllowedSetFn, widenPhaseRouteWithActiveFamilies: widenPhaseRouteWithActiveFamiliesFn } = await import("./lib/runtime/decision-route-authority");
       let _activeCapabilitySet: import("./lib/runtime/route-families").ActiveCapabilitySet | null = null;
       let _activeFamiliesOverride: Set<import("./lib/runtime/decision-route-authority").PhaseFamily> | undefined = undefined;
       let _governorCompositionOptions: import("./lib/runtime/execution-governor").GovernorCompositionOptions | undefined = undefined;
       {
-        // Reuse the locked primary classification (no reclassification). If an LLM
-        // override re-sealed the family, align the active-set primary to the sealed
-        // family so composition agrees with the route that will actually run.
+        // Reuse the stable output-contract classification (no reclassification).
+        // The LLM result is observability-only and cannot replace this value or
+        // authorize phase membership.
         let _primaryClsForComposition = _classifierResult;
         if (_classifierResult && _lockedRouteFamilySealed && _classifierResult.routeFamily !== _lockedRouteFamilySealed) {
           _primaryClsForComposition = { ..._classifierResult, routeFamily: _lockedRouteFamilySealed as typeof _classifierResult.routeFamily };
@@ -15720,30 +15724,17 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
       // ── Task #2214 (Slice 2): additive capability composition (widen) ────────
       // Flag OFF ⇒ `_activeCapabilitySet` is null and this block is skipped (the
       // constructed `phaseRoute` is byte-identical). Flag ON ⇒ for COMPOSITE
-      // sessions on a NON-locked route, union in the active families' producer
-      // phases so the materially-relevant secondary capabilities actually run.
+      // legacy sessions without a collective plan, union in the active families'
+      // producer phases so materially relevant secondary capabilities actually run.
       //
-      // Excluded from structural widening (intentional, safety-preserving):
-      //   - ethics-locked routes (routeProfile/govDomainFamily/sealed family ===
-      //     decision_ethics_tradeoff): the ethics graph is an immutable 10-step
-      //     sequence that HARD-EXCLUDES exactly these foreign families;
-      //   - express routes (minimal phase_1/phase_24 envelope by design);
-      //   - psych-pure routes (locked psych_1…psych_10 sequence with input
-      //     preconditions).
-      // For those the active families' producer phases do NOT enter phaseRoute, but
-      // the capped active set is still persisted unconditionally below (carrier
-      // contract): downstream active-set-aware consumers key their phase
-      // expectations off `session.phaseRoute` (the real executed union), so a
-      // persisted-but-suppressed family never inflates coverage or required counts.
+      // Collective sessions are excluded because their deterministic planner has
+      // already selected exact membership. Express stays minimal unless passed
+      // phase evidence later proves an additive revision material.
       if (_activeCapabilitySet && _activeCapabilitySet.isComposite && !(detected as { collectivePhasePlan?: unknown }).collectivePhasePlan) {
         // routeProfile is statically typed to the detected-profile union but is
         // cast to "decision_ethics_tradeoff" by the ethics block above; compare via
         // string to read that runtime value without a type error.
-        // Task #2356: use the already-computed session authority — single source of truth
-        // for all ethics-locked decisions in this request scope.
-        const _isEthicsLocked = _sessionRouteAuthority.effectiveFamily === "decision_ethics_tradeoff";
         const _isExpressLocked = routeProfile === "express" || detected.profile === "express";
-        const _isPsychPure = detected.profile === "psych";
         if (!_isExpressLocked) {
           const _beforeLen = phaseRoute.length;
           const _widen = widenPhaseRouteWithActiveFamiliesFn(
@@ -16269,10 +16260,9 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
         );
       }
 
-      // Task #601: persist domain routing metadata to schema-backed session fields.
-      // Task #1292: use _lockedRouteFamily (pre-execution classifier, always non-null)
-      // as fallback when the governor's domain classifier returns null, so that
-      // session.routeFamily is always populated and gate A3 fires on real sessions.
+      // Persist domain/output-contract metadata to schema-backed session fields.
+      // The column remains a policy/telemetry projection; collectivePhasePlan is
+      // the only phase-membership authority.
       const _routeFamilyForSession = _govDomainFamilyCapture ?? _lockedRouteFamilySealed;
       if (_routeFamilyForSession !== null || _govDomainFamilyClassifierVersion !== null) {
         storage.updateSessionRouteFamily(
@@ -16355,8 +16345,8 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
         }
       })();
 
-      // Task #607 / Task #1485: Post-session-creation — initialize route audit session with
-      // pre-execution classifier result and persist lockedRouteFamily as an immutable governance lock.
+      // Post-session-creation: initialize route audit telemetry and persist the
+      // stable output-contract family under the historical lockedRouteFamily key.
       //
       // Task #1485 changes:
       //   (a) lockedRouteFamily now always persists — even when the classifier threw — using
@@ -16368,6 +16358,8 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
       //   (c) lockedRouteFamily uses _lockedRouteFamily (guaranteed non-null: always at least
       //       SAFE_FALLBACK_ROUTE) rather than _classifierResult.routeFamily (possibly null when
       //       the classifier returns no family, which would make the TerminalizationGuard fire).
+      let _requiredExecutionPlanReady = false;
+      let _requiredExecutionPlanError: unknown = null;
       try {
         const { SAFE_FALLBACK_ROUTE } = await import("./lib/runtime/route-families");
 
@@ -16406,9 +16398,9 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
           }).catch(() => { /* audit failure must not surface */ });
         }
 
-        // Persist immutable locked route family — phase-controller and TerminalizationGuard
-        // read this as authoritative lock. Use _lockedRouteFamilySealed (const after classification
-        // block) rather than _lockedRouteFamily (mutable let) or _classifierResult.routeFamily (raw).
+        // Persist the stable output-contract family under the historical
+        // lockedRouteFamily key. Phase membership comes exclusively from the
+        // collective plan/revision seal.
         // Also persist LLM cascade metadata (_llmCascadeResult) so the canary gate and admin
         // diagnostics can inspect routeClassifierPrimaryOutcome / degradedFromPrimary directly
         // from the adaptiveIntelligence blob rather than relying on proxy fields.
@@ -16424,9 +16416,9 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
           routeClassifierDegradedFromPrimary: _llmCascadeResult?.degradedFromPrimary ?? null,
         });
 
-        // Task #2376 — Build and seal the session execution plan immediately after
-        // route locking. The plan captures the immutable route policy and phase route
-        // at seal time; downstream consumers read it from adaptiveIntelligence.executionPlan.
+        // Build and seal the initial session execution plan after output-contract
+        // classification. Runtime materiality may later reissue its phase-membership
+        // portion while preserving the output policy and lineage.
         //
         // Task #2396 — Budget-feasibility invariant: compute the preferred DG budget
         // (tier-override + route-override) at plan-seal time so buildAndSealExecutionPlan
@@ -16471,6 +16463,7 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
           await storage.updateSessionAdaptiveIntelligence(session.id, {
             executionPlan: _executionPlan as unknown as Record<string, unknown>,
           });
+          _requiredExecutionPlanReady = true;
           // Task #2396 — Emit phase_cost_missing audit event when the cost registry could not
           // resolve every phase in the route.  Non-fatal: unknown phases were counted as
           // mandatory_pre_synthesis (fail-closed) so the budget estimate is conservative.
@@ -16485,8 +16478,9 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
             );
           }
         } catch (_epErr: unknown) {
+          _requiredExecutionPlanError = _epErr;
           console.warn(
-            `[ROUTE-AUDIT] Session ${session.id}: execution plan build failed (non-fatal):`,
+            `[ROUTE-AUDIT] Session ${session.id}: required execution plan build failed:`,
             _epErr instanceof Error ? _epErr.message : String(_epErr),
           );
         }
@@ -16509,15 +16503,26 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
           }).catch((e: unknown) => console.warn(`[ROUTE-AUDIT] Audit log write failed for route_family_low_confidence (session ${session.id}):`, e instanceof Error ? e.message : String(e)));
         }
 
-        console.log(`[ROUTE-AUDIT] Session ${session.id}: route family locked — family=${_lockedRouteFamilySealed}, confidence=${_classifierResult?.confidenceScore?.toFixed(3) ?? "n/a"}, fallback=${_classifierResult?.fallbackUsed ?? true}`);
+        console.log(`[ROUTE-AUDIT] Session ${session.id}: output contract sealed — family=${_lockedRouteFamilySealed}, confidence=${_classifierResult?.confidenceScore?.toFixed(3) ?? "n/a"}, fallback=${_classifierResult?.fallbackUsed ?? true}`);
       } catch (err) {
+        _requiredExecutionPlanError = err;
         console.error(`[ROUTE-AUDIT] Failed to initialize route audit session for ${session.id}:`, err);
       }
 
+      if (!_requiredExecutionPlanReady) {
+        await closeDurableSetupFailure(
+          "required_execution_plan_initialization_failed",
+          500,
+          "Failed to initialize the execution plan. Please try again.",
+          _requiredExecutionPlanError ?? new Error("Required execution plan was not persisted"),
+        );
+        return;
+      }
+
       // Task #2206: READ-ONLY routing-shadow instrumentation. Fire-and-forget —
-      // measures how much reasoning exclusive routing suppressed for this
-      // session and emits ONE structured audit event. NEVER changes the live
-      // routing decision (it runs after the route family is locked above).
+      // compares historical exclusive-routing behavior and emits ONE structured
+      // audit event. NEVER changes the live plan (it runs after the output-contract
+      // family is sealed above).
       // This is an interactive user path, so LLMs are permitted; the optional
       // LLM objective-extraction pass remains gated behind its default-OFF flag.
       (async () => {
@@ -16570,9 +16575,9 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
       // live behavior change). Reuses the EXISTING per-family relevance signal
       // (computeActiveCapabilitySet / computeRouteFamilyScores, unchanged) to
       // record whether the "psychological" capability (psych_1-10) would clear
-      // the material-relevance threshold for this input, independent of which
-      // family actually won the exclusive route lock. Never mutates
-      // lockedRouteFamily, finalPhaseIds, or any dispatch-time decision — this
+      // the material-relevance threshold for this input, independent of the
+      // stable output-contract family. Never mutates lockedRouteFamily,
+      // finalPhaseIds, or any dispatch-time decision — this
       // block only reads already-computed classification state and writes an
       // audit-log row. Wrapped so a failure here can never affect the session.
       try {
@@ -21257,9 +21262,9 @@ Be specific about content differences, not process details. Do not mention inter
           routeProfile: typeof aiData.routeProfile === "string"
             ? (aiData.routeProfile as string)
             : (matchedSession.routeProfile as string | null) || null,
-          // Task #2318 — thread the authoritative post-lock route family so the
+          // Task #2318 — thread the stable output-contract family so the
           // resolver's internal `lockedRouteFamily ?? routeProfile` precedence
-          // (Task #1775) actually has the locked signal available instead of
+          // (Task #1775) receives the stable policy signal instead of
           // silently degrading to the stale routeProfile-only path.
           lockedRouteFamily: (aiData.lockedRouteFamily as string | null) ?? null,
           isLegacyContext: true,

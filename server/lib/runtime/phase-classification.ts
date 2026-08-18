@@ -509,12 +509,12 @@ function _isDecisionLockedFamily(family: string): boolean {
 }
 
 /**
- * Resolves the canonical route authority for all post-lock enforcement consumers.
+ * Resolves canonical output-policy authority for downstream enforcement consumers.
  *
  * AUTHORITY ORDER:
- * 1. `lockedRouteFamily` (post-governor, definitive) — supersedes all other signals.
- * 2. `domainFamily` (raw classifier output, Task #2356) — used when lock is absent.
- * 3. `routeProfile` (pre-governor, secondary) — used when lock and domainFamily absent.
+ * 1. `lockedRouteFamily` (stable output-contract field) — supersedes fallback policy signals.
+ * 2. `domainFamily` (raw classifier output) — used when the stable field is absent.
+ * 3. `routeProfile` (legacy secondary signal) — used when both fields are absent.
  * 4. `isDecisionSession` flag (pre-governor, may be stale) — produces effectiveFamily="decision".
  * 5. Nothing available — effectiveFamily=null, routeAuthoritySource="unclassified".
  *
@@ -524,7 +524,7 @@ function _isDecisionLockedFamily(family: string): boolean {
  * B. (Task #2356) When both `lockedRouteFamily` and `domainFamily` are present and disagree,
  *    `lockedRouteFamily` wins and a conflict is recorded with `rejectedFamily=domainFamily`.
  *
- * @param args.lockedRouteFamily - Post-governor locked family (highest authority)
+ * @param args.lockedRouteFamily - Stable output-contract family (highest output-policy authority)
  * @param args.isDecisionSession - Pre-governor DRA flag (may be stale for PAR sessions)
  * @param args.routeProfile - Pre-governor route profile (tertiary signal)
  * @param args.domainFamily - Raw domain classifier output (Task #2356, secondary signal)
@@ -539,11 +539,11 @@ export function resolveCanonicalRouteAuthority(args: {
   questionShape?: string | null;
   sessionId?: string | number;
   consumerName?: string;
-  /** Task #2356: raw domain classifier output; contributes to effectiveFamily when lock is absent. */
+  /** Raw domain classifier output; contributes to effectiveFamily only when the stable policy field is absent. */
   domainFamily?: string | null;
   /**
    * Task #2376: sealed execution plan. When present and hash-valid, the plan is
-   * the EXCLUSIVE authority — all fallback chain signals are bypassed entirely.
+   * the output-policy authority — all legacy fallback signals are bypassed.
    */
   executionPlan?: SessionExecutionPlan | null;
 }): CanonicalRouteAuthority {

@@ -1211,10 +1211,9 @@ export function classifyDomainRoute(input: string, categoryId?: string, typeId?:
   };
 }
 
-// Task #2356: parameter renamed from `domainFamily` to `effectiveFamily` — callers must pass
-// authority-resolved effective family (lockedRouteFamily > domainFamily > routeProfile) not raw
-// domain classifier output. Pre-lock callers that lack a lock still pass domainFamily here with
-// the annotation "PRE-LOCK CLASSIFICATION ONLY — no post-lock override available."
+// Callers pass the resolved output-policy family (lockedRouteFamily > domainFamily
+// > routeProfile), not raw domain-classifier output. The historical field name
+// does not grant this prompt selector any collective phase-membership authority.
 function getPromptForDomain(phaseId: string, effectiveFamily: DomainRouteFamily | null | undefined, userInput: string): string | undefined {
   if (effectiveFamily === "decision_ethics_tradeoff") {
     return ETHICS_TRADEOFF_PROMPTS[phaseId];

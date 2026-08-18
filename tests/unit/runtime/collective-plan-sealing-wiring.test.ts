@@ -23,15 +23,36 @@ describe("collective plan sealing and cognitive isolation wiring", () => {
     expect(controllerSource).toContain("verifyCollectivePlanSeal(_collectivePlanRuntime, _collectivePlanSeal)");
     expect(controllerSource).toContain("_suppliedRouteReconciliation = reconcilePhaseRouteToCollectivePlan");
     expect(controllerSource).toContain("_persistedRouteReconciliation = reconcilePhaseRouteToCollectivePlan");
-    expect(controllerSource).toContain("required_collective_route_mismatch");
+    expect(controllerSource).toContain("required_execution_plan_missing_invalid_or_stale");
+    expect(controllerSource).toContain("validateExecutionPlanHash(_executionPlanRuntime)");
     expect(controllerSource).toContain("collective_plan_id_mismatch");
     expect(controllerSource).toContain("requires a sealed collective plan, but none was persisted");
   });
 
+  it("fails durable setup when the required initial execution plan is not persisted", () => {
+    expect(routesSource).toContain("_requiredExecutionPlanReady = true");
+    expect(routesSource).toContain("if (!_requiredExecutionPlanReady)");
+    expect(routesSource).toContain('"required_execution_plan_initialization_failed"');
+    expect(routesSource).toContain("await closeDurableSetupFailure(");
+    expect(routesSource).not.toContain("execution plan build failed (non-fatal)");
+  });
+
   it("re-seals explicit runtime materiality extensions", () => {
-    expect(controllerSource).toContain('createCollectivePlanSeal(nextPlan, "runtime_materiality_extension")');
+    expect(controllerSource).toContain("createCollectivePlanSeal(");
+    expect(controllerSource).toContain('"runtime_materiality_extension"');
     expect(controllerSource).toContain("collectivePlanId: nextSeal.planId");
     expect(controllerSource).toContain("collectivePlanSeal: nextSeal");
+    expect(controllerSource).toContain("resealExecutionPlanForRouteExtension");
+    expect(controllerSource).toContain("executionPlan: nextExecutionPlan");
+    expect(controllerSource).toContain("_rebuildPendingSchedulerFrontier()");
+    expect(controllerSource).toContain("runSessionToCompletionInner_dual_seal_recovery");
+    expect(controllerSource).toContain("updateSessionPhaseRouteIfGenerationMatches");
+    expect(controllerSource).toContain("phase-route-revision:${source}");
+    expect(controllerSource).toContain("isPreSynthesisSchedulerBoundary");
+    expect(controllerSource).toContain("_disposedClosingPhaseId");
+    expect(controllerSource).toContain("_closingPhaseIds.has(_r.phaseId)");
+    expect(controllerSource).toContain("collectivePlanApplied: !nextPlan.isExpress");
+    expect(controllerSource).not.toContain("groups.push([_newPid])");
   });
 
   it("runs cognitive modeling under one session-level owner", () => {
@@ -40,11 +61,12 @@ describe("collective plan sealing and cognitive isolation wiring", () => {
     expect(controllerSource).toContain("await _cognitiveLease.wait()");
   });
 
-  it("fails closed on required route drift before the first provider call", () => {
-    expect(controllerSource).toContain("_collectivePlanRequired &&");
-    expect(controllerSource).toContain("!_suppliedRouteReconciliation.exactMatch");
-    expect(controllerSource).toContain("!_persistedRouteReconciliation.exactMatch");
-    expect(controllerSource).toContain("phase_route does not exactly match its sealed collective plan");
+  it("repairs a stale route projection only behind matching collective and execution-plan proofs", () => {
+    expect(controllerSource).toContain("if (_collectivePlanRequired && !_executionPlanValid)");
+    expect(controllerSource).toContain("_executionPlanRouteMatches");
+    expect(controllerSource).toContain("runSessionToCompletionInner_dual_seal_recovery");
+    expect(controllerSource).toContain("if (!_persistedRouteReconciliation.exactMatch)");
+    expect(controllerSource).toContain('await _writePhaseRouteForGeneration(phaseRoute, "dual_seal_projection_recovery")');
   });
 
 

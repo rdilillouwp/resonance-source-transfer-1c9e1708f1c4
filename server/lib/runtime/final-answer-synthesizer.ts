@@ -159,7 +159,7 @@ export interface SynthesisInput {
    */
   mergedCapabilityDocument?: MergedCapabilityDocument | null;
   /**
-   * Task #1237: locked route family from the pre-execution classifier
+   * Stable output-contract family from the pre-execution classifier
    * (`adaptiveIntelligence.lockedRouteFamily`). When present and matching
    * one of the registered route-specific synthesis builders, the dispatcher
    * uses it INSTEAD of `routeProfile`. This is necessary because
@@ -4864,10 +4864,9 @@ Composition rules:
 }
 
 export function selectAndBuildSynthesisPrompt(input: SynthesisInput): string {
-  // Task #1237: prefer the locked route family (set from
-  // adaptiveIntelligence.lockedRouteFamily by the pre-execution classifier)
-  // over the legacy execution-tier routeProfile. The locked family is the
-  // immutable governance lock for the session; the routeProfile can be a
+  // Prefer the stable output-contract family (stored under the historical
+  // adaptiveIntelligence.lockedRouteFamily key) over the legacy execution-tier
+  // routeProfile. This selects synthesis/format policy only; the routeProfile can be a
   // tier id ("full" / "psych" / "creative" / "express") that doesn't match
   // any registered route-specific builder, in which case the route-aware
   // builders never fire even though the locked family is one of the three
@@ -11345,8 +11344,8 @@ export async function synthesizeFinalAnswer(input: SynthesisInput): Promise<Synt
     let primaryGateUsedLLMExpansion = false; // B-3: true when primary advisory gate used real LLM (not deterministic fallback)
     let gatedResult = result;
     if (result.synthesizedOutput && result.synthesizedOutput.trim().length > 0) {
-      // Mirror selectAndBuildSynthesisPrompt dispatch: prefer lockedRouteFamily
-      // (authoritative governance lock from classifier); fall back to routeProfile
+      // Mirror selectAndBuildSynthesisPrompt dispatch: prefer the stable
+      // output-contract family; fall back to routeProfile
       // only when lockedRouteFamily is absent AND routeProfile is itself a route-
       // family id (not a tier id like "full" / "MEDIUM" / "express").
       const lockedId = (input.lockedRouteFamily || "").toLowerCase();

@@ -228,7 +228,7 @@ export function verifyCollectivePlanSeal(
   return { valid: errors.length === 0, errors };
 }
 
-function deriveRecoveredPhaseFamilies(phaseIds: readonly string[]): PhaseFamily[] {
+function derivePhaseFamilies(phaseIds: readonly string[]): PhaseFamily[] {
   const present = new Set<PhaseFamily>();
   for (const phaseId of phaseIds) {
     const family = resolvePhaseFamily(phaseId);
@@ -301,7 +301,7 @@ export function recoverCollectivePhasePlanFromRoute(input: {
     ...base,
     phaseIds,
     profile: isExpress ? "express" : psychologicalOverlayApplied ? "psych" : base.profile,
-    activePhaseFamilies: deriveRecoveredPhaseFamilies(phaseIds),
+    activePhaseFamilies: derivePhaseFamilies(phaseIds),
     materialPhaseIds: phaseIds.filter((phaseId) =>
       ["phase_7", "phase_8", "phase_12"].includes(phaseId),
     ),
@@ -483,6 +483,9 @@ export function extendCollectivePhasePlan(
     ...beforeFirst,
     ...existing.flatMap((phaseId) => [phaseId, ...(afterAnchor.get(phaseId) ?? [])]),
   ];
+  const decisionOverlayApplied = phaseIds.some((phaseId) => phaseId.startsWith("ethics_phase_"));
+  const psychologicalOverlayApplied = phaseIds.some((phaseId) => phaseId.startsWith("psych_"));
+  const isExpress = phaseIds.length === 2 && phaseIds[0] === "phase_1" && phaseIds[1] === "phase_24";
 
   const decisions: PhaseMaterialDecision[] = (plan.decisions ?? [])
     .filter((decision) => !additionsSet.has(decision.phaseId));
@@ -504,7 +507,18 @@ export function extendCollectivePhasePlan(
   return {
     ...plan,
     phaseIds,
+    profile: isExpress
+      ? "express"
+      : psychologicalOverlayApplied
+        ? "psych"
+        : plan.profile === "express"
+          ? "analysis"
+          : plan.profile,
+    activePhaseFamilies: derivePhaseFamilies(phaseIds),
     materialPhaseIds: [...new Set([...(plan.materialPhaseIds ?? []), ...additions])],
+    isExpress,
+    decisionOverlayApplied,
+    psychologicalOverlayApplied,
     decisions,
     rationale: [
       ...(plan.rationale ?? []),

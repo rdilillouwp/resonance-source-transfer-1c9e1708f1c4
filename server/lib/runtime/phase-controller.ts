@@ -1,12 +1,11 @@
 import { isTerminalSessionStatus } from "../../../shared/session-state-machine";
 // ═══════════════════════════════════════════════════════════════════════════
-// PHASE CONTROLLER — runtime execution loop (NOT a routing authority).
+// PHASE CONTROLLER — runtime execution loop (NOT a phase-membership authority).
 //
 // Task #759: This module owns session lifecycle and per-phase execution.
-// It CONSUMES routing decisions from execution-governor.ts (the sole
-// routing authority); it does not produce them. Any code in this file
-// that touches phase-skip, route adaptation, or tier classification is
-// delegating to the Governor.
+// It CONSUMES exact membership from the collective plan and additive discovery
+// from the governor/Expo. Any accepted discovery is committed as a new plan
+// revision before this module rebuilds the undispatched scheduler frontier.
 // ═══════════════════════════════════════════════════════════════════════════
 
 import { storage } from "../../storage";
@@ -1543,13 +1542,10 @@ export async function finalizeSession(
   const finalizePassedPhaseCount = new Set(_finalizePassedPhaseIds).size;
   const finalizeRawPhaseRoute = (preFinalizeSession?.phaseRoute as string[] | null) || [];
 
-  // Effective denominator: exclude phases that are statically hard-excluded for
-  // this session's route family. The route planner sometimes includes phases
-  // that the runtime then blocks via DOMAIN_HARD_EXCLUSIONS, ethics-phase-graph,
-  // or route-family category exclusions. Counting those against the completion
-  // ratio causes false hard-fail of sessions whose substantive route actually
-  // succeeded. We subtract them up-front so the 70% gate evaluates only the
-  // phases that were ever eligible to pass.
+  // Legacy-only denominator compatibility: old unplanned sessions may contain
+  // phases that their historical family rules hard-excluded. A required
+  // collective plan has no classifier-driven ineligible members; every selected
+  // phase remains in the denominator for the current sealed revision.
   const _finalizeAdaptive = (preFinalizeSession?.adaptiveIntelligence as AdaptiveIntelligenceShape | null) || {};
   // Repair 2: declared at outer finalizeSession scope so they remain accessible after
   // the phase-gate inner block closes. Both are set inside the 4-space block below.
@@ -1572,7 +1568,7 @@ export async function finalizeSession(
     ? readActiveCompositionView(_finalizeAdaptive as unknown as Record<string, unknown>)
     : null;
   let _finalizeIneligibleCount = 0;
-  if (_finalizeDomainFamily) {
+  if (_finalizeAdaptive.collectivePlanRequired !== true && _finalizeDomainFamily) {
     try {
       const { isLegacyPhaseBlockedForEthics } = await import("./ethics-phase-graph");
       const { isHardExcludedPhaseCategory } = await import("./route-families");
@@ -11361,8 +11357,8 @@ export interface RunToCompletionOpts {
   // ── Governor adapt ───────────────────────────────────────────────────────────
   /**
    * When present, governorAdaptRoute is called after each successful phase group
-   * and any approved additions are injected as new singleton groups — exactly
-   * mirroring the IIFE sequential path. Absent = no mid-run adaptation.
+   * and any approved additions cause the undispatched scheduler frontier to be
+   * rebuilt from the newly sealed route. Absent = no mid-run adaptation.
    */
   governorAdaptOptions?: {
     tier: GovernorTier;
@@ -11414,9 +11410,9 @@ export interface RunToCompletionOpts {
   // ── Ethics route indicator ────────────────────────────────────────────────────
   /**
    * When true:
-   *  - governorAdaptRoute is skipped (ethics routes must never be adapted by the governor)
    *  - applyFinalizationGate is skipped when finalizeSession already produced a
    *    terminal state (preserves hardlock written by the ethics quality gate)
+   * Ethics is a specialist overlay and does not disable additive adaptation.
    */
   isEthicsRoute?: boolean;
 
@@ -11836,7 +11832,16 @@ async function runSessionToCompletionInner(
   // behaviourally identical to the old per-phase loop. The wiring is in place so
   // future commutative-write annotations (see follow-up #802) immediately enable
   // real parallel dispatch via Promise.all without further controller changes.
-  const { computeParallelGroups } = await import("./phase-dependency-map");
+  const {
+    computeParallelGroups,
+    isPreSynthesisSchedulerBoundary,
+    rebuildPendingPhaseGroups,
+  } = await import("./phase-dependency-map");
+  const { CLOSING_SEQUENCE } = await import("./route-detection");
+  const {
+    resealExecutionPlanForRouteExtension,
+    validateExecutionPlanHash,
+  } = await import("./session-execution-plan");
   const { getActiveLlmCallCount } = await import("./providers");
   const {
     createCollectivePlanSeal,
@@ -11901,8 +11906,26 @@ async function runSessionToCompletionInner(
     (typeof (_sessionAtLoopStart as unknown as Record<string, unknown>).routeExecutionGeneration === "number"
       ? (_sessionAtLoopStart as unknown as Record<string, unknown>).routeExecutionGeneration as number
       : 0);
+  const _writePhaseRouteForGeneration = async (
+    nextPhaseRoute: string[],
+    source: string,
+  ): Promise<void> => {
+    const written = await storage.updateSessionPhaseRouteIfGenerationMatches(
+      sessionId,
+      _coordinatorGeneration,
+      nextPhaseRoute,
+    );
+    if (!written) {
+      throw new SessionExecutionFenceLostError(
+        sessionId,
+        _coordinatorGeneration,
+        `phase-route-revision:${source}`,
+      );
+    }
+  };
   const _loopStartAI = (_sessionAtLoopStart.adaptiveIntelligence as AdaptiveIntelligenceShape | null) ?? {};
   const _collectivePlanRequired = _loopStartAI.collectivePlanRequired === true;
+  let _executionPlanRuntime = (_loopStartAI.executionPlan as SessionExecutionPlan | null | undefined) ?? null;
   const _persistedCollectivePlanId = typeof _loopStartAI.collectivePlanId === "string"
     ? _loopStartAI.collectivePlanId
     : null;
@@ -11958,7 +11981,7 @@ async function runSessionToCompletionInner(
       collectivePlanExecutionStatus: _recoveredSnapshot.status,
     });
     phaseRoute = [..._collectivePlanRuntime.phaseIds];
-    await storage.updateSessionPhaseRoute(sessionId, phaseRoute);
+    await _writePhaseRouteForGeneration(phaseRoute, "collective_plan_recovery");
     clearSessionCache(sessionId);
     invalidatePhaseSnapshot(sessionId);
     await storage.createAuditLog({
@@ -12040,53 +12063,56 @@ async function runSessionToCompletionInner(
       _collectivePlanRuntime,
     );
 
-    // New production sessions are created with phase_route and the sealed plan
-    // in one transaction. Any mismatch at execution entry therefore signals a
-    // corrupted or bypassed authority boundary and fails closed before the first
-    // provider call. Legacy/recovered sessions retain a compatibility repair path.
-    if (
-      _collectivePlanRequired &&
-      (!_suppliedRouteReconciliation.exactMatch || !_persistedRouteReconciliation.exactMatch)
-    ) {
-      const _routeMismatchDetails = {
-        reason: "required_collective_route_mismatch",
-        supplied: {
-          candidatePhaseIds: phaseRoute,
-          addedByAuthority: _suppliedRouteReconciliation.addedByAuthority,
-          removedByAuthority: _suppliedRouteReconciliation.removedByAuthority,
-          duplicateCandidatePhaseIds: _suppliedRouteReconciliation.duplicateCandidatePhaseIds,
-          orderMismatch: _suppliedRouteReconciliation.orderMismatch,
-        },
-        persisted: {
-          candidatePhaseIds: Array.isArray(_sessionAtLoopStart.phaseRoute) ? _sessionAtLoopStart.phaseRoute : [],
-          addedByAuthority: _persistedRouteReconciliation.addedByAuthority,
-          removedByAuthority: _persistedRouteReconciliation.removedByAuthority,
-          duplicateCandidatePhaseIds: _persistedRouteReconciliation.duplicateCandidatePhaseIds,
-          orderMismatch: _persistedRouteReconciliation.orderMismatch,
-        },
-        authoritativePhaseIds: _collectivePlanRuntime.phaseIds,
-        planId: _collectivePlanSeal.planId,
-      };
+    const _executionPlanRouteMatches = !!_executionPlanRuntime &&
+      _executionPlanRuntime.sessionId === sessionId &&
+      _executionPlanRuntime.phaseRoute.length === _collectivePlanRuntime.phaseIds.length &&
+      _executionPlanRuntime.phaseRoute.every(
+        (phaseId, index) => phaseId === _collectivePlanRuntime!.phaseIds[index],
+      );
+    const _executionPlanValid = !!_executionPlanRuntime &&
+      validateExecutionPlanHash(_executionPlanRuntime) &&
+      _executionPlanRouteMatches;
+
+    if (_collectivePlanRequired && !_executionPlanValid) {
       await storage.createAuditLog({
         sessionId,
         action: "collective_plan_preexecution_blocked",
-        details: _routeMismatchDetails,
+        details: {
+          reason: "required_execution_plan_missing_invalid_or_stale",
+          executionPlanId: _executionPlanRuntime?.planId ?? null,
+          executionPlanHashValid: _executionPlanRuntime
+            ? validateExecutionPlanHash(_executionPlanRuntime)
+            : false,
+          executionPlanPhaseIds: _executionPlanRuntime?.phaseRoute ?? [],
+          authoritativePhaseIds: _collectivePlanRuntime.phaseIds,
+          planId: _collectivePlanSeal.planId,
+        },
       }).catch(() => {});
       throw new Error(
-        `[COLLECTIVE_PLAN_PREEXECUTION_BLOCKED] Session ${sessionId} phase_route does not exactly match its sealed collective plan`,
+        `[COLLECTIVE_PLAN_PREEXECUTION_BLOCKED] Session ${sessionId} requires a valid execution plan for the current collective-plan revision`,
       );
     }
 
+    // The collective plan/seal and execution-plan hash form a dual proof of the
+    // exact revision. They are persisted before session.phase_route. If a process
+    // dies in that narrow window, the next owner may repair only the stale route
+    // projection; it may not repair disagreement between either signed authority.
     phaseRoute = [..._collectivePlanRuntime.phaseIds];
     if (!_persistedRouteReconciliation.exactMatch) {
-      await storage.updateSessionPhaseRoute(sessionId, phaseRoute);
+      await _writePhaseRouteForGeneration(phaseRoute, "dual_seal_projection_recovery");
       clearSessionCache(sessionId);
       invalidatePhaseSnapshot(sessionId);
+    }
+    if (!_suppliedRouteReconciliation.exactMatch || !_persistedRouteReconciliation.exactMatch) {
       await storage.createAuditLog({
         sessionId,
         action: "collective_plan_route_reconciled",
         details: {
-          source: "runSessionToCompletionInner_legacy_recovery",
+          source: _collectivePlanRequired
+            ? "runSessionToCompletionInner_dual_seal_recovery"
+            : "runSessionToCompletionInner_legacy_recovery",
+          suppliedRouteExact: _suppliedRouteReconciliation.exactMatch,
+          persistedRouteExact: _persistedRouteReconciliation.exactMatch,
           addedByAuthority: _persistedRouteReconciliation.addedByAuthority,
           removedByAuthority: _persistedRouteReconciliation.removedByAuthority,
           duplicateCandidatePhaseIds: _persistedRouteReconciliation.duplicateCandidatePhaseIds,
@@ -12113,6 +12139,14 @@ async function runSessionToCompletionInner(
     _initialAuditEvents,
   );
   const _durablyCompletedPhaseIds = new Set(_initialExecutionFacts.completedPhaseIds);
+  const _initialCollectiveExecution = ((_sessionAtLoopStart?.adaptiveIntelligence as AdaptiveIntelligenceShape | null)
+    ?.collectivePlanExecution as { blockedPhaseIds?: unknown[] } | null | undefined) ?? null;
+  const _disposedPhaseIds = new Set<string>([
+    ..._initialExecutionFacts.completedPhaseIds,
+    ..._initialExecutionFacts.failedPhaseIds,
+    ...((_initialCollectiveExecution?.blockedPhaseIds ?? [])
+      .filter((phaseId): phaseId is string => typeof phaseId === "string" && phaseId.length > 0)),
+  ]);
 
   const _buildCollectiveExecutionSnapshot = async (
     source: string,
@@ -12178,61 +12212,115 @@ async function runSessionToCompletionInner(
     triggeringEvidence: string[],
     reason: string,
   ): Promise<string[]> => {
-    if (!_collectivePlanRuntime) {
-      await storage.updateSessionPhaseRoute(sessionId, candidateRoute);
-      clearSessionCache(sessionId);
-      return candidateRoute;
-    }
-    const requestedPhaseIds = [...new Set(addedPhaseIds)]
-      .filter((phaseId) => !_collectivePlanRuntime!.phaseIds.includes(phaseId));
-    if (requestedPhaseIds.length === 0) {
-      const reconciled = reconcilePhaseRouteToCollectivePlan(candidateRoute, _collectivePlanRuntime);
-      if (reconciled.drifted) {
-        await storage.updateSessionPhaseRoute(sessionId, reconciled.phaseIds);
+    try {
+      if (!_collectivePlanRuntime) {
+        await _writePhaseRouteForGeneration(candidateRoute, `${source}:legacy_candidate`);
         clearSessionCache(sessionId);
+        return candidateRoute;
       }
-      return reconciled.phaseIds;
-    }
-    const nextPlan = extendCollectivePhasePlan(_collectivePlanRuntime, {
-      requestId: `session-${sessionId}-${source}-${Date.now()}`,
-      authority: "runtime_materiality",
-      sourceComponent: source,
-      phaseIds: requestedPhaseIds,
-      candidatePhaseIds: candidateRoute,
-      triggeringEvidence,
-      reason,
-      requestedAt: new Date().toISOString(),
-    });
-    // Persist the extended plan and its new membership/order seal together. If
-    // the process dies before phase_route is updated, the next execution owner
-    // reconciles the route back to this sealed authoritative plan.
-    const nextSeal = createCollectivePlanSeal(nextPlan, "runtime_materiality_extension");
-    await patchAdaptiveIntelligence(sessionId, {
-      collectivePhasePlan: nextPlan as unknown as Record<string, unknown>,
-      collectivePlanId: nextSeal.planId,
-      collectivePlanSeal: nextSeal as unknown as Record<string, unknown>,
-    });
-    _collectivePlanSeal = nextSeal;
-    const reconciled = reconcilePhaseRouteToCollectivePlan(candidateRoute, nextPlan);
-    await storage.updateSessionPhaseRoute(sessionId, reconciled.phaseIds);
-    clearSessionCache(sessionId);
-    invalidatePhaseSnapshot(sessionId);
-    _collectivePlanRuntime = nextPlan;
-    await storage.createAuditLog({
-      sessionId,
-      action: "collective_plan_runtime_extended",
-      details: {
-        source,
-        addedPhaseIds: requestedPhaseIds,
+      const requestedPhaseIds = [...new Set(addedPhaseIds)]
+        .filter((phaseId) => !_collectivePlanRuntime!.phaseIds.includes(phaseId));
+      if (requestedPhaseIds.length === 0) {
+        const reconciled = reconcilePhaseRouteToCollectivePlan(candidateRoute, _collectivePlanRuntime);
+        if (reconciled.drifted) {
+          await _writePhaseRouteForGeneration(reconciled.phaseIds, `${source}:reconciliation`);
+          clearSessionCache(sessionId);
+        }
+        return reconciled.phaseIds;
+      }
+      const _disposedClosingPhaseId = CLOSING_SEQUENCE.find((phaseId) =>
+        _disposedPhaseIds.has(phaseId),
+      );
+      if (_disposedClosingPhaseId) {
+        throw new Error(
+          `[COLLECTIVE_ROUTE_EXTENSION_CLOSED] closing phase ${_disposedClosingPhaseId} is already terminally disposed`,
+        );
+      }
+      const extensionTimestamp = new Date().toISOString();
+      const nextPlan = extendCollectivePhasePlan(_collectivePlanRuntime, {
+        requestId: `session-${sessionId}-${source}-${Date.now()}`,
+        authority: "runtime_materiality",
+        sourceComponent: source,
+        phaseIds: requestedPhaseIds,
+        candidatePhaseIds: candidateRoute,
         triggeringEvidence,
         reason,
-        phaseIds: reconciled.phaseIds,
-        planId: nextSeal.planId,
-        phaseIdsSha256: nextSeal.phaseIdsSha256,
-      },
-    }).catch(() => {});
-    return reconciled.phaseIds;
+        requestedAt: extensionTimestamp,
+      });
+      const nextSeal = createCollectivePlanSeal(
+        nextPlan,
+        "runtime_materiality_extension",
+        extensionTimestamp,
+      );
+      const reconciled = reconcilePhaseRouteToCollectivePlan(candidateRoute, nextPlan);
+
+      if (_collectivePlanRequired && !_executionPlanRuntime) {
+        throw new Error(
+          `[EXECUTION_PLAN_EXTENSION_BLOCKED] Session ${sessionId} requires an execution plan before route membership can advance`,
+        );
+      }
+      let nextExecutionPlan = _executionPlanRuntime;
+      if (_executionPlanRuntime) {
+        nextExecutionPlan = resealExecutionPlanForRouteExtension(_executionPlanRuntime, {
+          candidatePhaseIds: reconciled.phaseIds,
+          addedPhaseIds: requestedPhaseIds,
+          reason,
+          sealedAt: extensionTimestamp,
+          collectivePlanApplied: !nextPlan.isExpress,
+        });
+      }
+
+      // Persist every canonical membership consumer in one AI patch. If the
+      // process dies before phase_route is updated, the next execution owner
+      // reconciles the DB route to this sealed plan revision. The execution plan
+      // cannot remain on an older route/eligibility hash.
+      await patchAdaptiveIntelligence(sessionId, {
+        collectivePhasePlan: nextPlan as unknown as Record<string, unknown>,
+        collectivePlanId: nextSeal.planId,
+        collectivePlanSeal: nextSeal as unknown as Record<string, unknown>,
+        ...(nextExecutionPlan
+          ? { executionPlan: nextExecutionPlan as unknown as Record<string, unknown> }
+          : {}),
+      });
+      _collectivePlanSeal = nextSeal;
+      await _writePhaseRouteForGeneration(reconciled.phaseIds, `${source}:extension_commit`);
+      clearSessionCache(sessionId);
+      invalidatePhaseSnapshot(sessionId);
+      _collectivePlanRuntime = nextPlan;
+      const supersededExecutionPlanId = _executionPlanRuntime?.planId ?? null;
+      _executionPlanRuntime = nextExecutionPlan;
+      _prerequisites.clear();
+      for (const phase of _executionPlanRuntime?.phaseEligibility ?? []) {
+        _prerequisites.set(phase.phaseId, phase.prerequisitePhaseIds);
+      }
+      await storage.createAuditLog({
+        sessionId,
+        action: "collective_plan_runtime_extended",
+        details: {
+          source,
+          addedPhaseIds: requestedPhaseIds,
+          triggeringEvidence,
+          reason,
+          phaseIds: reconciled.phaseIds,
+          planId: nextSeal.planId,
+          phaseIdsSha256: nextSeal.phaseIdsSha256,
+          supersededExecutionPlanId,
+          executionPlanId: nextExecutionPlan?.planId ?? null,
+          executionPlanRevision: nextExecutionPlan?.planRevision ?? null,
+        },
+      }).catch(() => {});
+      return reconciled.phaseIds;
+    } catch (error) {
+      if (isSessionExecutionFenceLostError(error)) throw error;
+      const message = error instanceof Error ? error.message : String(error);
+      if (message.startsWith("[COLLECTIVE_ROUTE_EXTENSION_FAILED]")) throw error;
+      throw new Error(`[COLLECTIVE_ROUTE_EXTENSION_FAILED] ${source}: ${message}`);
+    }
   };
+
+  const _isBlockingRouteExtensionFailure = (error: unknown): boolean =>
+    isSessionExecutionFenceLostError(error) ||
+    (error instanceof Error && error.message.startsWith("[COLLECTIVE_ROUTE_EXTENSION_FAILED]"));
 
   const _persistCollectiveInfraAbort = async (source: string, error: unknown) => {
     const details = getRuntimeErrorDetails(error);
@@ -12251,10 +12339,8 @@ async function runSessionToCompletionInner(
     }).catch(() => {});
   };
 
-  const _sealedPlan = ((_sessionAtLoopStart?.adaptiveIntelligence as AdaptiveIntelligenceShape | null)
-    ?.executionPlan as SessionExecutionPlan | null | undefined) ?? null;
-  const _prerequisites = new Map(
-    (_sealedPlan?.phaseEligibility ?? []).map(phase => [phase.phaseId, phase.prerequisitePhaseIds] as const),
+  const _prerequisites = new Map<string, readonly string[]>(
+    (_executionPlanRuntime?.phaseEligibility ?? []).map(phase => [phase.phaseId, phase.prerequisitePhaseIds] as const),
   );
   const groups = computeParallelGroups(phaseRoute, _prerequisites);
 
@@ -12417,11 +12503,12 @@ async function runSessionToCompletionInner(
   // SESSION_EXPO_MANAGER_V1 (default ON) activates the live coordination layer.
   // It maintains a persistent case file, dynamically extends the route via the
   // governor, and enforces convergence gates before synthesis and publication.
-  // All expo manager failures are non-fatal and never affect phase execution.
+  // Observation failures are non-fatal; an accepted revision must commit or block.
   const { featureFlags: _expoFF } = await import("./feature-flags");
   const _expoEnabled = _expoFF.sessionExpoManagerV1;
   // _expoDynamicRoute mirrors the live phase route, extended by the coordinator.
   let _expoDynamicRoute: string[] = [...phaseRoute];
+  const _closingPhaseIds = new Set<string>(CLOSING_SEQUENCE);
   // Tracks phase IDs that passed this run — for deduplication in the coordinator.
   const _expoCompletedPhaseIds = new Set<string>();
   // Counts groups that were actually disposed (durably complete or explicitly
@@ -12432,6 +12519,17 @@ async function runSessionToCompletionInner(
   // Tier from the sealed AI blob — needed for budget checks inside the loop.
   const _expoTier: GovernorTier = ((_sessionAtLoopStart?.adaptiveIntelligence as AdaptiveIntelligenceShape | null)
     ?.governorTier as GovernorTier | undefined) ?? "LOW";
+  let _activeGroupQueueIndex = -1;
+
+  const _rebuildPendingSchedulerFrontier = (): void => {
+    const pendingGroups = rebuildPendingPhaseGroups({
+      phaseRoute: _expoDynamicRoute,
+      disposedPhaseIds: _disposedPhaseIds,
+      prerequisitePhaseIds: _prerequisites,
+    });
+    const replacementStart = _activeGroupQueueIndex + 1;
+    groups.splice(replacementStart, groups.length - replacementStart, ...pendingGroups);
+  };
 
   if (_expoEnabled) {
     const _expoInitAI = (_sessionAtLoopStart?.adaptiveIntelligence as AdaptiveIntelligenceShape) ?? {};
@@ -12451,7 +12549,9 @@ async function runSessionToCompletionInner(
   let _hadLockContention = false;      // set true when any phase sees nextPhaseIndex=-1
   let _hadAnyNonLockFailure = false;   // set true when any phase fails for a non-contention reason (dep-violation etc.)
 
-  for (const group of groups) {
+  for (let _groupQueueIndex = 0; _groupQueueIndex < groups.length; _groupQueueIndex++) {
+    _activeGroupQueueIndex = _groupQueueIndex;
+    const group = groups[_groupQueueIndex];
     // Task #1403 CR fix: capture _groupRouteStart BEFORE incrementing
     // _cumulativePhaseCount.  This is the deterministic route offset of the
     // first phase in this group and is used as groupStartIndex below.
@@ -12465,6 +12565,7 @@ async function runSessionToCompletionInner(
       if (_expoEnabled) {
         for (const _skipPid of group) _expoCompletedPhaseIds.add(_skipPid);
       }
+      for (const _skipPid of group) _disposedPhaseIds.add(_skipPid);
       _expoGroupsDoneCount++;
       _cumulativePhaseCount = _groupCumulativeEnd;
       continue;
@@ -12521,6 +12622,9 @@ async function runSessionToCompletionInner(
         for (const _skipPid of group) {
           if (_durablyCompletedPhaseIds.has(_skipPid)) _expoCompletedPhaseIds.add(_skipPid);
         }
+      }
+      for (const _skipPid of group) {
+        if (_durablyCompletedPhaseIds.has(_skipPid)) _disposedPhaseIds.add(_skipPid);
       }
       _expoGroupsDoneCount++;
       continue;
@@ -12991,6 +13095,7 @@ async function runSessionToCompletionInner(
       if (r.status === "passed" || r.status === "degraded") {
         _hadAnyRealProgress = true;
         _durablyCompletedPhaseIds.add(r.phaseId);
+        _expoCompletedPhaseIds.add(r.phaseId);
       }
       if (r.isLockContention) _hadLockContention = true;
       if (r.status === "failed" && !r.isLockContention) _hadAnyNonLockFailure = true;
@@ -13066,6 +13171,10 @@ async function runSessionToCompletionInner(
       break;
     }
 
+    for (const result of groupResults) {
+      _disposedPhaseIds.add(result.phaseId);
+    }
+
     // Only a durably disposed group advances the Expo queue counter.
     _expoGroupsDoneCount++;
 
@@ -13101,9 +13210,9 @@ async function runSessionToCompletionInner(
     await new Promise<void>(resolve => setImmediate(resolve));
 
     // ── Expo Manager: ingest group results and extend route ─────────────────
-    // Runs after every executed group. Non-fatal: any error is caught and
-    // logged; phase execution and synthesis proceed regardless.
-    if (_expoEnabled) {
+    // Runs after every executed group. Expo observation failures are non-fatal;
+    // an accepted route revision that cannot be durably committed is blocking.
+    if (_expoEnabled && !group.some((phaseId) => _closingPhaseIds.has(phaseId))) {
       try {
         const _expoAI = (await getCachedSession(sessionId))?.adaptiveIntelligence as AdaptiveIntelligenceShape ?? {};
         const _expoPassedIds = groupResults
@@ -13136,25 +13245,23 @@ async function runSessionToCompletionInner(
             ],
             "Expo convergence found additional perspectives material after the completed group.",
           );
-          // Push singleton groups for each new phase so the for...of iteration
-          // picks them up. Array iterator visits newly pushed items (V8 behaviour
-          // confirmed; ECMAScript Array Iterator reads array.length per step).
-          for (const pid of _expoGroupResult.additionalPhaseIds) {
-            // Dedup: never push a phase already queued by expo, governor, or a prior
-            // onGroupComplete call — prevents double-execution of follow-up work.
-            if (!groups.some((g: string[]) => g.includes(pid)) && !_expoCompletedPhaseIds.has(pid)) {
-              groups.push([pid]);
-            }
-          }
+          _rebuildPendingSchedulerFrontier();
           console.log(
             `[EXPO-MANAGER] Session ${sessionId}: route extended ` +
             `+${_expoGroupResult.additionalPhaseIds.length} phases after group ${_expoGroupsDoneCount - 1}`,
           );
         }
 
-        // Pre-synthesis convergence gate: fire when no more unexecuted groups
-        // remain in the current queue (dynamically added groups reset this check).
-        if (_expoGroupsDoneCount >= groups.length && !_expoConvergenceRan) {
+        // Pre-synthesis convergence gate: fire before the pending frontier enters
+        // closing work, never after queue exhaustion/final delivery. Dynamically
+        // added body work moves the boundary forward and resets this check.
+        const _atPreSynthesisBoundary = isPreSynthesisSchedulerBoundary({
+          groups,
+          activeGroupIndex: _activeGroupQueueIndex,
+          disposedPhaseIds: _disposedPhaseIds,
+          closingPhaseIds: _closingPhaseIds,
+        });
+        if (_atPreSynthesisBoundary && !_expoConvergenceRan) {
           _expoConvergenceRan = true;
           const { EXPO_MAX_ADDITIONAL_PHASES } = await import("./expo-manager");
           const _expoRemainingBudget = Math.max(
@@ -13183,12 +13290,7 @@ async function runSessionToCompletionInner(
               ],
               "Pre-synthesis convergence identified unresolved material perspectives.",
             );
-            for (const pid of _expoConvResult.additionalPhaseIds) {
-              // Dedup: same guard as onGroupComplete injection — never double-queue.
-              if (!groups.some((g: string[]) => g.includes(pid)) && !_expoCompletedPhaseIds.has(pid)) {
-                groups.push([pid]);
-              }
-            }
+            _rebuildPendingSchedulerFrontier();
             // Allow convergence to fire again after the newly-scheduled phases finish.
             // The anti-loop ceiling (MAX_CONVERGENCE_GATE_INVOCATIONS inside expo-manager)
             // is the hard limit; _expoConvergenceRan is only the per-queue-drain guard.
@@ -13204,6 +13306,7 @@ async function runSessionToCompletionInner(
           console.log(`[EXPO-MANAGER] Session ${sessionId}: pre-synthesis convergence decision=${_expoConvResult.decision}`);
         }
       } catch (_expoErr) {
+        if (_isBlockingRouteExtensionFailure(_expoErr)) throw _expoErr;
         console.warn(
           `[EXPO-MANAGER] Session ${sessionId}: group hook failed (non-fatal):`,
           _expoErr instanceof Error ? _expoErr.message : String(_expoErr),
@@ -13215,9 +13318,8 @@ async function runSessionToCompletionInner(
     // When opts.governorAdaptOptions is present and adaptation is not suppressed,
     // call governorAdaptRoute for each successful phase. Ethics is now a specialist
     // overlay on the collective plan, so it no longer disables additive discovery.
-    // phase that passed in this group.  Approved additions are injected as new
-    // singleton groups so the for...of iteration picks them up (Array iterator
-    // reads array.length per step — V8 confirmed; ECMAScript spec guaranteed).
+    // Approved additions reissue the plan and rebuild the undispatched frontier
+    // in revised route order before the next group begins.
     // Mirrors the IIFE sequential and parallel paths so all session types share
     // a single adaptation authority without duplicating the governor logic.
     if (opts?.governorAdaptOptions && !opts.skipRouteAdaptation) {
@@ -13230,6 +13332,10 @@ async function runSessionToCompletionInner(
 
         for (const _r of groupResults) {
           if (_r.status !== "passed") continue;
+          // Closing work begins only after materiality convergence. Once any
+          // closing phase runs, completed work is immutable and the graph cannot
+          // reopen behind synthesis/certification/delivery.
+          if (_closingPhaseIds.has(_r.phaseId)) continue;
           const _rOutput = (_r as { phaseOutput?: string }).phaseOutput;
           if (!_rOutput) continue;
 
@@ -13263,7 +13369,7 @@ async function runSessionToCompletionInner(
               domainFamily: _gaOpts.domainFamily,
               activePhaseFamilies: _gaOpts.activePhaseFamilies,
               isComposite: _gaOpts.isComposite,
-              collectivePlanApplied: _gaOpts.collectivePlanApplied,
+              collectivePlanApplied: _collectivePlanRuntime?.isExpress !== true,
             },
           );
           _gaCompletedIds.add(_r.phaseId);
@@ -13298,8 +13404,9 @@ async function runSessionToCompletionInner(
               // nominal call budget. If new evidence makes another perspective
               // material, retain it and record the budget expansion instead of
               // silently suppressing cognition.
-              _adaptFeasible = _gaOpts.collectivePlanApplied === true || _feasResult.feasible;
-              if (!_feasResult.feasible && _gaOpts.collectivePlanApplied === true) {
+              const _collectiveMaterialityApplied = _collectivePlanRuntime?.isExpress !== true;
+              _adaptFeasible = _collectiveMaterialityApplied || _feasResult.feasible;
+              if (!_feasResult.feasible && _collectiveMaterialityApplied) {
                 console.warn(`[EXECUTOR] Session ${sessionId}: collective route adaptation exceeds nominal budget — retaining material phases (${_govResult.adaptation.added.join(", ")})`);
                 await storage.createAuditLog({
                   sessionId,
@@ -13346,16 +13453,9 @@ async function runSessionToCompletionInner(
                   sessionId,
                   action: "route_contamination_summary",
                   details: { trigger: _r.phaseId, blockedCount: _contBlocked.length, blockedReasons: _contBlocked, domainFamily: _gaOpts.domainFamily },
-                }).catch(() => {});
+                  }).catch(() => {});
               }
-              // Inject new singleton groups for governor-added phases not already queued
-              for (const _newPid of _govResult.adaptation.added) {
-                const _alreadyQueued = groups.some((g: string[]) => g.includes(_newPid));
-                const _alreadyDone = _expoCompletedPhaseIds.has(_newPid);
-                if (!_alreadyQueued && !_alreadyDone) {
-                  groups.push([_newPid]);
-                }
-              }
+              _rebuildPendingSchedulerFrontier();
             }
           } else {
             console.log(`[EXECUTOR] Session ${sessionId}: Route adaptation REJECTED — ${_govResult.reason}`);
@@ -13367,6 +13467,7 @@ async function runSessionToCompletionInner(
           }
         }
       } catch (_gaErr) {
+        if (_isBlockingRouteExtensionFailure(_gaErr)) throw _gaErr;
         console.warn(`[EXECUTOR] Session ${sessionId}: governor adapt block failed (non-fatal):`, _gaErr instanceof Error ? _gaErr.message : String(_gaErr));
       }
     }
@@ -13871,7 +13972,6 @@ async function advanceSessionInner(
         details: {
           identityHash: _sealedTaskIdentity.identityHash,
           errors: _taskIdentityVerification.errors,
-          phaseId: undefined,
         },
       }).catch(() => {});
       throw new Error(
@@ -16202,10 +16302,9 @@ async function advanceSessionInner(
   // of the session after the write (which would only be available from phase-1 onwards).
   const hardeningCtxBlock = _slflContextBlockBySession.get(sessionId) || undefined;
 
-  // Task #601/607: Derive domainFamily from session AI metadata (5-family canonical model).
-  // Task #607: lockedRouteFamily (set by pre-execution classifier in routes.ts) takes precedence
-  // as the authoritative source of truth. Legacy routeFamily field is used only as fallback for
-  // sessions created before classifier was wired (backward compatibility).
+  // Derive the output-policy family from session metadata. The stable field
+  // takes precedence for policy/format checks only; collectivePhasePlan remains
+  // the phase-membership authority. Legacy routeFamily is a compatibility fallback.
   // Ethics route: routeProfile === "decision_ethics_tradeoff" OR lockedRouteFamily matches.
   // Task #1382 sweep: resolution delegated to resolveEffectiveRouteFamily() — the exported
   // single source of truth in phase-classification.ts — so tests assert against production logic.
@@ -16394,7 +16493,7 @@ async function advanceSessionInner(
     capturedGeneration: _capturedRouteGeneration,
   };
 
-  // Task #601/607: Runtime hard block — three-tier enforcement:
+  // Legacy runtime hard block — three-tier compatibility enforcement:
   // (1) Phase-ID in domain hard exclusion list (DOMAIN_HARD_EXCLUSIONS from deep-shield)
   // (2) Phase category in route-family hard-excluded categories (isHardExcludedPhaseCategory from route-families.ts)
   // (3) Ethics legacy exclusion (isLegacyPhaseBlockedForEthics) — psych_ prefix + extended patterns
@@ -16417,17 +16516,17 @@ async function advanceSessionInner(
     }
   }
 
-  // Collective-cognition invariant: a phase explicitly selected by the persisted
-  // material-value plan is legitimate regardless of the primary route label.
-  // Route/domain compatibility may affect emphasis and audit attribution, but it
-  // may not suppress a planner-selected perspective.
+  // Collective-cognition invariant: output-contract/domain labels have no
+  // phase-membership authority. A required collective session is governed by
+  // its exact sealed plan revision; compatibility suppression is legacy-only.
   let isActiveCapabilityPhase = false;
   if (_activeCompositionView) {
     const _activeCapPf = getPhaseFamily(currentPhase.id);
     isActiveCapabilityPhase = _activeCapPf !== null && _activeCompositionView.activePhaseFamilies.has(_activeCapPf);
   }
   const isCollectivePlannerPhase = _collectiveSelectedPhaseIds.has(currentPhase.id);
-  if (!isCollectivePlannerPhase && !isActiveCapabilityPhase && ((ctxDomainFamily && DOMAIN_HARD_EXCLUSIONS[ctxDomainFamily]?.includes(currentPhase.id)) || isEthicsLegacyBlocked || isCategoryExcluded)) {
+  const _legacyDomainSuppressionEligible = sessionAIForDomain.collectivePlanRequired !== true;
+  if (_legacyDomainSuppressionEligible && !isCollectivePlannerPhase && !isActiveCapabilityPhase && ((ctxDomainFamily && DOMAIN_HARD_EXCLUSIONS[ctxDomainFamily]?.includes(currentPhase.id)) || isEthicsLegacyBlocked || isCategoryExcluded)) {
     const blockSource = isCategoryExcluded
       ? `route-families category exclusion (${categoryExclusionReason})`
       : isEthicsLegacyBlocked
@@ -18312,7 +18411,8 @@ async function advanceSessionInner(
   // "optional" means it ran but falls outside the strict allowedPhaseCategories.
   // "unclassified" means no domain family was resolved — low-confidence or general routing.
   if (ctxDomainFamily) {
-    const isHardExcludedOnResult = DOMAIN_HARD_EXCLUSIONS[ctxDomainFamily]?.includes(currentPhase.id) ?? false;
+    const isHardExcludedOnResult = sessionAIForDomain.collectivePlanRequired !== true &&
+      (DOMAIN_HARD_EXCLUSIONS[ctxDomainFamily]?.includes(currentPhase.id) ?? false);
     if (isHardExcludedOnResult) {
       // Should not happen — hard-excluded phases are blocked before this point.
       // Guard: stamp as suppressed to signal audit anomaly.

@@ -600,6 +600,7 @@ export interface IStorage {
   touchSessionHeartbeatIfGenerationMatches(id: number, capturedGeneration: number): Promise<boolean>;
   touchLastPhaseCompletedIfGenerationMatches(id: number, capturedGeneration: number, includeFinalizationStatuses?: boolean): Promise<boolean>;
   updateSessionProgressIfGenerationMatches(id: number, capturedGeneration: number, phaseIndex: number): Promise<boolean>;
+  updateSessionPhaseRouteIfGenerationMatches(id: number, capturedGeneration: number, phaseRoute: string[]): Promise<boolean>;
   updateCollectivePlanExecutionIfGenerationMatches(
     id: number,
     capturedGeneration: number,
@@ -3209,6 +3210,22 @@ export class DatabaseStorage implements IStorage {
   ): Promise<boolean> {
     const rows = await db.update(sessions)
       .set({ status: "in_progress", currentPhaseIndex: phaseIndex, updatedAt: new Date() })
+      .where(and(
+        eq(sessions.id, id),
+        eq(sessions.routeExecutionGeneration, capturedGeneration),
+        inArray(sessions.status, ["in_progress", "running"]),
+      ))
+      .returning({ id: sessions.id });
+    return rows.length > 0;
+  }
+
+  async updateSessionPhaseRouteIfGenerationMatches(
+    id: number,
+    capturedGeneration: number,
+    phaseRoute: string[],
+  ): Promise<boolean> {
+    const rows = await db.update(sessions)
+      .set({ phaseRoute, updatedAt: new Date() })
       .where(and(
         eq(sessions.id, id),
         eq(sessions.routeExecutionGeneration, capturedGeneration),
@@ -8317,9 +8334,9 @@ export class DatabaseStorage implements IStorage {
     const existing = (session.adaptiveIntelligence && typeof session.adaptiveIntelligence === "object")
       ? session.adaptiveIntelligence as AdaptiveIntelligenceShape
       : {};
-    // Task #607: lockedRouteFamily is immutable once set — reject any attempt to overwrite an existing lock.
-    // This enforces the route-family lock contract: once the pre-execution classifier persists the family,
-    // subsequent writes cannot mutate it. New writes are still allowed if no lock exists yet.
+    // lockedRouteFamily is a legacy field name for stable output/certification
+    // policy. Reject divergent rewrites once classification persists it, but do
+    // not treat this field as phase-membership or scheduler authority.
     const incoming = { ...data };
 
     // Task #1031: column is the single decision authority for
@@ -8432,7 +8449,7 @@ export class DatabaseStorage implements IStorage {
       typeof incoming.lockedRouteFamily === "string" &&
       incoming.lockedRouteFamily !== existing.lockedRouteFamily
     ) {
-      console.warn(`[ROUTE-LOCK] Rejected attempt to mutate lockedRouteFamily for session ${sessionId}: ` +
+      console.warn(`[OUTPUT-CONTRACT] Rejected attempt to mutate lockedRouteFamily for session ${sessionId}: ` +
         `existing='${existing.lockedRouteFamily}', rejected='${incoming.lockedRouteFamily}'`);
       // Task #1036: previously this guard only console.warn'd and silently
       // stripped the offending field. Persist a `route_lock_violation_attempted`
@@ -8453,7 +8470,7 @@ export class DatabaseStorage implements IStorage {
         });
       } catch (err) {
         console.warn(
-          `[ROUTE-LOCK] Failed to persist route_lock_violation_attempted audit log for session ${sessionId}:`,
+          `[OUTPUT-CONTRACT] Failed to persist legacy route_lock_violation_attempted audit log for session ${sessionId}:`,
           err instanceof Error ? err.message : String(err),
         );
       }
@@ -8466,14 +8483,13 @@ export class DatabaseStorage implements IStorage {
             kind: "route_lock_violation_attempted",
             shortLabel: "lockedRouteFamily mutation rejected",
             description:
-              "A caller attempted to mutate the immutable lockedRouteFamily on " +
-              "an adaptiveIntelligence write. The pre-execution classifier sets " +
-              "this once and the storage layer enforces it as a one-shot lock " +
-              "(Task #607). The mutation was stripped from the patch.",
+              "A caller attempted to mutate the stable output-contract family on " +
+              "an adaptiveIntelligence write. The classifier sets this policy value " +
+              "once; it does not own collective phase membership. The mutation was " +
+              "stripped from the patch (legacy audit action name retained).",
             consequence:
-              "The persisted lockedRouteFamily is preserved, but a downstream " +
-              "code path believed it could re-route the session — almost certainly " +
-              "a regression in the route-classification flow.",
+              "The persisted output contract is preserved. Any phase-membership " +
+              "change must instead use an evidence-bearing collective-plan revision.",
             runbookPath: "docs/runbooks/publication-state-mirror-drift.md",
             diff: [
               { label: "Existing locked routeFamily", value: String(existingLockedRouteFamily) },

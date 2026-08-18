@@ -1,15 +1,18 @@
 ---
-name: lockedRouteFamily must override routeProfile in ALL enforcement points
-description: session.routeProfile is stamped pre-governor and can be stale; lockedRouteFamily (from adaptiveIntelligence) is the governor-locked authoritative route; every route-family-specific enforcement check must prefer lockedRouteFamily.
+name: lockedRouteFamily is output-contract precedence, never phase authority
+description: session.routeProfile can be stale; the legacy lockedRouteFamily field wins for output-policy enforcement, while sealed collective-plan revisions exclusively own phase membership.
 ---
 
 ## Rule
 
-Wherever code branches on a route-family value to apply route-specific enforcement (ethics contract, refusal check, quality gates, resolver flags), it must read `adaptiveIntelligence.lockedRouteFamily` as primary and fall back to `session.routeProfile` only when `lockedRouteFamily` is null.
+There are two distinct authorities and they must not be conflated:
+
+1. **Output contract:** wherever code applies route-specific formatting, refusal, quality, certification, sharpening, or nominal capacity policy, read `adaptiveIntelligence.lockedRouteFamily` as the backward-compatible stable output-contract value and fall back to `session.routeProfile` only when it is null.
+2. **Phase membership:** for collective sessions, read the verified `adaptiveIntelligence.collectivePhasePlan`. Neither `lockedRouteFamily`, `routeProfile`, a domain classifier, nor an LLM classifier may add, remove, exclude, or veto a phase. Passed-phase discoveries advance membership only through an additive, evidence-bearing plan revision and new seal.
 
 **Why:** `session.routeProfile` is stamped early in the request lifecycle (before the governor runs) and can carry a legacy value like `"decision_ethics_tradeoff"` even after the governor reclassifies the session to `"personal_advisory_reflection"`. Using the stale `routeProfile` causes ethics-specific contracts (6-section structure, MIN_ETHICS_OUTPUT_LENGTH, `containsEthicsRefusal`) to fire on output that was generated for a completely different route family, blocking delivery.
 
-**How to apply:** For every `if (routeProfile === "decision_ethics_tradeoff")` or `if (session.routeProfile === "decision_ethics_tradeoff")` branch, rewrite as:
+**How to apply to output policy:** For an output-only `if (routeProfile === "decision_ethics_tradeoff")` branch, resolve stable output-contract precedence:
 
 ```typescript
 const _effectiveFamily = (ai.lockedRouteFamily as string | null) ?? session.routeProfile;
@@ -27,6 +30,15 @@ routeProfile:
   (deliverySession?.routeProfile as string | null) ||
   null,
 ```
+
+**How to apply to phase routing:** never use the snippet above. Verify the collective plan/seal, evaluate passed-phase runtime materiality, issue an additive revision, reissue the execution plan, and rebuild the undispatched scheduler frontier. A plan seal protects one revision; it is not a session-long route freeze.
+
+## Explicitly forbidden uses
+
+- Domain hard-exclusion checks against a required collective plan.
+- Passing `lockedRouteFamily` into `evaluateRouteAdaptation` as an exclusion authority.
+- Suppressing a dynamic ethics/psych overlay because its family differs from the output contract.
+- Updating `collectivePhasePlan` without updating `executionPlan` and the pending scheduler.
 
 ## Sites fixed (eth-02 hardlock fix)
 
@@ -77,4 +89,4 @@ if (!_isPersonalAdvisoryRoute && isDecisionalShape(questionShape)) {
 
 ## Still NOT universal (confirmed 2026-07-02 audit)
 
-Beyond the DG budget cap (`execution-governor.ts:1537`) and the sites listed above, these read `routeProfile` directly with no `lockedRouteFamily` precedence check — same failure shape, never fixed: `delivery-gate.ts:467,506` (OR-fallback to stale `routeProfile`, not precedence), `deep-shield.ts:1052`, `constraint-selection-engine.ts:1094,1167` (PAR constraint logic), `emergence-detector.ts:123,128,180,269` (no lockedRouteFamily check at all), `executors/phase-executor.ts:305,309`. Treat "lockedRouteFamily is authoritative everywhere" as unverified until these are fixed — do not assume this rule is fully applied just because some sites are correct.
+Beyond the DG budget cap (`execution-governor.ts:1537`) and the sites listed above, these read `routeProfile` directly with no stable output-contract precedence check — same output-policy failure shape, never fixed: `delivery-gate.ts:467,506` (OR-fallback to stale `routeProfile`, not precedence), `deep-shield.ts:1052`, `constraint-selection-engine.ts:1094,1167` (PAR constraint logic), `emergence-detector.ts:123,128,180,269` (no lockedRouteFamily check at all), `executors/phase-executor.ts:305,309`. Treat "lockedRouteFamily has output-policy precedence everywhere" as unverified until these are fixed. This note does not authorize its use for phase membership.

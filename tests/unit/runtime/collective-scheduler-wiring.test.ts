@@ -42,7 +42,7 @@ describe("collective scheduler wiring", () => {
   });
 
   it("does not count a group done until after successful/degraded disposition", () => {
-    const loopStart = source.indexOf("for (const group of groups)");
+    const loopStart = source.indexOf("for (let _groupQueueIndex = 0; _groupQueueIndex < groups.length; _groupQueueIndex++)");
     const disposition = source.indexOf("const _groupDisposition = classifySchedulerGroupDisposition", loopStart);
     const increment = source.indexOf("_expoGroupsDoneCount++;", disposition);
     expect(loopStart).toBeGreaterThanOrEqual(0);

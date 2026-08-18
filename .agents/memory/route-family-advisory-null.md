@@ -7,11 +7,18 @@ description: session.routeFamily is only persisted for decision-route sessions; 
 
 **Why:** The route classifier targets decision-type inputs specifically. General advisory sessions don't trigger the full route-family classification pipeline, so the DB column is never populated.
 
-**How to apply:** When you need the effective route family for any session:
-- Check `adaptiveIntelligence.lockedRouteFamily` first — this is set during synthesis for all session types.
+**How to apply:** First identify what is being decided.
+
+For output formatting, quality, certification, or nominal budget attribution:
+- Check `adaptiveIntelligence.lockedRouteFamily` first — despite its legacy name, this is the stable output-contract family.
 - Fall back to `adaptiveIntelligence.routeFamily`.
 - Fall back to `session.routeProfile` (the raw profile string — e.g. "standard", "decision", "full").
 - `session.routeFamily` is authoritative only when non-null; null means "not explicitly classified."
+
+For phase selection, exclusion, adaptation, prerequisites, or completion coverage:
+- Do **not** use any of those family fallbacks as authority.
+- Read and verify `adaptiveIntelligence.collectivePhasePlan` and its seal.
+- Treat passed-phase discoveries as additive plan revisions; reissue the execution plan and pending scheduler frontier with the new exact membership.
 
 The sharpening layer uses `routeProfile` (not `routeFamily`), and `resolveRouteFamily("standard") → "decision"` — so standard-route sessions DO get decisiveness enforcement despite having `routeFamily: null` in the DB.
 

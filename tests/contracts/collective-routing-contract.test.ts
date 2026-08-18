@@ -14,6 +14,8 @@ describe("collective cognition routing contract", () => {
   const inevitability = read("server/lib/runtime/inevitability-evaluator.ts");
   const inevitableMode = read("server/lib/runtime/inevitable-decision-mode.ts");
   const executionPlan = read("server/lib/runtime/session-execution-plan.ts");
+  const controller = read("server/lib/runtime/phase-controller.ts");
+  const dependencyMap = read("server/lib/runtime/phase-dependency-map.ts");
   const synthesis = read("server/lib/runtime/final-answer-synthesizer.ts");
   const featureFlags = read("server/lib/runtime/feature-flags.ts");
   const routeFamilies = read("server/lib/runtime/route-families.ts");
@@ -31,8 +33,22 @@ describe("collective cognition routing contract", () => {
   });
 
   it("keeps the LLM route classifier advisory", () => {
-    expect(routes).toContain("Advisory LLM disagreed with deterministic lock");
+    expect(routes).toContain("Advisory LLM disagreed with deterministic output contract");
     expect(routes).not.toMatch(/_lockedRouteFamily\s*=\s*_llmFamily/);
+  });
+
+  it("treats each seal as one additive revision instead of a session-long route lock", () => {
+    expect(planner).toContain("discoverRuntimeMateriality");
+    expect(detection).toContain("A seal proves one exact revision");
+    expect(detection).not.toContain("sealed collective plan unchanged");
+    expect(detection).not.toContain("_lockedFamilyExclusions");
+    expect(executionPlan).toContain("resealExecutionPlanForRouteExtension");
+    expect(controller).toContain("executionPlan: nextExecutionPlan");
+    expect(controller).toContain("_rebuildPendingSchedulerFrontier()");
+    expect(controller).toContain("required_execution_plan_missing_invalid_or_stale");
+    expect(controller).toContain("isPreSynthesisSchedulerBoundary");
+    expect(controller).toContain("_finalizeAdaptive.collectivePlanRequired !== true");
+    expect(dependencyMap).toContain("rebuildPendingPhaseGroups");
   });
 
   it("allows additive specialists but no route-family hard exclusions", () => {

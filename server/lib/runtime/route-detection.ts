@@ -30,8 +30,11 @@ import {
 } from "../route-governance";
 import { runDepthCalibration, evaluateExpansionGate, evaluateFailSafeEscalation } from "../depth-calibration";
 import { isLowDepthCandidate } from "../low-depth-classifier";
-import { buildCollectivePhasePlan, type CollectivePhasePlan } from "./collective-phase-plan";
-import { DOMAIN_HARD_EXCLUSIONS } from "./deep-shield";
+import {
+  buildCollectivePhasePlan,
+  discoverRuntimeMateriality,
+  type CollectivePhasePlan,
+} from "./collective-phase-plan";
 
 // ─── Route profile constants ───────────────────────────────────────────────
 
@@ -791,6 +794,7 @@ export function evaluateRouteAdaptation(
   options?: {
     lowDepthEntry?: boolean;
     originalInput?: string;
+    /** @deprecated Output-contract metadata; never consulted for phase membership. */
     lockedRouteFamily?: string | null;
     collectivePlanApplied?: boolean;
   },
@@ -802,29 +806,13 @@ export function evaluateRouteAdaptation(
   const combinedEvidence = `${originalInput}\n\nRUNTIME PHASE ${completedPhaseId} FINDINGS:\n${spineOutput}`.trim();
   const isExpressRoute = initialTier === "express" || options?.lowDepthEntry === true || currentRoute.length <= 3;
 
-  // Hard exclusions for the locked route family — phases that are structurally
-  // incompatible with the session's family must never be reactivated from content
-  // signals alone. Built once here so addFromPlan can consult it on every call.
-  const _lockedFamilyExclusions = new Set<string>(
-    options?.lockedRouteFamily
-      ? (DOMAIN_HARD_EXCLUSIONS[options.lockedRouteFamily] ?? [])
-      : [],
-  );
-
   // A collective plan is a material-value decision. Runtime adaptation may add a
   // newly-discovered perspective, but it may not delete a perspective that was
   // already selected. This closes the old route-drift path where phase_3 or
   // phase_8 could silently remove phase_17/phase_15 after planning.
-  const addFromPlan = (reason: string): void => {
-    const expandedPlan = buildCollectivePhasePlan({
-      input: combinedEvidence,
-      expressApproved: false,
-    });
+  const addCandidatePhases = (phaseIds: readonly string[], reason: string): void => {
     const seen = new Set(result.added);
-    for (const phaseId of expandedPlan.phaseIds) {
-      // Skip phases that are hard-excluded by the locked route family — content
-      // signals must not override the family's structural incompatibility.
-      if (_lockedFamilyExclusions.has(phaseId)) continue;
+    for (const phaseId of phaseIds) {
       if (completedPhaseIds.has(phaseId) || current.has(phaseId) || remaining.has(phaseId) || seen.has(phaseId)) continue;
       result.added.push(phaseId);
       seen.add(phaseId);
@@ -834,17 +822,31 @@ export function evaluateRouteAdaptation(
     }
   };
 
-  // Once a non-express collective plan is sealed, generated phase prose is
-  // evidence for synthesis, not authority to rewrite phase membership. Re-running
-  // prompt-level optional-phase regexes over model output caused false-positive
-  // activation of phase_7/phase_8/phase_12 (e.g. a phase merely mentioning a
-  // "report", "platform", or "tone"). Runtime additions for a sealed plan must
-  // arrive through the explicit evidence-bearing collective-plan extension
-  // contract (for example a structured ExpoSignal with a targetPhaseId).
+  const addFromPlan = (reason: string): void => {
+    const expandedPlan = buildCollectivePhasePlan({
+      input: combinedEvidence,
+      expressApproved: false,
+    });
+    addCandidatePhases(expandedPlan.phaseIds, reason);
+  };
+
+  // A seal proves one exact revision; it does not freeze the route for the rest
+  // of the session. Passed-phase findings may open a specialist overlay through
+  // the narrow runtime-materiality detector. Prompt-only optional rules are not
+  // re-run over generated prose, preventing incidental words such as "report",
+  // "platform", or "tone" from self-authorizing phase_7/phase_8/phase_12.
   if (options?.collectivePlanApplied === true && !isExpressRoute) {
-    result.reasons.push(
-      `${completedPhaseId} findings observed; sealed collective plan unchanged — generated phase prose is not runtime-materiality authority`,
+    const discovery = discoverRuntimeMateriality({
+      originalInput,
+      phaseOutput: spineOutput,
+    });
+    addCandidatePhases(
+      discovery.phaseIds,
+      `${completedPhaseId} passed-phase runtime materiality: ${discovery.reason}`,
     );
+    if (result.added.length === 0) {
+      result.reasons.push(`${completedPhaseId} findings evaluated; no new material specialist phase discovered`);
+    }
     return result;
   }
 

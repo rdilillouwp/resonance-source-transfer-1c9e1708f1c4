@@ -33,18 +33,18 @@ interface AuditEntry {
 
 const AUDIT_ENTRIES: AuditEntry[] = [
   {
-    canonicalObject: "route_family",
+    canonicalObject: "collective_phase_plan",
     file: "server/lib/runtime/route-detection.ts",
-    requiredPattern: /_lockedFamilyExclusions\.has\(phaseId\)/,
+    requiredPattern: /discoverRuntimeMateriality\(\{\s*originalInput,\s*phaseOutput: spineOutput,/,
     description:
-      "PHASE_RELEVANCE reactivation loop must consult the locked route family's hard exclusions before reactivating a phase from content signal alone",
+      "sealed collective adaptation must consult passed-phase runtime materiality without granting the output family phase authority",
   },
   {
-    canonicalObject: "route_family",
+    canonicalObject: "collective_phase_plan",
     file: "server/lib/runtime/execution-governor.ts",
-    requiredPattern: /lockedRouteFamily:\s*options\?\.domainFamily\s*\?\?\s*null/,
+    requiredPattern: /collectivePlanApplied:\s*options\?\.collectivePlanApplied/,
     description:
-      "governorAdaptRoute must thread the resolved domain/route family into evaluateRouteAdaptation's options",
+      "governorAdaptRoute must thread collective-plan state without forwarding domainFamily as lockedRouteFamily phase authority",
   },
   {
     canonicalObject: "route_family",
@@ -111,6 +111,7 @@ describe("canonical runtime state propagation audit (Task #2334)", () => {
     // restructuring) are tracked as deferred work in the task completion
     // report and are NOT falsely claimed as covered here.
     expect(covered.has("route_family")).toBe(true);
+    expect(covered.has("collective_phase_plan")).toBe(true);
     expect(covered.has("claim_registry")).toBe(true);
     expect(covered.has("confidence")).toBe(true);
     expect(covered.has("problem_model")).toBe(true);

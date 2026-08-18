@@ -9,6 +9,7 @@ import {
   buildAndSealExecutionPlan,
   validateExecutionPlanHash,
   createLegacyExecutionPlanAdapter,
+  resealExecutionPlanForRouteExtension,
 } from "../../../server/lib/runtime/session-execution-plan";
 import { resolveCanonicalRouteAuthority } from "../../../server/lib/runtime/phase-classification";
 import type { SessionExecutionPlan } from "../../../server/lib/runtime/types";
@@ -72,6 +73,90 @@ describe("buildAndSealExecutionPlan", () => {
   it("T4: validateExecutionPlanHash returns false for null / undefined", () => {
     expect(validateExecutionPlanHash(null)).toBe(false);
     expect(validateExecutionPlanHash(undefined)).toBe(false);
+  });
+
+  it("reissues membership, prerequisites, budget accounting, and lineage for an additive revision", () => {
+    const initial = buildAndSealExecutionPlan({
+      sessionId: 101,
+      lockedRouteFamily: "diagnostic_software_architecture",
+      effectiveFamily: "diagnostic_software_architecture",
+      isDecisionRoute: false,
+      isPersonalAdvisory: false,
+      routeAuthoritySource: "lockedRouteFamily",
+      phaseRoute: ["phase_1", "phase_19", "phase_24"],
+      preferredBudget: { maxCalls: 8, maxTimeMs: 120_000, source: "tier_budget" },
+      featureEnabled: true,
+      collectivePlanApplied: true,
+    });
+
+    const revised = resealExecutionPlanForRouteExtension(initial, {
+      candidatePhaseIds: ["phase_1", "psych_1", "psych_2", "phase_19", "phase_24"],
+      addedPhaseIds: ["psych_1", "psych_2"],
+      reason: "Passed-phase evidence made the music-psych overlay material",
+      sealedAt: "2026-08-17T12:00:00.000Z",
+    });
+
+    expect(validateExecutionPlanHash(revised)).toBe(true);
+    expect(revised.planId).not.toBe(initial.planId);
+    expect(revised.supersedesPlanId).toBe(initial.planId);
+    expect(revised.planRevision).toBe(2);
+    expect(revised.createdAt).toBe(initial.createdAt);
+    expect(revised.sealedAt).toBe("2026-08-17T12:00:00.000Z");
+    expect(revised.phaseRoute).toEqual(["phase_1", "psych_1", "psych_2", "phase_19", "phase_24"]);
+    expect(revised.phaseEligibility.map((phase) => phase.eligibility)).toEqual([
+      "required", "required", "required", "required", "required",
+    ]);
+    expect(revised.phaseEligibility.find((phase) => phase.phaseId === "psych_2")?.prerequisitePhaseIds)
+      .toEqual(["psych_1"]);
+    expect(revised.budgetAllocation?.maxCalls).toBeGreaterThanOrEqual(initial.budgetAllocation?.maxCalls ?? 0);
+    expect(initial.phaseRoute).toEqual(["phase_1", "phase_19", "phase_24"]);
+  });
+
+  it("rejects an execution-plan revision that reorders sealed phases", () => {
+    const initial = buildAndSealExecutionPlan({
+      sessionId: 102,
+      lockedRouteFamily: "research_analysis_evidence",
+      effectiveFamily: "research_analysis_evidence",
+      isDecisionRoute: false,
+      isPersonalAdvisory: false,
+      routeAuthoritySource: "lockedRouteFamily",
+      phaseRoute: ["phase_1", "phase_19", "phase_24"],
+      featureEnabled: true,
+      collectivePlanApplied: true,
+    });
+
+    expect(() => resealExecutionPlanForRouteExtension(initial, {
+      candidatePhaseIds: ["phase_19", "phase_1", "psych_1", "phase_24"],
+      addedPhaseIds: ["psych_1"],
+      reason: "test",
+    })).toThrow("removed or reordered sealed phases");
+  });
+
+  it("promotes an expanded express plan to required collective eligibility", () => {
+    const express = buildAndSealExecutionPlan({
+      sessionId: 103,
+      lockedRouteFamily: "personal_advisory_reflection",
+      effectiveFamily: "personal_advisory_reflection",
+      isDecisionRoute: false,
+      isPersonalAdvisory: true,
+      routeAuthoritySource: "lockedRouteFamily",
+      phaseRoute: ["phase_1", "phase_24"],
+      preferredBudget: { maxCalls: 8, maxTimeMs: 120_000, source: "route_override" },
+      featureEnabled: true,
+      collectivePlanApplied: false,
+    });
+
+    const expanded = resealExecutionPlanForRouteExtension(express, {
+      candidatePhaseIds: ["phase_1", "phase_7", "phase_24"],
+      addedPhaseIds: ["phase_7"],
+      reason: "Intake revealed a non-atomic deliverable",
+      collectivePlanApplied: true,
+    });
+
+    expect(expanded.budgetPolicy?.collectivePlanApplied).toBe(true);
+    expect(expanded.phaseEligibility.find((phase) => phase.phaseId === "phase_7")?.eligibility)
+      .toBe("required");
+    expect(validateExecutionPlanHash(expanded)).toBe(true);
   });
 });
 

@@ -117,6 +117,16 @@ export interface BuildCollectivePhasePlanInput {
   primaryClassification?: RouteFamilyClassification | null;
 }
 
+export interface RuntimeMaterialityDiscovery {
+  /** Ordered specialist phases made material by passed-phase evidence. */
+  phaseIds: string[];
+  decisionOverlayDiscovered: boolean;
+  psychologicalOverlayDiscovered: boolean;
+  /** Stable, non-prose evidence codes suitable for the extension audit trail. */
+  triggeringEvidence: string[];
+  reason: string;
+}
+
 const HIGH_STAKES_ATOMIC_BLOCKERS: readonly RegExp[] = [
   /\b(medical|medicine|medication|drug|dose|dosage|symptom|diagnos|pregnan|suicid|self[- ]?harm|overdose|bleeding|allerg|emergency)\b/i,
   /\b(legal|law|lawsuit|litigation|contract|liability|criminal|court|regulation|compliance|tax|investment|mortgage|debt|loan|insurance)\b/i,
@@ -143,6 +153,26 @@ const MATERIAL_DECISION_SIGNALS: readonly RegExp[] = [
   /\b(contract|offer|agreement|vendor|deal)\b.{0,100}\b(accept|reject|renew|terminate|sign|choose)\b/i,
   /\b(vendor|supplier|partner|competitor|contract)\b.{0,140}\b(SLA|reliab|breach|cost|save|risk|layoff|safety|quality)\b/i,
   /\b(build\s+vs\.?\s+buy|buy\s+vs\.?\s+build|stay\s+or\s+leave|quit\s+or\s+stay)\b/i,
+];
+
+/**
+ * Passed-phase findings use a deliberately narrower materiality vocabulary
+ * than the original user prompt. A generated phase may mention a "report",
+ * "platform", or "tone" while explaining its work; those words do not prove
+ * that the user-facing task changed. Runtime prose may only open a specialist
+ * overlay when it describes a newly discovered decision/ethics conflict or a
+ * music-psychological interpretation need. Other runtime additions must arrive
+ * through the explicit structured extension contract (for example Expo).
+ */
+const RUNTIME_DECISION_MATERIALITY_SIGNALS: readonly RegExp[] = [
+  /\b(route_materiality|runtime_materiality)\s*:\s*(decision|decision_ethics_tradeoff|ethics)\b/i,
+  /\b(findings?|analysis|evidence|constraint|risk|conflict|conclusion)\b.{0,180}\b(requires?|creates?|reveals?|surfaces?|depends\s+on)\b.{0,80}\b(decision|choice|trade[- ]?off|ethical|moral|fairness|justice|harm|rights?|values?)\b/i,
+  /\b(ethical|moral|fairness|justice|harm|rights?|values?)\b.{0,180}\b(conflict|trade[- ]?off|choice|decision|tension|dilemma)\b/i,
+  /\b(must|need(?:s)?\s+to|requires?\s+(?:us|the\s+user)\s+to)\s+(choose|decide|weigh|trade)\b/i,
+];
+
+const RUNTIME_PSYCHOLOGICAL_MATERIALITY_SIGNALS: readonly RegExp[] = [
+  /\b(route_materiality|runtime_materiality)\s*:\s*(psych|psychological|music_psych)\b/i,
 ];
 
 const OPTIONAL_BASE_RULES: Readonly<Record<string, {
@@ -203,6 +233,61 @@ export function isPsychologicalOverlayMaterial(
 
 function isDecisionOverlayMaterial(input: string): boolean {
   return classifyDecisionInput(input).isDecision || matchesAny(input, MATERIAL_DECISION_SIGNALS);
+}
+
+/**
+ * Derive additive specialist work from a successfully completed phase.
+ *
+ * This is intentionally separate from `buildCollectivePhasePlan`: prompt-time
+ * optional deliverable rules must never be re-run over generated model prose.
+ * Route-family classification is not an input because an output-contract label
+ * has no authority over phase membership in either direction.
+ */
+export function discoverRuntimeMateriality(args: {
+  originalInput?: string;
+  phaseOutput: string;
+  analysisType?: { categoryId?: string; typeId?: string } | null;
+}): RuntimeMaterialityDiscovery {
+  const phaseOutput = args.phaseOutput.trim();
+  if (!phaseOutput) {
+    return {
+      phaseIds: [],
+      decisionOverlayDiscovered: false,
+      psychologicalOverlayDiscovered: false,
+      triggeringEvidence: [],
+      reason: "No passed-phase findings were available for runtime materiality evaluation",
+    };
+  }
+
+  const combinedEvidence = `${args.originalInput ?? ""}\n\nPASSED PHASE FINDINGS:\n${phaseOutput}`.trim();
+  const decisionOverlayDiscovered = matchesAny(
+    phaseOutput,
+    RUNTIME_DECISION_MATERIALITY_SIGNALS,
+  );
+  const psychologicalOverlayDiscovered =
+    matchesAny(phaseOutput, RUNTIME_PSYCHOLOGICAL_MATERIALITY_SIGNALS) ||
+    isMusicPsychOverlayMaterial(combinedEvidence, args.analysisType);
+
+  let phaseIds: string[] = [];
+  const triggeringEvidence: string[] = [];
+  if (decisionOverlayDiscovered) {
+    phaseIds = mergeCollectivePhaseOverlay(phaseIds, ETHICS_PHASE_SEQUENCE);
+    triggeringEvidence.push("passed_phase_revealed_decision_or_ethics_materiality");
+  }
+  if (psychologicalOverlayDiscovered) {
+    phaseIds = mergeCollectivePhaseOverlay(phaseIds, PSYCH_PHASE_SEQUENCE);
+    triggeringEvidence.push("passed_phase_revealed_music_psych_materiality");
+  }
+
+  return {
+    phaseIds,
+    decisionOverlayDiscovered,
+    psychologicalOverlayDiscovered,
+    triggeringEvidence,
+    reason: phaseIds.length > 0
+      ? `Passed-phase evidence made ${triggeringEvidence.join(" and ")} material`
+      : "Passed-phase findings did not establish a new specialist materiality condition",
+  };
 }
 
 /**

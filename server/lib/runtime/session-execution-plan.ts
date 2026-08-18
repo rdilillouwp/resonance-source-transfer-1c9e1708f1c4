@@ -81,6 +81,9 @@ function _computePlanHash(plan: Omit<SessionExecutionPlan, "planHash">): string 
   const isV2 = plan.planHashVersion === 2;
   const canonical = JSON.stringify({
     planId: plan.planId,
+    planRevision: plan.planRevision,
+    supersedesPlanId: plan.supersedesPlanId,
+    extensionReason: plan.extensionReason,
     schemaVersion: plan.schemaVersion,
     sessionId: plan.sessionId,
     lockedRouteFamily: plan.lockedRouteFamily,
@@ -334,8 +337,8 @@ export function evaluatePhaseBudgetDispatch(params: {
    * from a crash without a sealed plan. When true and planAllocation is absent, the dispatch
    * function returns compatibility_mode rather than enter_synthesis.
    *
-   * Operationalised by the caller as: !lockedRouteFamily (sessions that never went through
-   * route locking have no plan sealing guarantee).
+   * Operationalised by legacy callers as: !lockedRouteFamily. New collective
+   * sessions instead prove plan authority with executionPlan + collectivePlanSeal.
    *
    * Decision classification (isDecisionSession) is NOT authority for this flag — a decision
    * route on a new session must still produce enter_synthesis when the plan is absent.
@@ -469,7 +472,7 @@ export function evaluatePhaseBudgetDispatch(params: {
   //
   // Task #2399 Fix 2: Decision classification (isDecisionSession) is NOT authority to bypass
   // plan enforcement. The only authority for compatibility_mode is isLegacyOrResumedSession —
-  // sessions that predate route locking and therefore never had a sealed plan guarantee.
+  // sessions that predate execution-plan sealing and therefore never had a sealed guarantee.
   //
   // New post-2399 sessions with a missing plan must enter synthesis with explicit uncertainty
   // rather than silently continuing unplanned analysis dispatch.
@@ -548,9 +551,10 @@ export function evaluateRouteAdaptationFeasibility(params: {
 /**
  * Build, hash, and deep-freeze a SessionExecutionPlan.
  *
- * Called by the governor immediately after route locking. The returned plan
- * is frozen (Object.freeze) and carries a hash; any downstream mutation will
- * cause validateExecutionPlanHash to return false.
+ * Called by the governor immediately after initial planning and by the
+ * additive revision helper after runtime materiality changes phase membership.
+ * The returned plan is frozen (Object.freeze) and carries a hash; any
+ * downstream mutation will cause validateExecutionPlanHash to return false.
  *
  * Task #2396 extension: accepts optional preferredBudget and featureEnabled.
  * When featureEnabled is true and preferredBudget is provided:
@@ -589,8 +593,15 @@ export function buildAndSealExecutionPlan(args: {
    * planner. Selected phases become required and cannot be shed by budget.
    */
   collectivePlanApplied?: boolean;
+  /** Internal lineage fields used when reissuing the plan for an additive route revision. */
+  planRevision?: number;
+  supersedesPlanId?: string | null;
+  extensionReason?: string | null;
+  createdAt?: string;
+  sealedAt?: string;
 }): SessionExecutionPlan {
-  const now = new Date().toISOString();
+  const sealedAt = args.sealedAt ?? new Date().toISOString();
+  const createdAt = args.createdAt ?? sealedAt;
   const isDecision = args.isDecisionRoute;
   const isPAR = args.isPersonalAdvisory;
 
@@ -668,6 +679,9 @@ export function buildAndSealExecutionPlan(args: {
 
   const partial: Omit<SessionExecutionPlan, "planHash"> = {
     planId: randomUUID(),
+    planRevision: args.planRevision,
+    supersedesPlanId: args.supersedesPlanId,
+    extensionReason: args.extensionReason,
     schemaVersion: 1,
     sessionId: args.sessionId,
     lockedRouteFamily: args.lockedRouteFamily,
@@ -680,8 +694,8 @@ export function buildAndSealExecutionPlan(args: {
     phaseEligibility: resolvedPhaseEligibility,
     planHashVersion,
     routePolicy: Object.freeze(routePolicy),
-    createdAt: now,
-    sealedAt: now,
+    createdAt,
+    sealedAt,
     quantitativeGrounding: args.quantitativeGrounding ?? _DEFAULT_QG_PLAN,
     costEstimate: costEstimate,
     budgetAllocation: budgetAllocation,
@@ -713,6 +727,94 @@ export function validateExecutionPlanHash(plan: SessionExecutionPlan | null | un
   } catch {
     return false;
   }
+}
+
+/**
+ * Reissue a valid execution plan for an additive collective-plan revision.
+ * Existing phase membership must remain an ordered subsequence of the new
+ * route, and every extra candidate phase must be named by the extension.
+ * Output-contract policy is copied unchanged; only phase membership,
+ * eligibility, feasibility accounting, seal time, and lineage advance.
+ */
+export function resealExecutionPlanForRouteExtension(
+  plan: SessionExecutionPlan,
+  args: {
+    candidatePhaseIds: readonly string[];
+    addedPhaseIds: readonly string[];
+    reason: string;
+    sealedAt?: string;
+    /** Current collective-plan materiality state after the revision. */
+    collectivePlanApplied?: boolean;
+  },
+): SessionExecutionPlan {
+  if (!validateExecutionPlanHash(plan)) {
+    throw new Error("[EXECUTION_PLAN_EXTENSION_INVALID] existing execution plan hash is invalid");
+  }
+  if (!args.reason.trim()) {
+    throw new Error("[EXECUTION_PLAN_EXTENSION_INVALID] extension reason is required");
+  }
+
+  const candidate = args.candidatePhaseIds.map((phaseId) => phaseId.trim());
+  if (candidate.length === 0 || candidate.some((phaseId) => !phaseId)) {
+    throw new Error("[EXECUTION_PLAN_EXTENSION_INVALID] candidate route contains an empty phase ID");
+  }
+  if (new Set(candidate).size !== candidate.length) {
+    throw new Error("[EXECUTION_PLAN_EXTENSION_INVALID] candidate route contains duplicate phase IDs");
+  }
+
+  const existing = [...plan.phaseRoute];
+  let existingCursor = 0;
+  for (const phaseId of candidate) {
+    if (phaseId === existing[existingCursor]) existingCursor++;
+  }
+  if (existingCursor !== existing.length) {
+    throw new Error("[EXECUTION_PLAN_EXTENSION_INVALID] candidate route removed or reordered sealed phases");
+  }
+
+  const existingSet = new Set(existing);
+  const candidateAdditions = candidate.filter((phaseId) => !existingSet.has(phaseId));
+  const requestedAdditions = [...new Set(args.addedPhaseIds.map((phaseId) => phaseId.trim()).filter(Boolean))]
+    .filter((phaseId) => !existingSet.has(phaseId));
+  if (
+    candidateAdditions.length !== requestedAdditions.length ||
+    candidateAdditions.some((phaseId) => !requestedAdditions.includes(phaseId))
+  ) {
+    throw new Error("[EXECUTION_PLAN_EXTENSION_INVALID] candidate route contains an unauthorized phase addition");
+  }
+  if (candidateAdditions.length === 0) return plan;
+
+  const collectivePlanApplied = args.collectivePlanApplied
+    ?? (plan.budgetPolicy?.collectivePlanApplied === true);
+  const featureEnabled = plan.budgetPolicy?.featureEnabled === true;
+  const priorAllocation = plan.budgetAllocation ?? null;
+  const preferredBudget = featureEnabled && priorAllocation
+    ? {
+        maxCalls: priorAllocation.maxCalls,
+        maxTimeMs: priorAllocation.maxTimeMs,
+        source: priorAllocation.source === "route_override" ? "route_override" as const : "tier_budget" as const,
+      }
+    : null;
+
+  return buildAndSealExecutionPlan({
+    sessionId: plan.sessionId,
+    lockedRouteFamily: plan.lockedRouteFamily,
+    effectiveFamily: plan.effectiveFamily,
+    isDecisionRoute: plan.isDecisionRoute,
+    isPersonalAdvisory: plan.isPersonalAdvisory,
+    routeAuthoritySource: plan.routeAuthoritySource,
+    domainSubtype: plan.domainSubtype,
+    phaseRoute: candidate,
+    phaseEligibility: _derivePhaseEligibilityFromRoute(candidate, collectivePlanApplied),
+    quantitativeGrounding: plan.quantitativeGrounding,
+    preferredBudget,
+    featureEnabled,
+    collectivePlanApplied,
+    planRevision: (plan.planRevision ?? 1) + 1,
+    supersedesPlanId: plan.planId,
+    extensionReason: args.reason,
+    createdAt: plan.createdAt,
+    sealedAt: args.sealedAt,
+  });
 }
 
 /**
