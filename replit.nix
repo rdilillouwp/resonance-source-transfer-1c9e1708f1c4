@@ -1,5 +1,6 @@
 {pkgs}: {
   deps = [
+    pkgs.ps
     pkgs.tmux
     pkgs.xorg.libxkbfile
     pkgs.xorg.libXScrnSaver
