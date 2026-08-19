@@ -137,6 +137,77 @@ export function assertRequiredPhaseResultTruthful(input: {
 }
 
 // ═══════════════════════════════════════════════════════════════════════════
+export interface CacheHitCanonicalPhaseIdentity {
+  phaseExecutionId: number;
+  phaseAttemptId: string;
+  executionRunId: string;
+  attemptOrdinal: number;
+}
+
+/**
+ * Bind one process-local cache entry to the exact durable phase attempt whose
+ * bytes were cached. `sourcePhaseAttemptId` is the legacy cache field name; its
+ * value is the originating `phase_executions.id`, not the attempt UUID.
+ */
+export function resolveCacheHitCanonicalPhaseIdentity(input: {
+  phaseId: string;
+  sourcePhaseAttemptId: number | null | undefined;
+  outputHash: string;
+  validatorPassed: boolean;
+  phaseExecutions: ReadonlyArray<{
+    id: number;
+    phaseId: string;
+    status: string;
+    phaseOutputHash?: string | null;
+    phaseAttemptId?: string | null;
+    executionRunId?: string | null;
+    attemptOrdinal?: number | null;
+    terminalAttemptStatus?: string | null;
+  }>;
+}): CacheHitCanonicalPhaseIdentity | null {
+  if (!input.validatorPassed || !/^[0-9a-f]{64}$/i.test(input.outputHash)) return null;
+
+  const isExactCanonicalSource = (row: (typeof input.phaseExecutions)[number]): boolean =>
+    Number.isSafeInteger(row.id) &&
+    row.id > 0 &&
+    row.phaseId === input.phaseId &&
+    row.status === "passed" &&
+    row.terminalAttemptStatus === "canonical" &&
+    row.phaseOutputHash === input.outputHash &&
+    typeof row.phaseAttemptId === "string" &&
+    row.phaseAttemptId.trim().length > 0 &&
+    typeof row.executionRunId === "string" &&
+    row.executionRunId.trim().length > 0 &&
+    typeof row.attemptOrdinal === "number" &&
+    Number.isInteger(row.attemptOrdinal) &&
+    row.attemptOrdinal > 0;
+
+  let source: (typeof input.phaseExecutions)[number] | undefined;
+  if (
+    typeof input.sourcePhaseAttemptId === "number" &&
+    Number.isSafeInteger(input.sourcePhaseAttemptId) &&
+    input.sourcePhaseAttemptId > 0
+  ) {
+    // A present source id is authoritative. Never silently substitute another
+    // row when that provenance points at missing or changed bytes.
+    source = input.phaseExecutions.find((row) => row.id === input.sourcePhaseAttemptId);
+    if (!source || !isExactCanonicalSource(source)) return null;
+  } else {
+    // Legacy entries may lack the row id. Accept only one exact canonical
+    // phase/hash match; ambiguity is a cache miss, never invented authority.
+    const matches = input.phaseExecutions.filter(isExactCanonicalSource);
+    if (matches.length !== 1) return null;
+    [source] = matches;
+  }
+
+  return {
+    phaseExecutionId: source.id,
+    phaseAttemptId: source.phaseAttemptId!.trim(),
+    executionRunId: source.executionRunId!.trim(),
+    attemptOrdinal: source.attemptOrdinal!,
+  };
+}
+
 // H9 / H10 — Synthesis candidate inventory helpers
 // Exported for unit testing. Called immediately before the synthesis boundary.
 // ═══════════════════════════════════════════════════════════════════════════
@@ -17450,91 +17521,161 @@ async function advanceSessionInner(
       // Task #1026 — observation-only phase wallclock + attribution frame.
       result = await __runPhaseWithAttribution(sessionId, currentPhase.id, () => executePhase(ctx));
     } else {
-    result = { status: "passed", output: e.output } as PhaseExecutionResult;
-    reusedFromCache = true;
-    // Estimate saved wall-clock from the original attempt's audit log if
-    // available; fallback to a conservative constant so reuse_saved_ms is
-    // never zero on a hit.
-    const ESTIMATED_SAVED_MS = 1500;
-    reuseSavedMs = ESTIMATED_SAVED_MS;
-    markReused(sessionId, currentPhase.id, reuseSavedMs);
-    await storage.createAuditLog({
-      sessionId,
-      action: "phase_cache_decision",
-      details: {
+      const _cacheHitPlanId =
+        typeof ctx.executionPlanId === "string" && ctx.executionPlanId.trim().length > 0
+          ? ctx.executionPlanId.trim()
+          : null;
+      const _cacheHitPlanRevision =
+        typeof ctx.executionPlanRevision === "number" &&
+        Number.isInteger(ctx.executionPlanRevision) &&
+        ctx.executionPlanRevision > 0
+          ? ctx.executionPlanRevision
+          : null;
+      const _cacheHitExecutions = await storage.getPhaseExecutions(sessionId).catch((error: unknown) => {
+        console.warn(
+          `[PHASE-REUSE] Session ${sessionId}: cannot verify cached ${currentPhase.id} identity; recomputing:`,
+          error instanceof Error ? error.message : String(error),
+        );
+        return [];
+      });
+      const _cacheHitIdentity = resolveCacheHitCanonicalPhaseIdentity({
         phaseId: currentPhase.id,
-        cache_status: "hit",
-        cache_key_hash: reuseKeyHash,
-        invalidation_reason: null,
-        reuse_saved_ms: reuseSavedMs,
-        resumed_from_phase: currentPhaseIndex > 0,
-        dependency_match: true,
-        source_phase_attempt_id: e.sourcePhaseAttemptId,
-        validator_passed: e.validatorPassed,
-        reuse_reason: "formal_key_match_same_session",
-        created_at: e.createdAt,
-        reused_at: e.reusedAt,
-        reuse_count: e.reuseCount,
-      },
-    });
-    // Task #2359: Test-only persistence hook — awaited before any write so
-    // concurrency tests can deterministically trigger a generation-increment
-    // race between the LLM call completing and the phase_passed write.
-    // Production callers never supply this; the conditional is a no-op there.
-    if (_beforePhaseExecutionPersistHook) {
-      await _beforePhaseExecutionPersistHook();
-    }
+        sourcePhaseAttemptId: e.sourcePhaseAttemptId,
+        outputHash: e.outputHash,
+        validatorPassed: e.validatorPassed,
+        phaseExecutions: _cacheHitExecutions,
+      });
 
-    // Task #2359 (rev): use createAuditLogIfGenerationMatches — a single atomic
-    // CTE INSERT that checks route_execution_generation AND writes the phase_passed
-    // row in one SQL statement. This eliminates the TOCTOU window of the previous
-    // separate checkRouteExecutionGeneration read + createAuditLog write.
-    // MUST be awaited — the next phase's prereq scan reads phase_passed rows from
-    // audit_logs immediately after this phase completes. A cache-hit path bypasses
-    // executePhase() and logPhaseExecution(), so no phase_passed row would otherwise
-    // exist, causing every downstream phase to see this phase as BLOCKED.
-    {
-      // Task #2447 — stamp full attempt identity on cache-hit phase_passed rows
-      // so selectCanonicalPhaseResult can distinguish them from live-execution
-      // candidates. phaseAttemptId and executionRunId are fresh UUIDs; the
-      // source attempt's id is available in e.sourcePhaseAttemptId for lineage.
-      const _cacheHitAttemptId = randomUUID();
-      const _cacheHitRunId = randomUUID();
-      const _cacheHitWrite = await storage.createAuditLogIfGenerationMatches(
-        sessionId,
-        _capturedRouteGeneration,
-        {
-          action: "phase_passed",
-          output: e.output,
+      if (!_cacheHitIdentity || !_cacheHitPlanId || _cacheHitPlanRevision === null) {
+        // The cache bytes are not allowed to acquire a newly invented attempt
+        // identity. Remove this entry (and dependent entries) and use the
+        // ordinary executor, which creates its own durable attempt before use.
+        invalidateReuseCascade(
+          sessionId,
+          currentPhase.id,
+          sessionPhaseRoute || [currentPhase.id],
+          "canonical_identity_unproven",
+        );
+        await storage.createAuditLog({
+          sessionId,
+          action: "phase_cache_decision",
           details: {
             phaseId: currentPhase.id,
-            phaseName: currentPhase.name,
-            reusedFromCache: true,
+            cache_status: "miss",
             cache_key_hash: reuseKeyHash,
-            phaseAttemptId: _cacheHitAttemptId,
-            executionRunId: _cacheHitRunId,
-            attemptOrdinal: 1,
-            supersedesAttemptId: null,
-            sourcePhaseAttemptId: e.sourcePhaseAttemptId ?? null,
+            invalidation_reason: "canonical_identity_unproven",
+            reuse_saved_ms: 0,
+            resumed_from_phase: currentPhaseIndex > 0,
+            dependency_match: true,
+            source_phase_attempt_id: e.sourcePhaseAttemptId,
+            validator_passed: e.validatorPassed,
+            plan_scope_present: _cacheHitPlanId !== null && _cacheHitPlanRevision !== null,
           },
-        },
-      );
-      if (!_cacheHitWrite.written) {
-        logSessionEvent(sessionId, "stale_generation_result_discarded", {
-          phaseId: currentPhase.id,
-          capturedGeneration: _capturedRouteGeneration,
-          path: "cache_hit_phase_passed_conditional_write",
-          reason: "route_execution_generation_mismatch",
-        }).catch(() => { /* non-fatal */ });
-        console.warn(
-          `[REGEN] Session ${sessionId}: phase ${currentPhase.id} cache-hit write discarded — ` +
-          `capturedGeneration=${_capturedRouteGeneration} no longer current (hard-restart occurred)`,
+        }).catch((err: unknown) => console.warn(
+          `[PHASE-CONTROLLER] Session ${sessionId}: cache identity miss audit failed (non-fatal):`,
+          err instanceof Error ? err.message : String(err),
+        ));
+        result = await __runPhaseWithAttribution(sessionId, currentPhase.id, () => executePhase(ctx));
+      } else {
+        // Task #2359: Test-only persistence hook — awaited before either
+        // authoritative cache-hit write so generation-race tests can move the
+        // fence between model/cache resolution and persistence.
+        if (_beforePhaseExecutionPersistHook) {
+          await _beforePhaseExecutionPersistHook();
+        }
+
+        // A cache hit bypasses executePhase/logPhaseExecution, so mirror the
+        // normal awaited completion boundary here. The body stamp must commit
+        // before phase_passed becomes visible; otherwise finalization can see a
+        // settled phase identity without any recoverable candidate bytes.
+        const _cacheHitPhaseOutWritten = await storage.updateExecutionAdaptiveIntelligenceFieldIfGenerationMatches(
+          sessionId,
+          _capturedRouteGeneration,
+          `phaseOut_${currentPhase.id}`,
+          {
+            content: e.output.slice(0, 12000),
+            synthesisEligible: true,
+            executionRunId: _cacheHitIdentity.executionRunId,
+            phaseAttemptId: _cacheHitIdentity.phaseAttemptId,
+            planId: _cacheHitPlanId,
+            planRevision: _cacheHitPlanRevision,
+            routeExecutionGeneration: _capturedRouteGeneration,
+            length: e.output.length,
+            capturedAt: Date.now(),
+            reusedFromCache: true,
+            sourcePhaseExecutionId: _cacheHitIdentity.phaseExecutionId,
+          },
         );
-        result = { status: "failed" } as PhaseExecutionResult;
-        reusedFromCache = false;
+        if (!_cacheHitPhaseOutWritten) {
+          throw new SessionExecutionFenceLostError(
+            sessionId,
+            _capturedRouteGeneration,
+            `cache-hit-phase-output-stamp:${currentPhase.id}`,
+          );
+        }
+
+        const _cacheHitWrite = await storage.createAuditLogIfGenerationMatches(
+          sessionId,
+          _capturedRouteGeneration,
+          {
+            phaseExecutionId: _cacheHitIdentity.phaseExecutionId,
+            action: "phase_passed",
+            output: e.output,
+            details: {
+              phaseId: currentPhase.id,
+              phaseName: currentPhase.name,
+              reusedFromCache: true,
+              cache_key_hash: reuseKeyHash,
+              phaseAttemptId: _cacheHitIdentity.phaseAttemptId,
+              executionRunId: _cacheHitIdentity.executionRunId,
+              attemptOrdinal: _cacheHitIdentity.attemptOrdinal,
+              supersedesAttemptId: null,
+              sourcePhaseAttemptId: e.sourcePhaseAttemptId ?? _cacheHitIdentity.phaseExecutionId,
+              planId: _cacheHitPlanId,
+              planRevision: _cacheHitPlanRevision,
+              routeExecutionGeneration: _capturedRouteGeneration,
+            },
+          },
+        );
+        if (!_cacheHitWrite.written) {
+          throw new SessionExecutionFenceLostError(
+            sessionId,
+            _capturedRouteGeneration,
+            `cache-hit-phase-passed-audit:${currentPhase.id}`,
+          );
+        }
+
+        result = { status: "passed", output: e.output } as PhaseExecutionResult;
+        reusedFromCache = true;
+        // Estimate saved wall-clock from the original attempt's audit log if
+        // available; fallback to a conservative constant so reuse_saved_ms is
+        // never zero on a hit.
+        const ESTIMATED_SAVED_MS = 1500;
+        reuseSavedMs = ESTIMATED_SAVED_MS;
+        markReused(sessionId, currentPhase.id, reuseSavedMs);
+        await storage.createAuditLog({
+          sessionId,
+          action: "phase_cache_decision",
+          details: {
+            phaseId: currentPhase.id,
+            cache_status: "hit",
+            cache_key_hash: reuseKeyHash,
+            invalidation_reason: null,
+            reuse_saved_ms: reuseSavedMs,
+            resumed_from_phase: currentPhaseIndex > 0,
+            dependency_match: true,
+            source_phase_attempt_id: _cacheHitIdentity.phaseExecutionId,
+            phase_attempt_id: _cacheHitIdentity.phaseAttemptId,
+            execution_run_id: _cacheHitIdentity.executionRunId,
+            validator_passed: e.validatorPassed,
+            reuse_reason: "formal_key_match_same_session_canonical_identity",
+            created_at: e.createdAt,
+            reused_at: e.reusedAt,
+            reuse_count: e.reuseCount,
+          },
+        });
+        console.log(`[PHASE-REUSE] Session ${sessionId}: Reused ${currentPhase.id} from cache (keyHash=${reuseKeyHash.slice(0, 8)}, saved≈${reuseSavedMs}ms)`);
       }
-    }
-    console.log(`[PHASE-REUSE] Session ${sessionId}: Reused ${currentPhase.id} from cache (keyHash=${reuseKeyHash.slice(0, 8)}, saved≈${reuseSavedMs}ms)`);
     }
   } else {
     // One decision-log per cache decision, including kill-switch-disabled
