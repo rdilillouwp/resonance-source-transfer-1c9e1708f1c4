@@ -4478,3 +4478,10 @@ uri = "file://artifacts/repository-state-bde12fbd2f1a.bundle"
 type = "unspecified"
 title = "Git bundle — current committed repository state"
 description = "Complete Git bundle verified with git bundle verify. HEAD: bde12fbd2f1a40063ee2218dfb0993775797d147. Tree: d883b7e254a1e18a7cebece0b66d49f23a0998c9. Size: 1,106,633,503 bytes."
+
+[[outputs]]
+id = "cHjLwAnXlhsztZx3JSIlU"
+uri = "file://artifacts/incremental-after-577117839283-through-aaabea6f9175.bundle"
+type = "unspecified"
+title = "Incremental Git bundle after verified base"
+description = "Verified incremental bundle. Prerequisite: 5771178392833cf44d205a9143bf1817d7d6fb96. HEAD: aaabea6f9175fb2740ba35d94e2e8ca8f99c8c38. Tree: 0c90e938773eda2bd0f1ff00dbc52eeeb394756e. Size: 382,891 bytes."
