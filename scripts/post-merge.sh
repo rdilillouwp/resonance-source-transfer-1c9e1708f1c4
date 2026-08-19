@@ -21,7 +21,11 @@ timeout 30 npm run db:migrate
 
 echo "--- Step 2: backfill TerminalAssessment (Task #924) ---"
 # Idempotent — only updates rows where terminal_assessment IS NULL.
-timeout 30 npx tsx scripts/backfill-terminal-assessment.ts
+# This historical backfill can legitimately have hundreds or thousands of
+# completed sessions on the first merge that introduces the column. The
+# configured post-merge budget is 600s; do not let the per-command guard
+# terminate a healthy row-by-row backfill after 30s.
+timeout 180 npx tsx scripts/backfill-terminal-assessment.ts
 
 echo "--- Step 3: phase registry duplicate check (Tasks #1382, #1386) ---"
 # Catches silent overwrites in PHASE_CLASSIFICATION_REGISTRY,
