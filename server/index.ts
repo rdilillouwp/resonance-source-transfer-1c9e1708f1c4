@@ -88,9 +88,43 @@ app.use(
 );
 console.log("[compression] gzip middleware registered; SSE/chunked/streaming routes bypassed");
 
-app.use(cookieParser());
+// Boot-hygiene readiness gate (task #762).
+// `bootReady` flips to true only after every critical startup check completes,
+// including the exact public-run debit and V1 billing reconciliations. The
+// listener may bind earlier so the hosting platform can observe process
+// liveness, but normal application traffic remains fail-closed until then.
+let bootReady = false;
+let bootError: string | null = null;
+const PROCESS_START_TIME = Date.now();
+const STARTUP_HEALTH_PATHS = new Set([
+  "/healthz/live",
+  "/healthz/ready",
+  "/healthz",
+  "/api/health",
+]);
 
-// Temporary bundle downloads — 3 parts all under 500 MB
+// This is deliberately the first application middleware after compression:
+// no parser, CSRF check, download route, API, webhook, or static handler may
+// run while the startup integrity checks are pending.
+app.use((req, res, next) => {
+  if (bootReady) return next();
+  const isLivenessMethod = req.method === "GET" || req.method === "HEAD";
+  if (isLivenessMethod && STARTUP_HEALTH_PATHS.has(req.path)) return next();
+  if (isLivenessMethod && req.path === "/") {
+    res.setHeader("Cache-Control", "no-store");
+    return res.status(200).type("text/plain").send("RESONANCE starting\n");
+  }
+  res.setHeader("Retry-After", "1");
+  return res.status(503).json({
+    status: "not_ready",
+    reason: bootError ?? "critical_startup_checks_pending",
+    uptimeMs: Date.now() - PROCESS_START_TIME,
+  });
+});
+
+// Temporary bundle downloads — 3 parts all under 500 MB. This route stays
+// close to its original middleware position, but remains behind the startup
+// gate so large files cannot be served before critical accounting checks pass.
 const BUNDLE_PARTS: Record<string, { file: string; name: string }> = {
   "1":  { file: "PART1_meta_sessions_logs.zip",         name: "RESONANCE_bundle_part1_meta_sessions_logs.zip" },
   "2a": { file: "PART2a_readiness_archive.zip.part2a",  name: "RESONANCE_bundle_part2a_readiness.zip.part2a" },
@@ -109,6 +143,8 @@ app.get("/dl/bundle/:part", (req: Request, res: Response) => {
   res.setHeader("x-no-compression", "1");
   fs.createReadStream(bundlePath).pipe(res);
 });
+
+app.use(cookieParser());
 
 const httpServer = createServer(app);
 
@@ -235,14 +271,6 @@ export function log(message: string, source = "express") {
 
   console.log(`${formattedTime} [${source}] ${message}`);
 }
-
-// Boot-hygiene readiness gate (task #762).
-// `bootReady` flips to true only after all required seeds complete. Until then,
-// /healthz/ready returns 503 so load balancers / uptime monitors can defer
-// traffic until the server is actually ready to serve correct data.
-let bootReady = false;
-let bootError: string | null = null;
-const PROCESS_START_TIME = Date.now();
 
 // Resolve deployed commit SHA at startup — used by /api/health and /healthz.
 // Uses the shared environment-aware ladder: production prefers the packaged bundle identity; development prefers the current git checkout; COMMIT_SHA and legacy paths are fallbacks.
@@ -575,8 +603,7 @@ app.use((req, res, next) => {
     console.error(`[BOOT] FATAL: ${failures.length} required seed(s) failed — refusing to bind. Server is failing closed.`);
     process.exit(1);
   }
-  bootReady = true;
-  console.log(`[BOOT] All required seeds completed in ${Date.now() - seedStart}ms — awaiting bind.`);
+  console.log(`[BOOT] All required seeds completed in ${Date.now() - seedStart}ms — continuing critical startup checks.`);
 
   // Task #1404 — flag-state audit log so every process start produces a
   // verifiable record of which output flags are active. Task #2235 flipped
@@ -798,8 +825,35 @@ app.use((req, res, next) => {
 
   await killPortHolder(port);
 
+  // Open the socket before the potentially long exact-reconciliation passes so
+  // Replit can observe liveness. The pre-traffic middleware above still denies
+  // every non-liveness request, and bindGate/background work remains closed.
+  await new Promise<void>((resolve) => {
+    const startServer = (retriesLeft: number) => {
+      const onError = async (err: NodeJS.ErrnoException) => {
+        if (err.code === "EADDRINUSE" && retriesLeft > 0) {
+          console.warn(`[STARTUP] Port ${port} still in use after preflight — SIGKILL retry ${6 - retriesLeft}/5`);
+          httpServer.close(async () => {
+            await killPortHolder(port);
+            setTimeout(() => startServer(retriesLeft - 1), 500);
+          });
+        } else {
+          console.error(`[STARTUP] Failed to bind port ${port}:`, err.message);
+          process.exit(1);
+        }
+      };
+      httpServer.once("error", onError);
+      httpServer.listen({ port, host: "0.0.0.0", reusePort: true }, () => {
+        httpServer.removeListener("error", onError);
+        log(`serving startup liveness on port ${port}; application traffic remains gated`);
+        resolve();
+      });
+    };
+    startServer(5);
+  });
+
   // Reconcile the public-run debit claim→session crash window before any
-  // request can be accepted. Session rows carry public_run_claim_id in their
+  // functional request can be accepted. Session rows carry public_run_claim_id in their
   // INSERT, so every interrupted state is exact: a complete member set is
   // sealed, no-session claims are cancelled, and partial groups are closed
   // canonically before their exact claim is refunded. Ambiguous legacy debit
@@ -902,8 +956,9 @@ app.use((req, res, next) => {
         cancelled++;
       }
       const repaired = await startupStorage.reconcilePublicRunDebitReceipts({
-        // No request can be active before listen. Any prior-process unbound
-        // no-session receipt is an interrupted prepare/dispatch and is safe to
+        // No functional request can pass the startup traffic gate before this
+        // reconciliation completes. Any prior-process unbound no-session
+        // receipt is therefore an interrupted prepare/dispatch and is safe to
         // cancel through the exact claim CAS.
         expireUnboundBefore: new Date(),
       });
@@ -954,36 +1009,17 @@ app.use((req, res, next) => {
     `[V1-RECONCILE] Startup pass complete: examined=${v1ReconcileResult.examined} settled=${v1ReconcileResult.settled} active=${v1ReconcileResult.active} errors=${v1ReconcileResult.errors}`,
   );
 
-  const startServer = (retriesLeft: number) => {
-    const onError = async (err: NodeJS.ErrnoException) => {
-      if (err.code === "EADDRINUSE" && retriesLeft > 0) {
-        console.warn(`[STARTUP] Port ${port} still in use after preflight — SIGKILL retry ${6 - retriesLeft}/5`);
-        httpServer.close(async () => {
-          await killPortHolder(port);
-          setTimeout(() => startServer(retriesLeft - 1), 500);
-        });
-      } else {
-        console.error(`[STARTUP] Failed to bind port ${port}:`, err.message);
-        process.exit(1);
-      }
-    };
-    httpServer.once("error", onError);
-    httpServer.listen({ port, host: "0.0.0.0", reusePort: true }, () => {
-      httpServer.removeListener("error", onError);
-      log(`serving on port ${port}`);
-      // Boot hygiene (task #762): release the background-lifecycle gate now that
-      // the listener is bound. All deferred IIFEs / setIntervals in routes.ts
-      // (orphan cleanup, schema migrations, watchdogs, periodic cleaners) are
-      // awaiting `bindGate` and will start running only at this point —
-      // clearly marked with `[BOOT-BG]` log lines.
-      signalBound();
-      // Post-deploy benchmark: fire-and-forget, only runs when REPLIT_DEPLOYMENT is set.
-      import("./lib/boot/post-deploy-trigger").then(({ triggerPostDeployBenchmark }) => {
-        triggerPostDeployBenchmark(port).catch(() => {});
-      }).catch(() => {});
-    });
-  };
-  startServer(5);
+  // All critical integrity and accounting checks have now succeeded. Release
+  // background workers and normal traffic only at this point; the early socket
+  // bind above was liveness-only.
+  bootReady = true;
+  signalBound();
+  console.log(`[BOOT] Critical startup checks complete — application traffic enabled on port ${port}.`);
+
+  // Post-deploy benchmark: fire-and-forget, only runs when REPLIT_DEPLOYMENT is set.
+  import("./lib/boot/post-deploy-trigger").then(({ triggerPostDeployBenchmark }) => {
+    triggerPostDeployBenchmark(port).catch(() => {});
+  }).catch(() => {});
 
   const { storage } = await import("./storage");
 

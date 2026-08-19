@@ -1,21 +1,22 @@
 // Boot-hygiene background lifecycle (task #762).
 //
 // Classification of startup work:
-//   - required-before-bind: required for serving correct data on the first request
+//   - required-before-traffic: required for serving correct data on the first request
 //     (e.g. seedDatabase, seedEfRegistry, seedProtocolTiers, seedSubscriptionPlans,
-//     seedCreditPacks). These are awaited in `server/index.ts` BEFORE httpServer.listen.
-//   - safe-after-bind-deferred: integrity sweeps, orphan cleanup, recovery, schema
+//     seedCreditPacks, exact billing reconciliation). The socket may bind behind
+//     a liveness-only gate, but these are awaited before application traffic.
+//   - safe-after-ready-deferred: integrity sweeps, orphan cleanup, recovery, schema
 //     migrations, and recurring watchdogs. They do not need to complete before the
-//     listener accepts connections, but they must not start running concurrently
-//     with route registration (which would race with module-init order).
+//     liveness listener opens, but they must not start until critical startup
+//     checks finish and normal traffic is enabled.
 //   - background-recurring: setInterval workers (rate-limit cleaner, watchdog,
-//     pool health). Same as deferred — they should only begin after bind.
+//     pool health). Same as deferred — they begin only after ready/release.
 //
 // `bindGate` is a single shared promise. All deferred startup work in routes.ts
 // (and elsewhere) `await bindGate` at the top of its IIFE / before setting up
 // its setInterval, so it cannot run until index.ts calls `signalBound()` after
-// httpServer.listen() succeeds. This guarantees background work is "clearly
-// marked background mode that does not affect served data".
+// all critical startup checks succeed. This guarantees background work is
+// clearly marked and cannot race the liveness-only startup window.
 
 let resolveBindGate: () => void = () => {};
 let isBound = false;

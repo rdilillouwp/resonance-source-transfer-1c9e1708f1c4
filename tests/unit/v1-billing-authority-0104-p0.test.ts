@@ -112,12 +112,38 @@ describe("0104 exact V1 billing authority", () => {
     expect(reconcile).not.toContain("has_live_owner");
   });
 
-  it("runs the unlinked crash-window repair before listen and full settlement periodically", () => {
+  it("gates traffic until the unlinked crash-window repair settles, then runs full settlement periodically", () => {
     const index = source("server/index.ts");
+    const startupGate = index.indexOf("const STARTUP_HEALTH_PATHS");
+    const cookieParser = index.indexOf("app.use(cookieParser())");
+    const bodyParser = index.indexOf("express.json(");
+    const csrf = index.indexOf("app.use(csrfProtection())");
+    const downloadRoute = index.indexOf('app.get("/dl/bundle/:part"');
+    const publicDebit = index.indexOf('"reconcilePublicRunDebitBindings"');
     const startup = index.indexOf("reconcileStaleV1ParseRuns({ startupSafeOnly: true, staleMinutes: 0 })");
     const listen = index.indexOf("httpServer.listen");
+    const trafficReady = index.indexOf("bootReady = true", startup);
+    const backgroundRelease = index.indexOf("signalBound()", startup);
+    const postDeployTrigger = index.indexOf('import("./lib/boot/post-deploy-trigger")', startup);
+    expect(startupGate).toBeGreaterThanOrEqual(0);
+    expect(startupGate).toBeLessThan(cookieParser);
+    expect(startupGate).toBeLessThan(bodyParser);
+    expect(startupGate).toBeLessThan(csrf);
+    expect(startupGate).toBeLessThan(downloadRoute);
     expect(startup).toBeGreaterThanOrEqual(0);
-    expect(startup).toBeLessThan(listen);
+    expect(listen).toBeLessThan(publicDebit);
+    expect(publicDebit).toBeLessThan(startup);
+    expect(startup).toBeLessThan(trafficReady);
+    expect(trafficReady).toBeLessThan(backgroundRelease);
+    expect(backgroundRelease).toBeLessThan(postDeployTrigger);
+    expect(index.match(/bootReady = true/g)).toHaveLength(1);
+    for (const path of ["/healthz/live", "/healthz/ready", "/healthz", "/api/health"]) {
+      expect(index).toContain(`"${path}"`);
+    }
+    expect(index).toContain('req.method === "GET" || req.method === "HEAD"');
+    expect(index).toContain('req.path === "/"');
+    expect(index).toContain('reason: bootError ?? "critical_startup_checks_pending"');
+    expect(index.indexOf('return res.status(503).json({')).toBeLessThan(startup);
     expect(index).toContain("setInterval(() =>");
     expect(index).toContain("reconcileStaleV1ParseRuns().catch");
     expect(index).toContain("v1ReconcileResult.errors > 0");
