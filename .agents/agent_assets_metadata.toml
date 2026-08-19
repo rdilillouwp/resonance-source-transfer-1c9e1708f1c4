@@ -4471,3 +4471,10 @@ uri = "file://.bundle_downloads/RESONANCE_FINAL_LITERAL_FIX_SOURCE_EVIDENCE_PART
 type = "unspecified"
 title = "PART 02 — Sessions & Forensics (3.4 MB)"
 description = "Complete DB export for all 8 sessions (41500–44476), FORENSICS_44476 (canary evidence A–G), FORENSICS_43096 (watchdog/lease/fencing). SHA-256: 211ab989022372c82a728734522894c43ce46b718c3dc631a116fef1153cb59b"
+
+[[outputs]]
+id = "ET_lkV1JGFWNQrsnqubri"
+uri = "file://artifacts/repository-state-bde12fbd2f1a.bundle"
+type = "unspecified"
+title = "Git bundle — current committed repository state"
+description = "Complete Git bundle verified with git bundle verify. HEAD: bde12fbd2f1a40063ee2218dfb0993775797d147. Tree: d883b7e254a1e18a7cebece0b66d49f23a0998c9. Size: 1,106,633,503 bytes."
