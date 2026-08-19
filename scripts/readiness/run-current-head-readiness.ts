@@ -21,7 +21,7 @@ import {
   requireCleanGit,
   runCommand,
   sha256File,
-  SOURCE_ARCHIVE_EXCLUDED_PREFIXES,
+  SOURCE_ARCHIVE_EXCLUDED_PATHS,
   sourceArchivePathspecs,
   utcStamp,
   writeJsonAtomic,
@@ -482,7 +482,7 @@ const sourceSnapshotSizeBytes = sourceArchiveRun.exitCode === 0 && fs.existsSync
 const excludedTreeEntries = excludedGitTreeEntries(
   ROOT,
   provenance.head,
-  SOURCE_ARCHIVE_EXCLUDED_PREFIXES,
+  SOURCE_ARCHIVE_EXCLUDED_PATHS,
 );
 const excludedTreeManifestPath = path.join(sourceDir, "01_excluded_tree_manifest.json");
 const excludedTreeManifest = {
@@ -490,7 +490,7 @@ const excludedTreeManifest = {
   git_head: provenance.head,
   git_tree: provenance.tree,
   source_fingerprint: provenance.sourceFingerprint,
-  excluded_prefixes: [...SOURCE_ARCHIVE_EXCLUDED_PREFIXES],
+  excluded_paths: [...SOURCE_ARCHIVE_EXCLUDED_PATHS],
   entry_count: excludedTreeEntries.length,
   total_bytes: excludedTreeEntries.reduce((total, entry) => total + entry.size_bytes, 0),
   entries: excludedTreeEntries,
@@ -506,7 +506,7 @@ const sourceSnapshotProvenance = {
   git_head: provenance.head,
   git_tree: provenance.tree,
   source_fingerprint: provenance.sourceFingerprint,
-  excluded_non_source_prefixes: [...SOURCE_ARCHIVE_EXCLUDED_PREFIXES],
+  excluded_non_source_paths: [...SOURCE_ARCHIVE_EXCLUDED_PATHS],
   excluded_tree_manifest: path.basename(excludedTreeManifestPath),
   excluded_tree_manifest_sha256: excludedTreeManifestSha256,
   excluded_tree_entry_count: excludedTreeManifest.entry_count,
@@ -598,7 +598,7 @@ fs.writeFileSync(
   `- Three-fixture pilot: **${pilotStatus}**${runPilotAuthorized ? " (owner-authorized)" : " (not authorized; skipped)"}\n` +
   `- Publication: **NOT PERFORMED**\n` +
   `- Benchmark: **NOT AUTHORIZED / NOT RUN**\n\n` +
-  `## Application-source snapshot\n\nThis is not a full runnable repository archive. Application-source archive: \`${path.basename(sourceSnapshot)}\`; SHA-256: \`${sourceSnapshotSha256 ?? "unavailable"}\`; exact HEAD/tree: \`${provenance.head}\` / \`${provenance.tree}\`. Bulk evidence/report/download roots excluded from the zip: ${SOURCE_ARCHIVE_EXCLUDED_PREFIXES.map((prefix) => `\`${prefix}/\``).join(", ")}. Their ${excludedTreeManifest.entry_count} tracked payloads (${excludedTreeManifest.total_bytes} bytes) remain bound by exact path, mode, blob id, and size in \`${path.basename(excludedTreeManifestPath)}\` (SHA-256 \`${excludedTreeManifestSha256}\`).\n\n` +
+  `## Application-source snapshot\n\nThis is not a full runnable repository archive. Application-source archive: \`${path.basename(sourceSnapshot)}\`; SHA-256: \`${sourceSnapshotSha256 ?? "unavailable"}\`; exact HEAD/tree: \`${provenance.head}\` / \`${provenance.tree}\`. Bulk evidence/report/download paths excluded from the zip: ${SOURCE_ARCHIVE_EXCLUDED_PATHS.map((excludedPath) => `\`${excludedPath}\``).join(", ")}. Their ${excludedTreeManifest.entry_count} tracked payloads (${excludedTreeManifest.total_bytes} bytes) remain bound by exact path, mode, blob id, and size in \`${path.basename(excludedTreeManifestPath)}\` (SHA-256 \`${excludedTreeManifestSha256}\`).\n\n` +
   `## Blocking gates\n\n${blockingGates.length ? blockingGates.map((gate) => `- ${gate}`).join("\n") : "None"}\n\n` +
   `## Static gates\n\n${gateResults.map((gate) => `- ${gate.id}: ${gate.passed ? "PASS" : "FAIL"} (exit ${gate.exit_code})`).join("\n")}\n\n` +
   `## Runtime evidence\n\n${canarySummary ? `Session: ${String(canarySummary.session_id)}; publication: ${String(canarySummary.publication_state)}; distinct completed phases: ${String(canarySummary.distinct_completed_phase_count ?? "unknown")}/${String(canarySummary.planned_phase_count ?? "unknown")}; raw phase-pass receipts: ${String(canarySummary.raw_phase_passed_event_count ?? canarySummary.phase_passed_count ?? "unknown")}; semantic reruns: ${String(canarySummary.semantic_rerun_count ?? "unknown")}; collective status: ${String(canarySummary.collective_execution_status ?? "unknown")}.` : "No valid fresh canary manifest."}\n\n` +

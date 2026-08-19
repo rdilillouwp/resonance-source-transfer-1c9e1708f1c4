@@ -109,20 +109,21 @@ export function sha256File(filePath: string): string {
 }
 
 /**
- * Repository roots that hold generated/archived evidence or bulk downloads,
- * never executable source code. A source snapshot remains bound to the exact
- * HEAD/tree while omitting these recursively self-referential payloads.
+ * Repository paths that hold generated/archived evidence or bulk downloads,
+ * never executable source code. Entries may be directory roots or exact files.
+ * A source snapshot remains bound to the exact HEAD/tree while omitting them.
  */
-export const SOURCE_ARCHIVE_EXCLUDED_PREFIXES = [
+export const SOURCE_ARCHIVE_EXCLUDED_PATHS = [
   "artifacts",
   "downloads",
   "reports",
+  "RESONANCE_READINESS_EVIDENCE_20260810T050838Z.zip",
 ] as const;
 
 export function sourceArchivePathspecs(): string[] {
   return [
     ".",
-    ...SOURCE_ARCHIVE_EXCLUDED_PREFIXES.map((prefix) => `:(exclude)${prefix}`),
+    ...SOURCE_ARCHIVE_EXCLUDED_PATHS.map((excludedPath) => `:(exclude)${excludedPath}`),
   ];
 }
 
@@ -133,15 +134,15 @@ export interface ExcludedGitTreeEntry {
   size_bytes: number;
 }
 
-/** Exact tracked payload provenance for roots omitted from the source-code zip. */
+/** Exact tracked payload provenance for paths omitted from the source-code zip. */
 export function excludedGitTreeEntries(
   cwd: string,
   revision: string,
-  prefixes: readonly string[] = SOURCE_ARCHIVE_EXCLUDED_PREFIXES,
+  excludedPaths: readonly string[] = SOURCE_ARCHIVE_EXCLUDED_PATHS,
 ): ExcludedGitTreeEntry[] {
   const output = execFileSync(
     "git",
-    ["ls-tree", "-r", "-l", "-z", revision, "--", ...prefixes],
+    ["ls-tree", "-r", "-l", "-z", revision, "--", ...excludedPaths],
     { cwd, maxBuffer: 256 * 1024 * 1024 },
   ).toString("utf8");
 
@@ -154,8 +155,10 @@ export function excludedGitTreeEntries(
     if (!match) {
       throw new Error(`Excluded source-snapshot entry is not a sized blob: ${JSON.stringify(record)}`);
     }
-    if (!prefixes.some((prefix) => filePath === prefix || filePath.startsWith(`${prefix}/`))) {
-      throw new Error(`Excluded source-snapshot path escaped its declared roots: ${filePath}`);
+    if (!excludedPaths.some(
+      (excludedPath) => filePath === excludedPath || filePath.startsWith(`${excludedPath}/`),
+    )) {
+      throw new Error(`Excluded source-snapshot path escaped its declared paths: ${filePath}`);
     }
     const sizeBytes = Number(match[3]);
     if (!Number.isSafeInteger(sizeBytes) || sizeBytes < 0) {

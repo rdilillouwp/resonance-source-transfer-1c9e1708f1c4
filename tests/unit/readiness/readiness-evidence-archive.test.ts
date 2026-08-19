@@ -14,7 +14,7 @@ import { describe, expect, it } from "vitest";
 import {
   excludedGitTreeEntries,
   sha256File,
-  SOURCE_ARCHIVE_EXCLUDED_PREFIXES,
+  SOURCE_ARCHIVE_EXCLUDED_PATHS,
   sourceArchivePathspecs,
 } from "../../../scripts/readiness/common";
 
@@ -54,6 +54,11 @@ describe("readiness evidence archive", () => {
       writeFileSync(join(root, "artifacts", "bundles", "old.zip"), "archived evidence", "utf8");
       writeFileSync(join(root, "downloads", "source.zip"), "bulk download", "utf8");
       writeFileSync(join(root, "reports", "old.md"), "generated report", "utf8");
+      writeFileSync(
+        join(root, "RESONANCE_READINESS_EVIDENCE_20260810T050838Z.zip"),
+        "root readiness archive",
+        "utf8",
+      );
       git(root, ["add", "."]);
       git(root, ["commit", "-m", "fixture"]);
 
@@ -66,8 +71,14 @@ describe("readiness evidence archive", () => {
       );
       const entries = execFileSync("tar", ["-tf", archive], { encoding: "utf8" });
 
-      expect(SOURCE_ARCHIVE_EXCLUDED_PREFIXES).toEqual(["artifacts", "downloads", "reports"]);
-      expect(excludedEntries).toEqual([
+      expect(SOURCE_ARCHIVE_EXCLUDED_PATHS).toEqual([
+        "artifacts",
+        "downloads",
+        "reports",
+        "RESONANCE_READINESS_EVIDENCE_20260810T050838Z.zip",
+      ]);
+      expect(excludedEntries).toHaveLength(4);
+      expect(excludedEntries).toEqual(expect.arrayContaining([
         expect.objectContaining({
           path: "artifacts/bundles/old.zip",
           mode: "100644",
@@ -83,12 +94,18 @@ describe("readiness evidence archive", () => {
           mode: "100644",
           size_bytes: 16,
         }),
-      ]);
+        expect.objectContaining({
+          path: "RESONANCE_READINESS_EVIDENCE_20260810T050838Z.zip",
+          mode: "100644",
+          size_bytes: 22,
+        }),
+      ]));
       expect(excludedEntries.every((entry) => /^[0-9a-f]{40,64}$/.test(entry.blob))).toBe(true);
       expect(entries).toContain("server/index.ts");
       expect(entries).not.toContain("artifacts/");
       expect(entries).not.toContain("downloads/");
       expect(entries).not.toContain("reports/");
+      expect(entries).not.toContain("RESONANCE_READINESS_EVIDENCE_20260810T050838Z.zip");
     } finally {
       rmSync(root, { recursive: true, force: true });
     }
