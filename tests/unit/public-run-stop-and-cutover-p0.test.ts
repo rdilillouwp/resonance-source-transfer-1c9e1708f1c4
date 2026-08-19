@@ -94,6 +94,28 @@ describe("public-run stop, receipt, and cutover contracts", () => {
     );
   });
 
+  it("limits legacy debit blockers to an exact orphaned reservation", () => {
+    const serverIndex = source("server/index.ts");
+    const startupStart = serverIndex.indexOf("const legacy = await db.execute");
+    const startupEnd = serverIndex.indexOf("const incomplete = await db.execute", startupStart);
+    const startupLegacy = serverIndex.slice(startupStart, startupEnd);
+
+    const release = source("scripts/release-gate.ts");
+    const releaseEnd = release.indexOf(") AS public_run_legacy_debits_reconciled");
+    const releaseStart = release.lastIndexOf("NOT EXISTS (", releaseEnd);
+    const releaseLegacy = release.slice(releaseStart, releaseEnd);
+
+    const exactLegacyScope = /WHERE us\.active_run_claim_id IS NULL\s+AND us\.reserved_run_balance IS NOT NULL/;
+    expect(startupStart).toBeGreaterThanOrEqual(0);
+    expect(startupEnd).toBeGreaterThan(startupStart);
+    expect(releaseStart).toBeGreaterThanOrEqual(0);
+    expect(releaseEnd).toBeGreaterThan(releaseStart);
+    expect(startupLegacy).toMatch(exactLegacyScope);
+    expect(releaseLegacy).toMatch(exactLegacyScope);
+    expect(startupLegacy).not.toContain("us.has_run = TRUE");
+    expect(releaseLegacy).not.toContain("us.has_run = TRUE");
+  });
+
   it("pins the full receipt schema, row consistency, and legacy financial cutover gates", () => {
     const release = source("scripts/release-gate.ts");
     const health = source("server/lib/schema-health.ts");

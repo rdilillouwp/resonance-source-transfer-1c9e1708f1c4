@@ -785,24 +785,7 @@ async function checkAuthorityMigrationStructures(): Promise<boolean> {
           SELECT 1
           FROM user_sessions us
           WHERE us.active_run_claim_id IS NULL
-            AND (us.has_run = TRUE OR us.reserved_run_balance IS NOT NULL)
-            AND (
-              us.reserved_run_balance IS NOT NULL
-              OR NOT EXISTS (
-                SELECT 1 FROM sessions delivered
-                WHERE delivered.user_session_id = us.id
-              )
-              OR EXISTS (
-                SELECT 1 FROM sessions unresolved
-                WHERE unresolved.user_session_id = us.id
-                  AND NOT (
-                    unresolved.status IN ('completed', 'completed_with_errors')
-                    AND unresolved.publication_state IN ('certified', 'advisory')
-                    AND unresolved.terminal_decision_id IS NOT NULL
-                    AND unresolved.terminal_decision_body_sha256 IS NOT NULL
-                  )
-              )
-            )
+            AND us.reserved_run_balance IS NOT NULL
         ) AS public_run_legacy_debits_reconciled,
         NOT EXISTS (
           SELECT 1

@@ -211,4 +211,13 @@ describe("durable phase settlement authority", () => {
     expect(storageSource).toContain('"sealed_execution_plan_prerequisite_cascade"');
     expect(schemaSource).toContain("phase_dispositions_canonical_phase_unique");
   });
+
+  it("checks the physical phase-disposition column names in schema health", () => {
+    const here = fileURLToPath(new URL(".", import.meta.url));
+    const healthSource = readFileSync(`${here}/../../../server/lib/schema-health.ts`, "utf8");
+    expect(healthSource).toContain('{ table: "phase_dispositions", column: "attempt_id" }');
+    expect(healthSource).toContain('{ table: "phase_dispositions", column: "is_canonical" }');
+    expect(healthSource).not.toContain('{ table: "phase_dispositions", column: "phase_attempt_id" }');
+    expect(healthSource).not.toContain('{ table: "phase_dispositions", column: "canonical" }');
+  });
 });
