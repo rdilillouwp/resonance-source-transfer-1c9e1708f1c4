@@ -119,6 +119,25 @@ describe("legacy V1 financial reconciliation", () => {
     expect(mockClient.query.mock.calls.some(([query]) => String(query).includes("SET parse_run_id"))).toBe(false);
   });
 
+  it("keeps microsecond reservation timestamp equality inside Postgres during revalidation", async () => {
+    lockedRun = { ...baseRun, created_at: "2026-08-15T12:00:00.123456" };
+
+    const result = await reconcileLegacyV1FinancialDispositions({ cutoffDate, forceScan: true });
+
+    expect(result).toEqual({ examined: 1, repaired: 1, alreadyClear: 0, blocked: 0, errors: 0 });
+    const reservationLookup = mockClient.query.mock.calls.find(([query]) =>
+      String(query).includes("type = 'reservation'") && String(query).includes("FOR UPDATE")
+    );
+    expect(String(reservationLookup?.[0])).toContain("SELECT exact_run.created_at");
+    expect(String(reservationLookup?.[0])).not.toContain("created_at = $5");
+    expect(reservationLookup?.[1]).toEqual([
+      299,
+      7,
+      3,
+      "Reserved for parse run (idempotency: legacy-key-299)",
+    ]);
+  });
+
   it("leaves a linked-only net-zero release outside the current period unchanged", async () => {
     mockPool.query.mockResolvedValue({ rows: [profile({
       current_period_start: new Date("2026-09-01T00:00:00.000Z"),
@@ -214,12 +233,16 @@ describe("legacy V1 financial reconciliation", () => {
     expect(mockClient.query.mock.calls.some(([query]) => String(query).includes("UPDATE organizations"))).toBe(false);
   });
 
-  it("blocks missing reservation evidence without mutation", async () => {
+  it("blocks when the DB-side exact timestamp reservation lookup returns no row", async () => {
     reservationRows = [];
 
     const result = await reconcileLegacyV1FinancialDispositions({ cutoffDate, forceScan: true });
 
     expect(result.blocked).toBe(1);
+    const reservationLookup = mockClient.query.mock.calls.find(([query]) =>
+      String(query).includes("type = 'reservation'") && String(query).includes("FOR UPDATE")
+    );
+    expect(String(reservationLookup?.[0])).toContain("SELECT exact_run.created_at");
     expect(mockClient.query.mock.calls.some(([query]) => String(query).includes("INSERT INTO credits_ledger"))).toBe(false);
   });
 

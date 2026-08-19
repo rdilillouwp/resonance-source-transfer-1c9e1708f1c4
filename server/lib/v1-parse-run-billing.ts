@@ -1242,9 +1242,13 @@ async function reconcileOneLegacyV1FinancialDisposition(
          AND amount::numeric = -$3::numeric
          AND type = 'reservation'
          AND description = $4
-         AND created_at = $5
+         AND created_at = (
+           SELECT exact_run.created_at
+           FROM parse_runs exact_run
+           WHERE exact_run.id = $1
+         )
        FOR UPDATE`,
-      [run.id, run.org_id, run.credits_cost, legacyV1ReservationDescription(run), run.created_at],
+      [run.id, run.org_id, run.credits_cost, legacyV1ReservationDescription(run)],
     );
     if (reservationResult.rows.length !== 1) {
       throw new LegacyV1FinancialDispositionBlockedError(
