@@ -445,6 +445,138 @@ app.use((req, res, next) => {
     throw lastErr;
   }
 
+  // Task #2939 — Bind the liveness port immediately so Replit's autoscale
+  // health check can observe process liveness before migrations, schema
+  // health, seeds, and billing reconciliation run. The pre-traffic bootReady
+  // middleware above still denies every non-liveness request until all critical
+  // startup checks succeed. bindGate and background work remain closed until
+  // signalBound() is called at the end of the critical boot sequence.
+  const port = parseInt(process.env.PORT || "5000", 10);
+
+  // Preflight: kill any stale process holding the port.
+  // Strategy: SIGTERM → active poll (up to 3s) → SIGKILL → active poll (up to 2s).
+  // Two kill tools tried in order so this works regardless of container image.
+  async function killPortHolder(p: number): Promise<void> {
+    const { execSync } = await import("child_process");
+    const net = await import("net");
+
+    function isPortFree(): Promise<boolean> {
+      return new Promise(resolve => {
+        const tester = net.createConnection({ port: p, host: "127.0.0.1" });
+        tester.once("connect", () => { tester.destroy(); resolve(false); });
+        tester.once("error", () => resolve(true));
+      });
+    }
+
+    async function pollUntilFree(maxMs: number): Promise<boolean> {
+      const deadline = Date.now() + maxMs;
+      while (Date.now() < deadline) {
+        if (await isPortFree()) return true;
+        await new Promise<void>(r => setTimeout(r, 200));
+      }
+      return false;
+    }
+
+    function findPidsHoldingPort(targetPort: number): number[] {
+      // Pure /proc approach — works when fuser/lsof are absent (Replit containers).
+      // 1. Read /proc/net/tcp (IPv4) and /proc/net/tcp6 (IPv6) to find the inode
+      //    for the listening socket on targetPort.
+      // 2. Walk /proc/<pid>/fd to find which process owns that inode.
+      const hexPort = targetPort.toString(16).toUpperCase().padStart(4, "0");
+      const inodes = new Set<string>();
+
+      for (const netFile of ["/proc/net/tcp", "/proc/net/tcp6"]) {
+        try {
+          const lines = fs.readFileSync(netFile, "utf8").split("\n").slice(1);
+          for (const line of lines) {
+            const cols = line.trim().split(/\s+/);
+            if (!cols[1] || !cols[9]) continue;
+            const localPort = cols[1].split(":")[1]?.toUpperCase();
+            const state = cols[3];
+            // state 0A = TCP_LISTEN
+            if (state === "0A" && localPort === hexPort) {
+              inodes.add(cols[9]);
+            }
+          }
+        } catch (err: unknown) { console.warn('[SERVER] file read failed (non-fatal):', err instanceof Error ? err.message : String(err)); }
+      }
+
+      if (inodes.size === 0) return [];
+
+      const pids: number[] = [];
+      try {
+        for (const pidDir of fs.readdirSync("/proc")) {
+          const pid = parseInt(pidDir, 10);
+          if (isNaN(pid)) continue;
+          try {
+            const fdDir = `/proc/${pid}/fd`;
+            for (const fd of fs.readdirSync(fdDir)) {
+              try {
+                const link = fs.readlinkSync(`${fdDir}/${fd}`);
+                const m = link.match(/socket:\[(\d+)\]/);
+                if (m && inodes.has(m[1])) { pids.push(pid); break; }
+              } catch (err: unknown) { console.warn('[SERVER] fd read failed (non-fatal):', err instanceof Error ? err.message : String(err)); }
+            }
+          } catch (err: unknown) { console.warn('[SERVER] process kill failed (non-fatal):', err instanceof Error ? err.message : String(err)); }
+        }
+      } catch (err: unknown) { console.warn('[SERVER] /proc read failed (non-fatal):', err instanceof Error ? err.message : String(err)); }
+      return pids;
+    }
+
+    function trySendSignal(sig: "TERM" | "KILL"): void {
+      const pids = findPidsHoldingPort(p);
+      if (pids.length === 0) return;
+      const sigName = sig === "TERM" ? "SIGTERM" : "SIGKILL";
+      for (const pid of pids) {
+        try { process.kill(pid, sigName); } catch (err: unknown) { console.warn('[SERVER] process.kill failed (non-fatal):', err instanceof Error ? err.message : String(err)); }
+      }
+    }
+
+    if (await isPortFree()) return;
+    console.warn(`[STARTUP] Port ${p} occupied — sending SIGTERM`);
+    trySendSignal("TERM");
+    if (await pollUntilFree(3000)) {
+      console.log(`[STARTUP] Port ${p} released after SIGTERM`);
+      return;
+    }
+    console.warn(`[STARTUP] Port ${p} still occupied after SIGTERM — escalating to SIGKILL`);
+    trySendSignal("KILL");
+    if (await pollUntilFree(2000)) {
+      console.log(`[STARTUP] Port ${p} released after SIGKILL`);
+      return;
+    }
+    console.error(`[STARTUP] Port ${p} could not be cleared — binding anyway (reusePort)`);
+  }
+
+  await killPortHolder(port);
+
+  // Open the socket before the potentially long critical-startup sequence so
+  // Replit can observe liveness. The pre-traffic middleware above still denies
+  // every non-liveness request, and bindGate/background work remains closed.
+  await new Promise<void>((resolve) => {
+    const startServer = (retriesLeft: number) => {
+      const onError = async (err: NodeJS.ErrnoException) => {
+        if (err.code === "EADDRINUSE" && retriesLeft > 0) {
+          console.warn(`[STARTUP] Port ${port} still in use after preflight — SIGKILL retry ${6 - retriesLeft}/5`);
+          httpServer.close(async () => {
+            await killPortHolder(port);
+            setTimeout(() => startServer(retriesLeft - 1), 500);
+          });
+        } else {
+          console.error(`[STARTUP] Failed to bind port ${port}:`, err.message);
+          process.exit(1);
+        }
+      };
+      httpServer.once("error", onError);
+      httpServer.listen({ port, host: "0.0.0.0", reusePort: true }, () => {
+        httpServer.removeListener("error", onError);
+        log(`serving startup liveness on port ${port}; application traffic remains gated`);
+        resolve();
+      });
+    };
+    startServer(5);
+  });
+
   // Task #1461: Run pending migrations before anything else so the DB schema
   // is up-to-date before schema-health checks, seeds, or route registration.
   // drizzle-orm's migrate() is idempotent — it reads drizzle.__drizzle_migrations
@@ -721,136 +853,6 @@ app.use((req, res, next) => {
     const { setupVite } = await import("./vite");
     await setupVite(httpServer, app);
   }
-
-  // ALWAYS serve the app on the port specified in the environment variable PORT
-  // Other ports are firewalled. Default to 5000 if not specified.
-  // this serves both the API and the client.
-  // It is the only port that is not firewalled.
-  const port = parseInt(process.env.PORT || "5000", 10);
-
-  // Preflight: kill any stale process holding the port.
-  // Strategy: SIGTERM → active poll (up to 3s) → SIGKILL → active poll (up to 2s).
-  // Two kill tools tried in order so this works regardless of container image.
-  async function killPortHolder(p: number): Promise<void> {
-    const { execSync } = await import("child_process");
-    const net = await import("net");
-
-    function isPortFree(): Promise<boolean> {
-      return new Promise(resolve => {
-        const tester = net.createConnection({ port: p, host: "127.0.0.1" });
-        tester.once("connect", () => { tester.destroy(); resolve(false); });
-        tester.once("error", () => resolve(true));
-      });
-    }
-
-    async function pollUntilFree(maxMs: number): Promise<boolean> {
-      const deadline = Date.now() + maxMs;
-      while (Date.now() < deadline) {
-        if (await isPortFree()) return true;
-        await new Promise<void>(r => setTimeout(r, 200));
-      }
-      return false;
-    }
-
-    function findPidsHoldingPort(targetPort: number): number[] {
-      // Pure /proc approach — works when fuser/lsof are absent (Replit containers).
-      // 1. Read /proc/net/tcp (IPv4) and /proc/net/tcp6 (IPv6) to find the inode
-      //    for the listening socket on targetPort.
-      // 2. Walk /proc/<pid>/fd to find which process owns that inode.
-      const hexPort = targetPort.toString(16).toUpperCase().padStart(4, "0");
-      const inodes = new Set<string>();
-
-      for (const netFile of ["/proc/net/tcp", "/proc/net/tcp6"]) {
-        try {
-          const lines = fs.readFileSync(netFile, "utf8").split("\n").slice(1);
-          for (const line of lines) {
-            const cols = line.trim().split(/\s+/);
-            if (!cols[1] || !cols[9]) continue;
-            const localPort = cols[1].split(":")[1]?.toUpperCase();
-            const state = cols[3];
-            // state 0A = TCP_LISTEN
-            if (state === "0A" && localPort === hexPort) {
-              inodes.add(cols[9]);
-            }
-          }
-        } catch (err: unknown) { console.warn('[SERVER] file read failed (non-fatal):', err instanceof Error ? err.message : String(err)); }
-      }
-
-      if (inodes.size === 0) return [];
-
-      const pids: number[] = [];
-      try {
-        for (const pidDir of fs.readdirSync("/proc")) {
-          const pid = parseInt(pidDir, 10);
-          if (isNaN(pid)) continue;
-          try {
-            const fdDir = `/proc/${pid}/fd`;
-            for (const fd of fs.readdirSync(fdDir)) {
-              try {
-                const link = fs.readlinkSync(`${fdDir}/${fd}`);
-                const m = link.match(/socket:\[(\d+)\]/);
-                if (m && inodes.has(m[1])) { pids.push(pid); break; }
-              } catch (err: unknown) { console.warn('[SERVER] fd read failed (non-fatal):', err instanceof Error ? err.message : String(err)); }
-            }
-          } catch (err: unknown) { console.warn('[SERVER] process kill failed (non-fatal):', err instanceof Error ? err.message : String(err)); }
-        }
-      } catch (err: unknown) { console.warn('[SERVER] /proc read failed (non-fatal):', err instanceof Error ? err.message : String(err)); }
-      return pids;
-    }
-
-    function trySendSignal(sig: "TERM" | "KILL"): void {
-      const pids = findPidsHoldingPort(p);
-      if (pids.length === 0) return;
-      const sigName = sig === "TERM" ? "SIGTERM" : "SIGKILL";
-      for (const pid of pids) {
-        try { process.kill(pid, sigName); } catch (err: unknown) { console.warn('[SERVER] process.kill failed (non-fatal):', err instanceof Error ? err.message : String(err)); }
-      }
-    }
-
-    if (await isPortFree()) return;
-    console.warn(`[STARTUP] Port ${p} occupied — sending SIGTERM`);
-    trySendSignal("TERM");
-    if (await pollUntilFree(3000)) {
-      console.log(`[STARTUP] Port ${p} released after SIGTERM`);
-      return;
-    }
-    console.warn(`[STARTUP] Port ${p} still occupied after SIGTERM — escalating to SIGKILL`);
-    trySendSignal("KILL");
-    if (await pollUntilFree(2000)) {
-      console.log(`[STARTUP] Port ${p} released after SIGKILL`);
-      return;
-    }
-    console.error(`[STARTUP] Port ${p} could not be cleared — binding anyway (reusePort)`);
-  }
-
-  await killPortHolder(port);
-
-  // Open the socket before the potentially long exact-reconciliation passes so
-  // Replit can observe liveness. The pre-traffic middleware above still denies
-  // every non-liveness request, and bindGate/background work remains closed.
-  await new Promise<void>((resolve) => {
-    const startServer = (retriesLeft: number) => {
-      const onError = async (err: NodeJS.ErrnoException) => {
-        if (err.code === "EADDRINUSE" && retriesLeft > 0) {
-          console.warn(`[STARTUP] Port ${port} still in use after preflight — SIGKILL retry ${6 - retriesLeft}/5`);
-          httpServer.close(async () => {
-            await killPortHolder(port);
-            setTimeout(() => startServer(retriesLeft - 1), 500);
-          });
-        } else {
-          console.error(`[STARTUP] Failed to bind port ${port}:`, err.message);
-          process.exit(1);
-        }
-      };
-      httpServer.once("error", onError);
-      httpServer.listen({ port, host: "0.0.0.0", reusePort: true }, () => {
-        httpServer.removeListener("error", onError);
-        log(`serving startup liveness on port ${port}; application traffic remains gated`);
-        resolve();
-      });
-    };
-    startServer(5);
-  });
 
   // Reconcile the public-run debit claim→session crash window before any
   // functional request can be accepted. Session rows carry public_run_claim_id in their
