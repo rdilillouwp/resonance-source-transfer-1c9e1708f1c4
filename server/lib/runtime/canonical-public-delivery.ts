@@ -1,4 +1,8 @@
 import { createHash } from "node:crypto";
+import {
+  NON_TERMINAL_SESSION_STATUSES,
+  type SessionStatus,
+} from "@shared/session-state-machine";
 
 /**
  * Minimal persisted session shape required to authorize public answer bytes.
@@ -32,6 +36,13 @@ export interface CanonicalPublicDeliveryRecord {
 }
 
 export type CanonicalDeliverablePublicationState = "certified" | "advisory";
+
+export type CanonicalPublicPendingStatus =
+  | "in_progress"
+  | "running"
+  | "finalizing"
+  | "awaiting_clarification"
+  | "interrupted";
 
 export type CanonicalPublicNonDeliveryReason =
   | "publication_withheld"
@@ -77,6 +88,31 @@ export type CanonicalPublicDeliveryResult =
       publicationState: string | null;
       reason: CanonicalPublicIntegrityReason;
     };
+
+/**
+ * Resolve the narrow set of states that the public-response polling surface
+ * may serialize as pending. A `not_positive_terminal` delivery result alone
+ * is not sufficient: a corrupted completed row with no publication authority
+ * must still fail closed rather than poll forever.
+ */
+export function resolveCanonicalPublicPendingStatus(
+  session: CanonicalPublicDeliverySession,
+  delivery: CanonicalPublicDeliveryResult,
+): CanonicalPublicPendingStatus | null {
+  if (
+    delivery.kind !== "non_delivery"
+    || delivery.reason !== "not_positive_terminal"
+    || typeof session.status !== "string"
+  ) {
+    return null;
+  }
+
+  if (!NON_TERMINAL_SESSION_STATUSES.has(session.status as SessionStatus)) {
+    return null;
+  }
+
+  return session.status as CanonicalPublicPendingStatus;
+}
 
 const NON_DELIVERY_STATUSES = new Set([
   "failed",

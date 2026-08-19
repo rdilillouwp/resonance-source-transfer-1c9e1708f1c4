@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   resolveCanonicalPublicDelivery,
+  resolveCanonicalPublicPendingStatus,
   type CanonicalPublicDeliveryRecord,
   type CanonicalPublicDeliverySession,
 } from "../../../server/lib/runtime/canonical-public-delivery";
@@ -51,6 +52,47 @@ function activeRecord(
 }
 
 describe("resolveCanonicalPublicDelivery", () => {
+  it.each([
+    "in_progress",
+    "running",
+    "finalizing",
+    "awaiting_clarification",
+    "interrupted",
+  ] as const)("classifies %s as a safe pending public poll", (status) => {
+    const session = certifiedSession({
+      status,
+      finalStatus: null,
+      outputStatus: null,
+      publicationState: null,
+      publicationReasonCode: null,
+      terminalDecisionId: null,
+      terminalDecisionBodySha256: null,
+      terminalCommittedAt: null,
+      terminalCommitSource: null,
+    });
+    const delivery = resolveCanonicalPublicDelivery(session, null);
+
+    expect(delivery).toMatchObject({
+      kind: "non_delivery",
+      reason: "not_positive_terminal",
+    });
+    expect(resolveCanonicalPublicPendingStatus(session, delivery)).toBe(status);
+  });
+
+  it("never treats a terminal row without publication authority as pending", () => {
+    const session = certifiedSession({
+      status: "completed",
+      publicationState: null,
+    });
+    const delivery = resolveCanonicalPublicDelivery(session, null);
+
+    expect(delivery).toMatchObject({
+      kind: "non_delivery",
+      reason: "not_positive_terminal",
+    });
+    expect(resolveCanonicalPublicPendingStatus(session, delivery)).toBeNull();
+  });
+
   it("returns certified publication-record bytes without transforming them", () => {
     const result = resolveCanonicalPublicDelivery(
       certifiedSession(),

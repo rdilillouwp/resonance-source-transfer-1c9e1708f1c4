@@ -39,6 +39,7 @@ import {
 } from "@shared/v2-output-authority";
 import {
   resolveCanonicalPublicDelivery,
+  resolveCanonicalPublicPendingStatus,
   type CanonicalPublicDeliveryResult,
 } from "./lib/runtime/canonical-public-delivery";
 
@@ -10930,6 +10931,23 @@ Rules:
       }
 
       const initialPublicDelivery = await resolveCanonicalRoutePublicDelivery(session);
+      const pendingStatus = resolveCanonicalPublicPendingStatus(
+        session,
+        initialPublicDelivery,
+      );
+      if (pendingStatus !== null) {
+        const { SessionPollResponseSchema } = await import("../shared/session-poll-schema");
+        const responsePayload = {
+          endpointState: "pending" as const,
+          publicResponse: null,
+          artifactDocument: null,
+          publication: null,
+          publicationState: null,
+          status: pendingStatus,
+        };
+        SessionPollResponseSchema.parse(responsePayload);
+        return res.status(200).json(responsePayload);
+      }
       if (initialPublicDelivery.kind !== "deliverable") {
         return sendCanonicalPublicDeliveryFailure(
           res,

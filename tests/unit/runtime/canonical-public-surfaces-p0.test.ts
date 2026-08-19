@@ -153,6 +153,11 @@ describe("canonical public answer surfaces P0", () => {
 
     const publicResponse = sourceSlice(routes, 'app.get("/api/sessions/:id/public-response"', "// Benchmark/readiness publication-provenance endpoint");
     expect(publicResponse).toMatch(/resolveCanonicalRoutePublicDelivery\(session\)/);
+    expect(publicResponse).toContain("resolveCanonicalPublicPendingStatus");
+    expect(publicResponse).toContain('endpointState: "pending"');
+    expect(publicResponse.indexOf("resolveCanonicalPublicPendingStatus")).toBeLessThan(
+      publicResponse.indexOf("sendCanonicalPublicDeliveryFailure"),
+    );
     expect(publicResponse).toMatch(/publishFromSession\(publicationSession\)/);
     expect(publicResponse).not.toContain("PUBLIC_RESPONSE_V2");
 
