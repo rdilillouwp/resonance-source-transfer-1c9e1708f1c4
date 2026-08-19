@@ -93,6 +93,48 @@ describe("resolveCanonicalPublicDelivery", () => {
     expect(resolveCanonicalPublicPendingStatus(session, delivery)).toBeNull();
   });
 
+  it("treats an active publication on a nonterminal row as an integrity error, not pending", () => {
+    const session = certifiedSession({
+      status: "in_progress",
+      finalStatus: null,
+      outputStatus: null,
+      publicationState: null,
+      publicationReasonCode: null,
+      terminalDecisionId: null,
+      terminalDecisionBodySha256: null,
+      terminalCommittedAt: null,
+      terminalCommitSource: null,
+    });
+    const delivery = resolveCanonicalPublicDelivery(session, activeRecord());
+
+    expect(delivery).toMatchObject({
+      kind: "integrity_error",
+      reason: "non_delivery_has_active_publication",
+    });
+    expect(resolveCanonicalPublicPendingStatus(session, delivery)).toBeNull();
+  });
+
+  it("never masks an invalid non-null publication state as pending", () => {
+    const session = certifiedSession({
+      status: "in_progress",
+      finalStatus: null,
+      outputStatus: null,
+      publicationState: "invalid_state",
+      publicationReasonCode: null,
+      terminalDecisionId: null,
+      terminalDecisionBodySha256: null,
+      terminalCommittedAt: null,
+      terminalCommitSource: null,
+    });
+    const delivery = resolveCanonicalPublicDelivery(session, null);
+
+    expect(delivery).toMatchObject({
+      kind: "non_delivery",
+      reason: "not_positive_terminal",
+    });
+    expect(resolveCanonicalPublicPendingStatus(session, delivery)).toBeNull();
+  });
+
   it("returns certified publication-record bytes without transforming them", () => {
     const result = resolveCanonicalPublicDelivery(
       certifiedSession(),

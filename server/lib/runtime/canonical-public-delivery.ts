@@ -103,6 +103,7 @@ export function resolveCanonicalPublicPendingStatus(
     delivery.kind !== "non_delivery"
     || delivery.reason !== "not_positive_terminal"
     || typeof session.status !== "string"
+    || session.publicationState !== null
   ) {
     return null;
   }
@@ -195,6 +196,9 @@ export function resolveCanonicalPublicDelivery(
   }
 
   if (session.publicationState !== "certified" && session.publicationState !== "advisory") {
+    if (activePublication !== null) {
+      return integrityError(session, "non_delivery_has_active_publication");
+    }
     return {
       kind: "non_delivery",
       body: null,
