@@ -9,6 +9,11 @@ import {
 } from "./runtime/canonical-public-delivery";
 
 export const V1_BILLING_SETTLEMENT_VERSION = "v1-exact-0104" as const;
+export const LEGACY_V1_EXACT_BILLING_CUTOVER_ISO = "2026-08-19T00:00:00.000Z" as const;
+export const LEGACY_V1_DUPLICATE_RELEASE_CORRECTION_TYPE =
+  "legacy_release_duplicate_correction" as const;
+export const LEGACY_V1_USAGE_CORRECTION_TYPE =
+  "legacy_release_usage_correction" as const;
 const EMPTY_PUBLIC_BODY_SHA256 = createHash("sha256").update("", "utf8").digest("hex");
 type V1PoolClient = Awaited<ReturnType<typeof pool.connect>>;
 
@@ -63,6 +68,58 @@ interface V1ReconcileSnapshot extends Record<string, unknown> {
   status: string;
   session_id: number | null;
   updated_at: Date | string;
+}
+
+interface LockedLegacyV1RunRow extends Record<string, unknown> {
+  id: number;
+  status: TerminalParseStatus;
+  org_id: number;
+  tier_id: number;
+  credits_cost: number | string;
+  session_id: number | null;
+  idempotency_key: string;
+  request_fingerprint_sha256: null;
+  created_at: Date | string;
+}
+
+interface LockedLegacyLedgerRow extends Record<string, unknown> {
+  id: number;
+  org_id: number;
+  amount: number | string;
+  type: string;
+  description: string | null;
+  parse_run_id: number | null;
+  reverses_ledger_id: number | null;
+  created_at: Date | string;
+}
+
+interface LockedLegacyBillingRow extends Record<string, unknown> {
+  id: number;
+  parse_run_id: number;
+  org_id: number;
+  credits_charged: number | string;
+  tier_id: number;
+  settlement_version: string;
+  publication_id: string | null;
+  publication_body_sha256: string | null;
+  request_fingerprint_sha256: string | null;
+  reservation_ledger_id: number | null;
+}
+
+export interface LegacyV1FinancialReconcileResult {
+  examined: number;
+  repaired: number;
+  alreadyClear: number;
+  blocked: number;
+  errors: number;
+}
+
+let legacyV1FinancialReconciliationCompleted = false;
+
+class LegacyV1FinancialDispositionBlockedError extends Error {
+  constructor(parseRunId: number, reason: string) {
+    super(`[V1_LEGACY_FINANCIAL_BLOCKED] Parse run ${parseRunId}: ${reason}`);
+  }
 }
 
 async function rotateV1ReconcileSnapshot(snapshot: V1ReconcileSnapshot): Promise<void> {
@@ -875,4 +932,762 @@ export async function reconcileStaleV1ParseRuns(options: {
     }
   }
   return { examined: snapshots.length, settled, active, errors };
+}
+
+type LegacyV1RepairDisposition = "repaired" | "already_clear" | "skipped";
+
+export interface LegacyV1CandidateProfile extends Record<string, unknown> {
+  id: number;
+  status: TerminalParseStatus;
+  org_exists: boolean;
+  current_period_start: Date | string | null;
+  reservation_count: number;
+  bound_reservation_count: number;
+  reservation_created_at: Date | string | null;
+  billing_count: number;
+  exact_legacy_billing_count: number;
+  linked_ledger_count: number;
+  raw_release_count: number;
+  linked_release_count: number;
+  reversal_count: number;
+  duplicate_correction_count: number;
+  usage_correction_count: number;
+  related_disposition_count: number;
+}
+
+export function legacyV1CandidateProfileIsClear(profile: LegacyV1CandidateProfile): boolean {
+  const reservationCount = Number(profile.reservation_count);
+  const boundReservationCount = Number(profile.bound_reservation_count);
+  const billingCount = Number(profile.billing_count);
+  const exactBillingCount = Number(profile.exact_legacy_billing_count);
+  const linkedLedgerCount = Number(profile.linked_ledger_count);
+  const rawReleaseCount = Number(profile.raw_release_count);
+  const linkedReleaseCount = Number(profile.linked_release_count);
+  const reversalCount = Number(profile.reversal_count);
+  const duplicateCorrectionCount = Number(profile.duplicate_correction_count);
+  const usageCorrectionCount = Number(profile.usage_correction_count);
+  const relatedDispositionCount = Number(profile.related_disposition_count);
+  const recognizedLinkedCount = boundReservationCount
+    + linkedReleaseCount
+    + reversalCount
+    + duplicateCorrectionCount
+    + usageCorrectionCount;
+  if (
+    profile.org_exists !== true
+    || reservationCount !== 1
+    || linkedLedgerCount !== recognizedLinkedCount
+  ) return false;
+  if (profile.status === "succeeded") {
+    return billingCount === 1
+      && exactBillingCount === 1
+      && relatedDispositionCount === 0;
+  }
+  if (billingCount !== 0) return false;
+  if (
+    reversalCount === 1
+    && rawReleaseCount === 0
+    && linkedReleaseCount === 0
+    && duplicateCorrectionCount === 0
+    && usageCorrectionCount === 0
+    && relatedDispositionCount === 1
+  ) return true;
+  if (
+    reversalCount === 0
+    && rawReleaseCount === 1
+    && linkedReleaseCount === 0
+    && duplicateCorrectionCount === 0
+    && usageCorrectionCount === 0
+    && relatedDispositionCount === 1
+  ) return true;
+  if (
+    reversalCount === 0
+    && rawReleaseCount === 0
+    && linkedReleaseCount === 1
+    && duplicateCorrectionCount === 0
+  ) {
+    const reservationCreatedAt = profile.reservation_created_at === null
+      ? Number.NaN
+      : new Date(profile.reservation_created_at).getTime();
+    const periodStart = profile.current_period_start === null
+      ? Number.NaN
+      : new Date(profile.current_period_start).getTime();
+    const outsideCurrentPeriod = Number.isFinite(reservationCreatedAt)
+      && Number.isFinite(periodStart)
+      && reservationCreatedAt < periodStart;
+    return (
+      outsideCurrentPeriod
+      && usageCorrectionCount === 0
+      && relatedDispositionCount === 1
+    ) || (
+      usageCorrectionCount === 1
+      && relatedDispositionCount === 2
+    );
+  }
+  return reversalCount === 0
+    && rawReleaseCount === 1
+    && linkedReleaseCount === 1
+    && duplicateCorrectionCount === 1
+    && usageCorrectionCount === 0
+    && relatedDispositionCount === 3;
+}
+
+function legacyV1ReservationDescription(run: LockedLegacyV1RunRow): string {
+  return `Reserved for parse run (idempotency: ${run.idempotency_key})`;
+}
+
+function legacyV1RawReleaseDescription(run: LockedLegacyV1RunRow): string {
+  return `Released for ${run.status} parse run ${run.id}`;
+}
+
+function legacyV1LinkedReleaseDescription(run: LockedLegacyV1RunRow): string {
+  return `Released credits for ${run.status} parse run ${run.id}`;
+}
+
+function legacyV1ReversalDescription(run: LockedLegacyV1RunRow, status: "failed" | "cancelled"): string {
+  return `Reversed legacy reservation for ${status} parse run ${run.id}`;
+}
+
+function legacyV1DuplicateCorrectionDescription(run: LockedLegacyV1RunRow): string {
+  return `Corrected duplicate legacy release for ${run.status} parse run ${run.id}`;
+}
+
+function legacyV1UsageCorrectionDescription(run: LockedLegacyV1RunRow): string {
+  return `Corrected legacy release monthly usage for ${run.status} parse run ${run.id}`;
+}
+
+function isExactLegacyBillingReceipt(
+  row: LockedLegacyBillingRow,
+  run: LockedLegacyV1RunRow,
+): boolean {
+  return Number(row.parse_run_id) === Number(run.id)
+    && Number(row.org_id) === Number(run.org_id)
+    && Number(row.tier_id) === Number(run.tier_id)
+    && Number(row.credits_charged) === Number(run.credits_cost)
+    && row.settlement_version === "legacy-v1"
+    && row.publication_id === null
+    && row.publication_body_sha256 === null
+    && row.request_fingerprint_sha256 === null
+    && row.reservation_ledger_id === null;
+}
+
+function isExactLegacyReversal(
+  row: LockedLegacyLedgerRow,
+  run: LockedLegacyV1RunRow,
+  reservationId: number,
+): boolean {
+  return row.type === "reservation_reversal"
+    && Number(row.parse_run_id) === Number(run.id)
+    && Number(row.reverses_ledger_id) === reservationId
+    && Number(row.org_id) === Number(run.org_id)
+    && Number(row.amount) === Number(run.credits_cost)
+    && (
+      row.description === legacyV1ReversalDescription(run, "failed")
+      || row.description === legacyV1ReversalDescription(run, "cancelled")
+      || row.description === `Reversed reservation for failed parse run ${run.id}`
+      || row.description === `Reversed reservation for cancelled parse run ${run.id}`
+    );
+}
+
+async function assertLegacySucceededSessionIsDurableNonDelivery(
+  client: V1PoolClient,
+  run: LockedLegacyV1RunRow,
+): Promise<void> {
+  if (run.session_id === null) {
+    throw new LegacyV1FinancialDispositionBlockedError(run.id, "succeeded run has no linked session");
+  }
+  const sessionResult = await client.query<{
+    status: string | null;
+    final_status: string | null;
+    output_status: string | null;
+    publication_state: string | null;
+    terminal_decision_id: string | null;
+    terminal_decision_body_sha256: string | null;
+    terminal_committed_at: Date | string | null;
+    terminal_commit_source: string | null;
+  } & Record<string, unknown>>(
+    `SELECT status, final_status, output_status, publication_state,
+        terminal_decision_id, terminal_decision_body_sha256,
+        terminal_committed_at, terminal_commit_source
+     FROM sessions WHERE id = $1 FOR UPDATE`,
+    [run.session_id],
+  );
+  const session = sessionResult.rows[0];
+  if (!session) {
+    throw new LegacyV1FinancialDispositionBlockedError(run.id, "linked session is missing");
+  }
+  const activePublication = await client.query(
+    `SELECT id FROM publication_records
+     WHERE session_id = $1 AND is_active = TRUE
+     LIMIT 1 FOR SHARE`,
+    [run.session_id],
+  );
+  if (activePublication.rows.length > 0) {
+    throw new LegacyV1FinancialDispositionBlockedError(run.id, "linked session has an active publication");
+  }
+  if (!isExactNonDeliveryTuple({
+    status: session.status,
+    finalStatus: session.final_status,
+    outputStatus: session.output_status,
+    publicationState: session.publication_state,
+    terminalDecisionId: session.terminal_decision_id,
+    terminalDecisionBodySha256: session.terminal_decision_body_sha256,
+    terminalCommittedAt: session.terminal_committed_at,
+    terminalCommitSource: session.terminal_commit_source,
+  })) {
+    throw new LegacyV1FinancialDispositionBlockedError(
+      run.id,
+      "linked session is deliverable, recoverable, or lacks a durable non-delivery receipt",
+    );
+  }
+}
+
+async function restoreLegacyMonthlyUsageForReservation(
+  client: V1PoolClient,
+  run: LockedLegacyV1RunRow,
+  reservation: LockedLegacyLedgerRow,
+): Promise<boolean> {
+  const orgResult = await client.query<LockedBillingOrgRow>(
+    `SELECT id, monthly_credits_used, current_period_start
+     FROM organizations WHERE id = $1 FOR UPDATE`,
+    [run.org_id],
+  );
+  const org = orgResult.rows[0];
+  if (!org) {
+    throw new LegacyV1FinancialDispositionBlockedError(run.id, "billing organization is missing");
+  }
+  const reservationCreatedAt = new Date(reservation.created_at);
+  const periodStart = org.current_period_start === null
+    ? null
+    : new Date(org.current_period_start);
+  if (
+    !Number.isFinite(reservationCreatedAt.getTime())
+    || (periodStart !== null && !Number.isFinite(periodStart.getTime()))
+  ) {
+    throw new LegacyV1FinancialDispositionBlockedError(run.id, "billing period timestamp is invalid");
+  }
+  if (periodStart === null || reservationCreatedAt >= periodStart) {
+    const restored = await client.query(
+      `UPDATE organizations
+       SET monthly_credits_used = monthly_credits_used - $1
+       WHERE id = $2 AND monthly_credits_used >= $1
+       RETURNING id`,
+      [run.credits_cost, run.org_id],
+    );
+    if (restored.rows.length !== 1) {
+      throw new LegacyV1FinancialDispositionBlockedError(run.id, "monthly usage restoration would underflow");
+    }
+    return true;
+  }
+  return false;
+}
+
+async function insertLegacyReservationReversal(
+  client: V1PoolClient,
+  run: LockedLegacyV1RunRow,
+  reservation: LockedLegacyLedgerRow,
+  status: "failed" | "cancelled",
+): Promise<void> {
+  const inserted = await client.query(
+    `INSERT INTO credits_ledger (
+       org_id, amount, type, description, parse_run_id, reverses_ledger_id
+     ) VALUES ($1, $2, 'reservation_reversal', $3, $4, $5)
+     RETURNING id`,
+    [
+      run.org_id,
+      run.credits_cost,
+      legacyV1ReversalDescription(run, status),
+      run.id,
+      reservation.id,
+    ],
+  );
+  if (inserted.rows.length !== 1) {
+    throw new LegacyV1FinancialDispositionBlockedError(run.id, "reversal insert did not return a receipt");
+  }
+  await restoreLegacyMonthlyUsageForReservation(client, run, reservation);
+}
+
+async function reconcileOneLegacyV1FinancialDisposition(
+  parseRunId: number,
+  cutoffDate: Date,
+): Promise<LegacyV1RepairDisposition> {
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    const runResult = await client.query<LockedLegacyV1RunRow>(
+      `SELECT id, status, org_id, tier_id, credits_cost, session_id,
+          idempotency_key, request_fingerprint_sha256, created_at
+       FROM parse_runs WHERE id = $1 FOR UPDATE`,
+      [parseRunId],
+    );
+    const run = runResult.rows[0];
+    if (
+      !run
+      || run.request_fingerprint_sha256 !== null
+      || !(["succeeded", "failed", "cancelled"] as string[]).includes(run.status)
+      || new Date(run.created_at) >= cutoffDate
+    ) {
+      await client.query("ROLLBACK");
+      return "skipped";
+    }
+    if (!Number.isFinite(new Date(run.created_at).getTime())) {
+      throw new LegacyV1FinancialDispositionBlockedError(run.id, "parse-run timestamp is invalid");
+    }
+
+    const reservationResult = await client.query<LockedLegacyLedgerRow>(
+      `SELECT id, org_id, amount, type, description, parse_run_id,
+          reverses_ledger_id, created_at
+       FROM credits_ledger
+       WHERE (parse_run_id IS NULL OR parse_run_id = $1)
+         AND org_id = $2
+         AND amount::numeric = -$3::numeric
+         AND type = 'reservation'
+         AND description = $4
+         AND created_at = $5
+       FOR UPDATE`,
+      [run.id, run.org_id, run.credits_cost, legacyV1ReservationDescription(run), run.created_at],
+    );
+    if (reservationResult.rows.length !== 1) {
+      throw new LegacyV1FinancialDispositionBlockedError(
+        run.id,
+        `expected exactly one original reservation, found ${reservationResult.rows.length}`,
+      );
+    }
+    const reservation = reservationResult.rows[0];
+
+    const billingResult = await client.query<LockedLegacyBillingRow>(
+      `SELECT id, parse_run_id, org_id, credits_charged, tier_id,
+          settlement_version, publication_id, publication_body_sha256,
+          request_fingerprint_sha256, reservation_ledger_id
+       FROM billing_events WHERE parse_run_id = $1 FOR UPDATE`,
+      [run.id],
+    );
+    const rawDescription = legacyV1RawReleaseDescription(run);
+    const linkedDescription = legacyV1LinkedReleaseDescription(run);
+    const ledgerResult = await client.query<LockedLegacyLedgerRow>(
+      `SELECT id, org_id, amount, type, description, parse_run_id,
+          reverses_ledger_id, created_at
+       FROM credits_ledger
+       WHERE parse_run_id = $1
+          OR reverses_ledger_id = $2
+          OR (org_id = $3 AND type = 'release' AND description IN ($4, $5))
+       FOR UPDATE`,
+      [run.id, reservation.id, run.org_id, rawDescription, linkedDescription],
+    );
+
+    const exactReversals = ledgerResult.rows.filter((row) =>
+      isExactLegacyReversal(row, run, Number(reservation.id))
+    );
+    const rawReleases = ledgerResult.rows.filter((row) =>
+      row.type === "release"
+      && row.parse_run_id === null
+      && Number(row.org_id) === Number(run.org_id)
+      && Number(row.amount) === Number(run.credits_cost)
+      && row.description === rawDescription
+      && row.reverses_ledger_id === null
+    );
+    const linkedReleases = ledgerResult.rows.filter((row) =>
+      row.type === "release"
+      && Number(row.parse_run_id) === Number(run.id)
+      && Number(row.org_id) === Number(run.org_id)
+      && Number(row.amount) === Number(run.credits_cost)
+      && row.description === linkedDescription
+      && row.reverses_ledger_id === null
+    );
+    const corrections = ledgerResult.rows.filter((row) =>
+      row.type === LEGACY_V1_DUPLICATE_RELEASE_CORRECTION_TYPE
+      && Number(row.parse_run_id) === Number(run.id)
+      && Number(row.org_id) === Number(run.org_id)
+      && Number(row.amount) === -Number(run.credits_cost)
+      && row.description === legacyV1DuplicateCorrectionDescription(run)
+      && row.reverses_ledger_id === null
+    );
+    const usageCorrections = ledgerResult.rows.filter((row) =>
+      row.type === LEGACY_V1_USAGE_CORRECTION_TYPE
+      && Number(row.parse_run_id) === Number(run.id)
+      && Number(row.org_id) === Number(run.org_id)
+      && Number(row.amount) === 0
+      && row.description === legacyV1UsageCorrectionDescription(run)
+      && row.reverses_ledger_id === null
+    );
+    const recognizedIds = new Set<number>([
+      Number(reservation.id),
+      ...exactReversals.map((row) => Number(row.id)),
+      ...rawReleases.map((row) => Number(row.id)),
+      ...linkedReleases.map((row) => Number(row.id)),
+      ...corrections.map((row) => Number(row.id)),
+      ...usageCorrections.map((row) => Number(row.id)),
+    ]);
+    const unrecognized = ledgerResult.rows.filter((row) => !recognizedIds.has(Number(row.id)));
+    if (unrecognized.length > 0) {
+      throw new LegacyV1FinancialDispositionBlockedError(run.id, "ambiguous ledger rows are linked to the run");
+    }
+    if (
+      exactReversals.length > 1
+      || rawReleases.length > 1
+      || linkedReleases.length > 1
+      || corrections.length > 1
+      || usageCorrections.length > 1
+    ) {
+      throw new LegacyV1FinancialDispositionBlockedError(run.id, "duplicate disposition receipts are ambiguous");
+    }
+
+    let mutated = false;
+    if (billingResult.rows.length > 0) {
+      if (
+        run.status !== "succeeded"
+        || billingResult.rows.length !== 1
+        || !isExactLegacyBillingReceipt(billingResult.rows[0], run)
+        || exactReversals.length > 0
+        || rawReleases.length > 0
+        || linkedReleases.length > 0
+        || corrections.length > 0
+        || usageCorrections.length > 0
+      ) {
+        throw new LegacyV1FinancialDispositionBlockedError(run.id, "billing receipt conflicts with terminal disposition");
+      }
+      // A matching legacy-v1 billing event is the historical success receipt.
+      // Keep the original reservation immutable; the gate recognizes its exact
+      // transaction-stable unbound evidence.
+      await client.query("ROLLBACK");
+      return "already_clear";
+    }
+
+    if (run.status === "succeeded") {
+      if (
+        exactReversals.length > 0
+        || rawReleases.length > 0
+        || linkedReleases.length > 0
+        || corrections.length > 0
+        || usageCorrections.length > 0
+      ) {
+        throw new LegacyV1FinancialDispositionBlockedError(run.id, "succeeded run has conflicting release evidence");
+      }
+      await assertLegacySucceededSessionIsDurableNonDelivery(client, run);
+      await insertLegacyReservationReversal(client, run, reservation, "failed");
+      const demoted = await client.query(
+        `UPDATE parse_runs
+         SET status = 'failed', result = NULL,
+             error_message = 'LEGACY_V1_NONDELIVERY_RECONCILED',
+             updated_at = CURRENT_TIMESTAMP
+         WHERE id = $1
+           AND status = 'succeeded'
+           AND request_fingerprint_sha256 IS NULL
+         RETURNING id`,
+        [run.id],
+      );
+      if (demoted.rows.length !== 1) {
+        throw new LegacyV1FinancialDispositionBlockedError(run.id, "succeeded-to-failed demotion CAS failed");
+      }
+      await client.query("COMMIT");
+      return "repaired";
+    }
+
+    if (exactReversals.length === 1) {
+      if (
+        rawReleases.length > 0
+        || linkedReleases.length > 0
+        || corrections.length > 0
+        || usageCorrections.length > 0
+      ) {
+        throw new LegacyV1FinancialDispositionBlockedError(run.id, "reversal conflicts with legacy release evidence");
+      }
+      await client.query("ROLLBACK");
+      return "already_clear";
+    }
+
+    if (rawReleases.length === 1 || linkedReleases.length === 1) {
+      const hasDuplicateReleasePair = rawReleases.length === 1 && linkedReleases.length === 1;
+      if (hasDuplicateReleasePair) {
+        if (usageCorrections.length > 0) {
+          throw new LegacyV1FinancialDispositionBlockedError(
+            run.id,
+            "duplicate-release pair conflicts with a usage-only correction",
+          );
+        }
+        if (corrections.length === 0) {
+          const correction = await client.query(
+            `INSERT INTO credits_ledger (
+               org_id, amount, type, description, parse_run_id
+             ) VALUES ($1, -$2::numeric, $3, $4, $5)
+             RETURNING id`,
+            [
+              run.org_id,
+              run.credits_cost,
+              LEGACY_V1_DUPLICATE_RELEASE_CORRECTION_TYPE,
+              legacyV1DuplicateCorrectionDescription(run),
+              run.id,
+            ],
+          );
+          if (correction.rows.length !== 1) {
+            throw new LegacyV1FinancialDispositionBlockedError(run.id, "duplicate-release correction insert failed");
+          }
+          mutated = true;
+        }
+      } else if (rawReleases.length === 1) {
+        if (corrections.length > 0 || usageCorrections.length > 0) {
+          throw new LegacyV1FinancialDispositionBlockedError(
+            run.id,
+            "raw release conflicts with a correction receipt",
+          );
+        }
+      } else {
+        if (corrections.length > 0) {
+          throw new LegacyV1FinancialDispositionBlockedError(
+            run.id,
+            "duplicate correction exists without the exact duplicate-release pair",
+          );
+        }
+        if (usageCorrections.length === 0) {
+          const usageRestored = await restoreLegacyMonthlyUsageForReservation(client, run, reservation);
+          if (usageRestored) {
+            const usageCorrection = await client.query(
+              `INSERT INTO credits_ledger (
+                 org_id, amount, type, description, parse_run_id
+               ) VALUES ($1, 0, $2, $3, $4)
+               RETURNING id`,
+              [
+                run.org_id,
+                LEGACY_V1_USAGE_CORRECTION_TYPE,
+                legacyV1UsageCorrectionDescription(run),
+                run.id,
+              ],
+            );
+            if (usageCorrection.rows.length !== 1) {
+              throw new LegacyV1FinancialDispositionBlockedError(run.id, "usage-correction receipt insert failed");
+            }
+            mutated = true;
+          }
+        }
+      }
+      // One exact historical release offsets the one exact reservation and is
+      // already net-zero. The duplicate pair is repaired append-only with one
+      // negative correction; monthly usage is deliberately untouched because
+      // the historical path decremented it only once.
+      if (mutated) await client.query("COMMIT");
+      else await client.query("ROLLBACK");
+      return mutated ? "repaired" : "already_clear";
+    }
+
+    if (corrections.length > 0 || usageCorrections.length > 0) {
+      throw new LegacyV1FinancialDispositionBlockedError(run.id, "correction exists without legacy release evidence");
+    }
+    await insertLegacyReservationReversal(client, run, reservation, run.status);
+    await client.query("COMMIT");
+    return "repaired";
+  } catch (error) {
+    await client.query("ROLLBACK").catch(() => undefined);
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+
+/**
+ * Reconciles only pre-cutover, NULL-fingerprint V1 rows whose original
+ * reservation is still unbound. Every mutation is fenced by the parse-run row
+ * lock and commits with its evidence receipt; ambiguous or recoverable rows are
+ * rolled back without mutation.
+ */
+export async function reconcileLegacyV1FinancialDispositions(options: {
+  cutoffDate?: Date;
+  limit?: number;
+  forceScan?: boolean;
+} = {}): Promise<LegacyV1FinancialReconcileResult> {
+  if (legacyV1FinancialReconciliationCompleted && options.forceScan !== true) {
+    return { examined: 0, repaired: 0, alreadyClear: 0, blocked: 0, errors: 0 };
+  }
+  const cutoffDate = options.cutoffDate
+    ? new Date(options.cutoffDate)
+    : new Date(LEGACY_V1_EXACT_BILLING_CUTOVER_ISO);
+  if (!Number.isFinite(cutoffDate.getTime())) {
+    throw new Error("[V1_LEGACY_FINANCIAL_CUTOFF_INVALID]");
+  }
+  const limit = Math.max(1, Math.min(options.limit ?? 10_000, 100_000));
+  const candidateProfiles = await pool.query<LegacyV1CandidateProfile>(
+    `SELECT pr.id,
+       pr.status,
+       (legacy_org.id IS NOT NULL) AS org_exists,
+       legacy_org.current_period_start,
+       legacy_reservation.reservation_count,
+       legacy_reservation.bound_reservation_count,
+       legacy_reservation.reservation_created_at,
+       legacy_billing.billing_count,
+       legacy_billing.exact_legacy_billing_count,
+       legacy_linked_ledger.linked_ledger_count,
+       legacy_disposition.raw_release_count,
+       legacy_disposition.linked_release_count,
+       legacy_disposition.reversal_count,
+       legacy_disposition.duplicate_correction_count,
+       legacy_disposition.usage_correction_count,
+       legacy_disposition.related_disposition_count
+     FROM parse_runs pr
+     LEFT JOIN organizations legacy_org ON legacy_org.id = pr.org_id
+     LEFT JOIN LATERAL (
+       SELECT
+         count(*)::int AS reservation_count,
+         count(*) FILTER (WHERE reservation.parse_run_id = pr.id)::int
+           AS bound_reservation_count,
+         min(reservation.id)::int AS reservation_id,
+         min(reservation.created_at) AS reservation_created_at
+       FROM credits_ledger reservation
+       WHERE (reservation.parse_run_id IS NULL OR reservation.parse_run_id = pr.id)
+         AND reservation.org_id = pr.org_id
+         AND reservation.type = 'reservation'
+         AND reservation.amount::numeric = -pr.credits_cost::numeric
+         AND reservation.description =
+           'Reserved for parse run (idempotency: ' || pr.idempotency_key || ')'
+         AND reservation.created_at = pr.created_at
+     ) legacy_reservation ON TRUE
+     LEFT JOIN LATERAL (
+       SELECT
+         count(*)::int AS billing_count,
+         count(*) FILTER (WHERE
+           be.org_id = pr.org_id
+           AND be.tier_id = pr.tier_id
+           AND be.credits_charged::numeric = pr.credits_cost::numeric
+           AND be.settlement_version = 'legacy-v1'
+           AND be.publication_id IS NULL
+           AND be.publication_body_sha256 IS NULL
+           AND be.request_fingerprint_sha256 IS NULL
+           AND be.reservation_ledger_id IS NULL
+         )::int AS exact_legacy_billing_count
+       FROM billing_events be
+       WHERE be.parse_run_id = pr.id
+     ) legacy_billing ON TRUE
+     LEFT JOIN LATERAL (
+       SELECT count(*)::int AS linked_ledger_count
+       FROM credits_ledger linked_ledger
+       WHERE linked_ledger.parse_run_id = pr.id
+     ) legacy_linked_ledger ON TRUE
+     LEFT JOIN LATERAL (
+       SELECT
+         count(*) FILTER (WHERE
+           ledger.type = 'release'
+           AND ledger.parse_run_id IS NULL
+           AND ledger.org_id = pr.org_id
+           AND ledger.amount::numeric = pr.credits_cost::numeric
+           AND ledger.description =
+             'Released for ' || pr.status || ' parse run ' || pr.id::text
+           AND ledger.reverses_ledger_id IS NULL
+         )::int AS raw_release_count,
+         count(*) FILTER (WHERE
+           ledger.type = 'release'
+           AND ledger.parse_run_id = pr.id
+           AND ledger.org_id = pr.org_id
+           AND ledger.amount::numeric = pr.credits_cost::numeric
+           AND ledger.description =
+             'Released credits for ' || pr.status || ' parse run ' || pr.id::text
+           AND ledger.reverses_ledger_id IS NULL
+         )::int AS linked_release_count,
+         count(*) FILTER (WHERE
+           ledger.type = 'reservation_reversal'
+           AND ledger.parse_run_id = pr.id
+           AND ledger.reverses_ledger_id = legacy_reservation.reservation_id
+           AND ledger.org_id = pr.org_id
+           AND ledger.amount::numeric = pr.credits_cost::numeric
+           AND ledger.description IN (
+             'Reversed legacy reservation for ' || pr.status || ' parse run ' || pr.id::text,
+             'Reversed reservation for ' || pr.status || ' parse run ' || pr.id::text
+           )
+         )::int AS reversal_count,
+         count(*) FILTER (WHERE
+           ledger.type = 'legacy_release_duplicate_correction'
+           AND ledger.parse_run_id = pr.id
+           AND ledger.org_id = pr.org_id
+           AND ledger.amount::numeric = -pr.credits_cost::numeric
+           AND ledger.description =
+             'Corrected duplicate legacy release for ' || pr.status || ' parse run ' || pr.id::text
+           AND ledger.reverses_ledger_id IS NULL
+         )::int AS duplicate_correction_count,
+         count(*) FILTER (WHERE
+           ledger.type = 'legacy_release_usage_correction'
+           AND ledger.parse_run_id = pr.id
+           AND ledger.org_id = pr.org_id
+           AND ledger.amount::numeric = 0
+           AND ledger.description =
+             'Corrected legacy release monthly usage for ' || pr.status || ' parse run ' || pr.id::text
+           AND ledger.reverses_ledger_id IS NULL
+         )::int AS usage_correction_count,
+         count(*)::int AS related_disposition_count
+       FROM credits_ledger ledger
+       WHERE (
+           ledger.type = 'release'
+           AND (
+             ledger.parse_run_id = pr.id
+             OR (
+               ledger.org_id = pr.org_id
+               AND ledger.description IN (
+                 'Released for ' || pr.status || ' parse run ' || pr.id::text,
+                 'Released credits for ' || pr.status || ' parse run ' || pr.id::text
+               )
+             )
+           )
+         )
+         OR (
+           ledger.type = 'reservation_reversal'
+           AND (
+             ledger.parse_run_id = pr.id
+             OR ledger.reverses_ledger_id = legacy_reservation.reservation_id
+           )
+         )
+         OR (
+           ledger.type IN (
+             'legacy_release_duplicate_correction',
+             'legacy_release_usage_correction'
+           )
+           AND ledger.parse_run_id = pr.id
+         )
+     ) legacy_disposition ON TRUE
+     WHERE pr.request_fingerprint_sha256 IS NULL
+       AND pr.created_at < $1
+       AND pr.status IN ('succeeded', 'failed', 'cancelled')
+     ORDER BY pr.id
+     LIMIT $2`,
+    [cutoffDate, limit + 1],
+  );
+  if (candidateProfiles.rows.length > limit) {
+    throw new Error(
+      `[V1_LEGACY_FINANCIAL_LIMIT_EXCEEDED] More than ${limit} candidate rows require one startup pass`,
+    );
+  }
+
+  const candidates = candidateProfiles.rows.filter(
+    (profile) => !legacyV1CandidateProfileIsClear(profile),
+  );
+
+  const result: LegacyV1FinancialReconcileResult = {
+    examined: candidateProfiles.rows.length,
+    repaired: 0,
+    alreadyClear: candidateProfiles.rows.length - candidates.length,
+    blocked: 0,
+    errors: 0,
+  };
+  for (const candidate of candidates) {
+    try {
+      const disposition = await reconcileOneLegacyV1FinancialDisposition(
+        Number(candidate.id),
+        cutoffDate,
+      );
+      if (disposition === "repaired") result.repaired += 1;
+      else if (disposition === "already_clear") result.alreadyClear += 1;
+    } catch (error) {
+      if (error instanceof LegacyV1FinancialDispositionBlockedError) {
+        result.blocked += 1;
+        console.error(error.message);
+      } else {
+        result.errors += 1;
+        console.error(
+          `[V1-LEGACY-FINANCIAL] Failed to reconcile parse run ${candidate.id}:`,
+          error,
+        );
+      }
+    }
+  }
+  if (result.blocked === 0 && result.errors === 0) {
+    // Current V1 creation always writes an exact fingerprint, so the historical
+    // pre-cutover set is immutable after a successful startup pass. Duplicate
+    // in-process invocations remain safe no-ops.
+    legacyV1FinancialReconciliationCompleted = true;
+  }
+  return result;
 }

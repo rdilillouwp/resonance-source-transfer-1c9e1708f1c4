@@ -121,6 +121,7 @@ describe("0104 exact V1 billing authority", () => {
     const downloadRoute = index.indexOf('app.get("/dl/bundle/:part"');
     const publicDebit = index.indexOf('"reconcilePublicRunDebitBindings"');
     const startup = index.indexOf("reconcileStaleV1ParseRuns({ startupSafeOnly: true, staleMinutes: 0 })");
+    const legacyFinancial = index.indexOf("reconcileLegacyV1FinancialDispositions()", startup);
     const listen = index.indexOf("httpServer.listen");
     const trafficReady = index.indexOf("bootReady = true", startup);
     const backgroundRelease = index.indexOf("signalBound()", startup);
@@ -133,6 +134,8 @@ describe("0104 exact V1 billing authority", () => {
     expect(startup).toBeGreaterThanOrEqual(0);
     expect(listen).toBeLessThan(publicDebit);
     expect(publicDebit).toBeLessThan(startup);
+    expect(legacyFinancial).toBeGreaterThan(startup);
+    expect(legacyFinancial).toBeLessThan(trafficReady);
     expect(startup).toBeLessThan(trafficReady);
     expect(trafficReady).toBeLessThan(backgroundRelease);
     expect(backgroundRelease).toBeLessThan(postDeployTrigger);
@@ -146,6 +149,9 @@ describe("0104 exact V1 billing authority", () => {
     expect(index.indexOf('return res.status(503).json({')).toBeLessThan(startup);
     expect(index).toContain("setInterval(() =>");
     expect(index).toContain("reconcileStaleV1ParseRuns().catch");
+    expect(index.match(/reconcileLegacyV1FinancialDispositions\(\)/g)).toHaveLength(1);
+    expect(index).toContain("result.blocked > 0 || result.errors > 0");
+    expect(index).toContain("[V1-LEGACY-FINANCIAL] Startup reconciliation failed — refusing to start");
     expect(index).toContain("v1ReconcileResult.errors > 0");
   });
 
@@ -199,6 +205,31 @@ describe("0104 exact V1 billing authority", () => {
     expect(release).toContain("s.output_status IN ('delivered', 'certified')");
     expect(release).toMatch(/count\(\*\) = 9 FROM information_schema\.columns[\s\S]*?phase_dispositions/);
     expect(release).toMatch(/count\(\*\) = 10 FROM information_schema\.columns[\s\S]*?v1_billing_columns/);
+  });
+
+  it("gates NULL-fingerprint rows by generation and accepts only exact net-zero legacy profiles", () => {
+    const release = source("scripts/release-gate.ts");
+    const legacyGate = release.slice(
+      release.indexOf("LEFT JOIN organizations legacy_org"),
+      release.indexOf(") AS v1_legacy_financial_dispositions_clear"),
+    );
+    expect(legacyGate).toContain("pr.created_at >= ${CUTOFF_DATE}");
+    expect(legacyGate).toContain("be.settlement_version = 'legacy-v1'");
+    expect(legacyGate).toContain("reservation.parse_run_id IS NULL OR reservation.parse_run_id = pr.id");
+    expect(legacyGate).toContain("reservation.created_at = pr.created_at");
+    expect(legacyGate).toContain("legacy_release_duplicate_correction");
+    expect(legacyGate).toContain("legacy_release_usage_correction");
+    expect(legacyGate).toContain("legacy_linked_ledger.linked_ledger_count <>");
+    expect(legacyGate).toContain("legacy_disposition.related_disposition_count = 3");
+    expect(legacyGate).toContain("legacy_org.current_period_start IS NOT NULL");
+    expect(legacyGate).toContain("legacy_reservation.reservation_created_at < legacy_org.current_period_start");
+
+    const exactGate = release.slice(
+      release.indexOf(") AS v1_exact_receipt_rows"),
+      release.indexOf(") AS v1_legacy_success_not_mislabeled_exact"),
+    );
+    expect(exactGate).toContain("request_fingerprint_sha256 ~ '^v1:[0-9a-f]{64}$'");
+    expect(exactGate).toContain("settlement_version = 'v1-exact-0104'");
   });
 
   it("never exposes vault tokens or a usable overage state in the public subscription UI", () => {

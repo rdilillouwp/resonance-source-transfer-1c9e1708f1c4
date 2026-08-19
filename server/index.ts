@@ -984,7 +984,10 @@ app.use((req, res, next) => {
   // Close the parse-run commit→dispatch crash window before accepting V1
   // traffic. The reconciler uses the same reservation/reversal/exact-receipt
   // authority as live finalization; failure to reconcile is a boot blocker.
-  const { reconcileStaleV1ParseRuns } = await import("./lib/v1-parse-run-billing");
+  const {
+    reconcileLegacyV1FinancialDispositions,
+    reconcileStaleV1ParseRuns,
+  } = await import("./lib/v1-parse-run-billing");
   const v1ReconcileResult = await withStartupRetry(
     "reconcileStaleV1ParseRuns",
     async () => {
@@ -1007,6 +1010,32 @@ app.use((req, res, next) => {
   }
   console.log(
     `[V1-RECONCILE] Startup pass complete: examined=${v1ReconcileResult.examined} settled=${v1ReconcileResult.settled} active=${v1ReconcileResult.active} errors=${v1ReconcileResult.errors}`,
+  );
+
+  // The pre-0104 writer committed the reservation before it knew the parse-run
+  // id. Reconcile only rows with exact historical evidence, while traffic is
+  // still gated, so missing refunds and the historical duplicate-release bug
+  // are repaired append-only before any V1 balance can be consumed.
+  const legacyV1FinancialResult = await withStartupRetry(
+    "reconcileLegacyV1FinancialDispositions",
+    async () => {
+      const result = await reconcileLegacyV1FinancialDispositions();
+      if (result.blocked > 0 || result.errors > 0) {
+        throw new Error(
+          `legacy V1 financial reconciliation blocked=${result.blocked} errors=${result.errors}`,
+        );
+      }
+      return result;
+    },
+  ).catch((err) => {
+    console.error(
+      `[V1-LEGACY-FINANCIAL] Startup reconciliation failed — refusing to start: ${err instanceof Error ? err.message : String(err)}`,
+    );
+    process.exit(1);
+    return null as never;
+  });
+  console.log(
+    `[V1-LEGACY-FINANCIAL] Startup pass complete: examined=${legacyV1FinancialResult.examined} repaired=${legacyV1FinancialResult.repaired} alreadyClear=${legacyV1FinancialResult.alreadyClear} blocked=${legacyV1FinancialResult.blocked} errors=${legacyV1FinancialResult.errors}`,
   );
 
   // All critical integrity and accounting checks have now succeeded. Release

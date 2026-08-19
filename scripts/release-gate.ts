@@ -939,50 +939,192 @@ async function checkAuthorityMigrationStructures(): Promise<boolean> {
         NOT EXISTS (
           SELECT 1
           FROM parse_runs pr
+          LEFT JOIN organizations legacy_org ON legacy_org.id = pr.org_id
+          LEFT JOIN LATERAL (
+            SELECT
+              count(*)::int AS reservation_count,
+              count(*) FILTER (WHERE reservation.parse_run_id = pr.id)::int
+                AS bound_reservation_count,
+              min(reservation.id)::int AS reservation_id,
+              min(reservation.created_at) AS reservation_created_at
+            FROM credits_ledger reservation
+            WHERE (reservation.parse_run_id IS NULL OR reservation.parse_run_id = pr.id)
+              AND reservation.org_id = pr.org_id
+              AND reservation.type = 'reservation'
+              AND reservation.amount::numeric = -pr.credits_cost::numeric
+              AND reservation.description =
+                'Reserved for parse run (idempotency: ' || pr.idempotency_key || ')'
+              AND reservation.created_at = pr.created_at
+          ) legacy_reservation ON TRUE
+          LEFT JOIN LATERAL (
+            SELECT
+              count(*)::int AS billing_count,
+              count(*) FILTER (WHERE
+                be.org_id = pr.org_id
+                AND be.tier_id = pr.tier_id
+                AND be.credits_charged::numeric = pr.credits_cost::numeric
+                AND be.settlement_version = 'legacy-v1'
+                AND be.publication_id IS NULL
+                AND be.publication_body_sha256 IS NULL
+                AND be.request_fingerprint_sha256 IS NULL
+                AND be.reservation_ledger_id IS NULL
+              )::int AS exact_legacy_billing_count
+            FROM billing_events be
+            WHERE be.parse_run_id = pr.id
+          ) legacy_billing ON TRUE
+          LEFT JOIN LATERAL (
+            SELECT count(*)::int AS linked_ledger_count
+            FROM credits_ledger linked_ledger
+            WHERE linked_ledger.parse_run_id = pr.id
+          ) legacy_linked_ledger ON TRUE
+          LEFT JOIN LATERAL (
+            SELECT
+              count(*) FILTER (WHERE
+                ledger.type = 'release'
+                AND ledger.parse_run_id IS NULL
+                AND ledger.org_id = pr.org_id
+                AND ledger.amount::numeric = pr.credits_cost::numeric
+                AND ledger.description =
+                  'Released for ' || pr.status || ' parse run ' || pr.id::text
+                AND ledger.reverses_ledger_id IS NULL
+              )::int AS raw_release_count,
+              count(*) FILTER (WHERE
+                ledger.type = 'release'
+                AND ledger.parse_run_id = pr.id
+                AND ledger.org_id = pr.org_id
+                AND ledger.amount::numeric = pr.credits_cost::numeric
+                AND ledger.description =
+                  'Released credits for ' || pr.status || ' parse run ' || pr.id::text
+                AND ledger.reverses_ledger_id IS NULL
+              )::int AS linked_release_count,
+              count(*) FILTER (WHERE
+                ledger.type = 'reservation_reversal'
+                AND ledger.parse_run_id = pr.id
+                AND ledger.reverses_ledger_id = legacy_reservation.reservation_id
+                AND ledger.org_id = pr.org_id
+                AND ledger.amount::numeric = pr.credits_cost::numeric
+                AND ledger.description IN (
+                  'Reversed legacy reservation for ' || pr.status || ' parse run ' || pr.id::text,
+                  'Reversed reservation for ' || pr.status || ' parse run ' || pr.id::text
+                )
+              )::int AS reversal_count,
+              count(*) FILTER (WHERE
+                ledger.type = 'legacy_release_duplicate_correction'
+                AND ledger.parse_run_id = pr.id
+                AND ledger.org_id = pr.org_id
+                AND ledger.amount::numeric = -pr.credits_cost::numeric
+                AND ledger.description =
+                  'Corrected duplicate legacy release for ' || pr.status || ' parse run ' || pr.id::text
+                AND ledger.reverses_ledger_id IS NULL
+              )::int AS duplicate_correction_count,
+              count(*) FILTER (WHERE
+                ledger.type = 'legacy_release_usage_correction'
+                AND ledger.parse_run_id = pr.id
+                AND ledger.org_id = pr.org_id
+                AND ledger.amount::numeric = 0
+                AND ledger.description =
+                  'Corrected legacy release monthly usage for ' || pr.status || ' parse run ' || pr.id::text
+                AND ledger.reverses_ledger_id IS NULL
+              )::int AS usage_correction_count,
+              count(*)::int AS related_disposition_count
+            FROM credits_ledger ledger
+            WHERE (
+                ledger.type = 'release'
+                AND (
+                  ledger.parse_run_id = pr.id
+                  OR (
+                    ledger.org_id = pr.org_id
+                    AND ledger.description IN (
+                      'Released for ' || pr.status || ' parse run ' || pr.id::text,
+                      'Released credits for ' || pr.status || ' parse run ' || pr.id::text
+                    )
+                  )
+                )
+              )
+              OR (
+                ledger.type = 'reservation_reversal'
+                AND (
+                  ledger.parse_run_id = pr.id
+                  OR ledger.reverses_ledger_id = legacy_reservation.reservation_id
+                )
+              )
+              OR (
+                ledger.type = 'legacy_release_duplicate_correction'
+                AND ledger.parse_run_id = pr.id
+              )
+              OR (
+                ledger.type = 'legacy_release_usage_correction'
+                AND ledger.parse_run_id = pr.id
+              )
+          ) legacy_disposition ON TRUE
           WHERE pr.request_fingerprint_sha256 IS NULL
             AND (
-              pr.status IN ('pending', 'running')
+              pr.created_at >= ${CUTOFF_DATE}
+              OR pr.status IN ('pending', 'running')
               OR pr.status NOT IN ('succeeded', 'failed', 'cancelled')
-              OR NOT EXISTS (
-                SELECT 1 FROM credits_ledger reservation
-                WHERE reservation.parse_run_id = pr.id
-                  AND reservation.org_id = pr.org_id
-                  AND reservation.type = 'reservation'
-                  AND reservation.amount::numeric = -pr.credits_cost::numeric
-              )
+              OR legacy_org.id IS NULL
+              OR legacy_reservation.reservation_count <> 1
+              OR legacy_linked_ledger.linked_ledger_count <>
+                legacy_reservation.bound_reservation_count
+                + legacy_disposition.linked_release_count
+                + legacy_disposition.reversal_count
+                + legacy_disposition.duplicate_correction_count
+                + legacy_disposition.usage_correction_count
               OR (
                 pr.status = 'succeeded'
                 AND (
-                  NOT EXISTS (
-                    SELECT 1 FROM billing_events be
-                    WHERE be.parse_run_id = pr.id
-                      AND be.org_id = pr.org_id
-                      AND be.tier_id = pr.tier_id
-                      AND be.credits_charged = pr.credits_cost
-                  )
-                  OR EXISTS (
-                    SELECT 1 FROM credits_ledger reversal
-                    JOIN credits_ledger target ON target.id = reversal.reverses_ledger_id
-                    WHERE target.parse_run_id = pr.id
-                      AND reversal.type = 'reservation_reversal'
-                  )
+                  legacy_billing.billing_count <> 1
+                  OR legacy_billing.exact_legacy_billing_count <> 1
+                  OR legacy_disposition.related_disposition_count <> 0
                 )
               )
               OR (
                 pr.status IN ('failed', 'cancelled')
                 AND (
-                  EXISTS (SELECT 1 FROM billing_events be WHERE be.parse_run_id = pr.id)
-                  OR NOT EXISTS (
-                    SELECT 1 FROM credits_ledger reversal
-                    JOIN credits_ledger target ON target.id = reversal.reverses_ledger_id
-                    WHERE target.parse_run_id = pr.id
-                      AND target.org_id = pr.org_id
-                      AND target.type = 'reservation'
-                      AND target.amount::numeric = -pr.credits_cost::numeric
-                      AND reversal.parse_run_id = pr.id
-                      AND reversal.org_id = pr.org_id
-                      AND reversal.type = 'reservation_reversal'
-                      AND reversal.amount::numeric = pr.credits_cost::numeric
+                  legacy_billing.billing_count <> 0
+                  OR NOT (
+                    (
+                      legacy_disposition.reversal_count = 1
+                      AND legacy_disposition.raw_release_count = 0
+                      AND legacy_disposition.linked_release_count = 0
+                      AND legacy_disposition.duplicate_correction_count = 0
+                      AND legacy_disposition.usage_correction_count = 0
+                      AND legacy_disposition.related_disposition_count = 1
+                    )
+                    OR (
+                      legacy_disposition.reversal_count = 0
+                      AND legacy_disposition.raw_release_count = 1
+                      AND legacy_disposition.linked_release_count = 0
+                      AND legacy_disposition.duplicate_correction_count = 0
+                      AND legacy_disposition.usage_correction_count = 0
+                      AND legacy_disposition.related_disposition_count = 1
+                    )
+                    OR (
+                      legacy_disposition.reversal_count = 0
+                      AND legacy_disposition.raw_release_count = 0
+                      AND legacy_disposition.linked_release_count = 1
+                      AND legacy_disposition.duplicate_correction_count = 0
+                      AND (
+                        (
+                          legacy_org.current_period_start IS NOT NULL
+                          AND legacy_reservation.reservation_created_at < legacy_org.current_period_start
+                          AND legacy_disposition.usage_correction_count = 0
+                          AND legacy_disposition.related_disposition_count = 1
+                        )
+                        OR (
+                          legacy_disposition.usage_correction_count = 1
+                          AND legacy_disposition.related_disposition_count = 2
+                        )
+                      )
+                    )
+                    OR (
+                      legacy_disposition.reversal_count = 0
+                      AND legacy_disposition.raw_release_count = 1
+                      AND legacy_disposition.linked_release_count = 1
+                      AND legacy_disposition.duplicate_correction_count = 1
+                      AND legacy_disposition.usage_correction_count = 0
+                      AND legacy_disposition.related_disposition_count = 3
+                    )
                   )
                 )
               )
