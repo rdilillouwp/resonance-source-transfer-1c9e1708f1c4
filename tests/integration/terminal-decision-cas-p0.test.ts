@@ -92,6 +92,15 @@ describe("P0 atomic terminal decision receipt", () => {
       terminalDecisionBodySha256: sha256(body),
     });
     expect(row?.terminalCommittedAt).toBeInstanceOf(Date);
+    expect(row?.outputFinalizationLedger).toMatchObject({
+      final_public_body_sha256: sha256(body),
+      final_public_body_len: body.length,
+      final_public_body_source: "publication_records.rendered_body",
+      publication_id: payload.canonicalPublicationDecisionId,
+      publication_state: "advisory",
+      publication_reason_code: "ADVISORY_PARTIAL_GROUNDING",
+      publication_ledger_sealed_at: row?.terminalCommittedAt?.toISOString(),
+    });
 
     const publication = await storage.getActivePublicationRecord(sessionId);
     expect(publication).toMatchObject({
@@ -111,11 +120,15 @@ describe("P0 atomic terminal decision receipt", () => {
 
     const first = await storage.persistTerminalTruthAtomic(winner);
     expect(first.disposition).toBe("committed");
-    const generationAfterFirst = (await storage.getSession(sessionId))?.routeExecutionGeneration;
+    const rowAfterFirst = await storage.getSession(sessionId);
+    const generationAfterFirst = rowAfterFirst?.routeExecutionGeneration;
+    const ledgerAfterFirst = rowAfterFirst?.outputFinalizationLedger;
 
     const replay = await storage.persistTerminalTruthAtomic(winner);
     expect(replay.disposition).toBe("already_committed_same_decision");
-    expect((await storage.getSession(sessionId))?.routeExecutionGeneration).toBe(generationAfterFirst);
+    const rowAfterReplay = await storage.getSession(sessionId);
+    expect(rowAfterReplay?.routeExecutionGeneration).toBe(generationAfterFirst);
+    expect(rowAfterReplay?.outputFinalizationLedger).toEqual(ledgerAfterFirst);
 
     const challengerBody = `Opposite recommendation. ${"Different analysis. ".repeat(55)}`;
     const conflict = await storage.persistTerminalTruthAtomic(

@@ -71,6 +71,28 @@ describe("publication writer retirement", () => {
     expect(source).not.toContain("publishAnswer");
   });
 
+  it("seals the immutable provenance receipt only inside terminal persistence", () => {
+    const storageSource = readFileSync(
+      new URL("../../../server/storage.ts", import.meta.url),
+      "utf8",
+    );
+    const start = storageSource.indexOf("async persistTerminalTruthAtomic(");
+    const end = storageSource.indexOf("async updateSessionExecutionPath(", start);
+    const terminalWriter = storageSource.slice(start, end);
+
+    const publicationInsert = terminalWriter.indexOf("tx.insert(publicationRecords)");
+    const ledgerSeal = terminalWriter.indexOf("final_public_body_sha256");
+    expect(start).toBeGreaterThanOrEqual(0);
+    expect(end).toBeGreaterThan(start);
+    expect(publicationInsert).toBeGreaterThanOrEqual(0);
+    expect(ledgerSeal).toBeGreaterThan(publicationInsert);
+    expect(terminalWriter).toContain("outputFinalizationLedger");
+    expect(terminalWriter).toContain("final_public_body_len: exactPublicBody.length");
+    expect(terminalWriter).toContain('"publication_records.rendered_body"');
+    expect(terminalWriter).toContain("publication_id: isDeliverablePublication ? decisionId : null");
+    expect(terminalWriter).toContain("publication_ledger_sealed_at: _terminalCommittedAt.toISOString()");
+  });
+
   it("concurrent readers return the same committed identity and exact bytes", async () => {
     const [first, second] = await Promise.all([
       publicationModule.publishFromSession(SESSION, "FIRST CALLER BYTES"),

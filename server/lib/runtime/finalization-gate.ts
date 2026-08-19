@@ -6781,10 +6781,10 @@ export async function applyFinalizationGate(
   // Task #2666 — Output finalization ledger.
   // Captures pre-gate and post-gate synthesis body SHA-256 hashes, advisory
   // recovery flag, and terminal outcome for every finalized session. The exact
-  // delivered-body hash is intentionally written later by publishFromSession,
-  // after the write-once publication row freezes the real public bytes.
-  // Fail-open here — publication itself will fail closed until its ledger seal
-  // succeeds, so a ledger problem cannot create authoritative mismatched bytes.
+  // delivered-body receipt is sealed atomically with the terminal tuple and
+  // write-once publication row by persistTerminalTruthAtomic; this later merge
+  // adds diagnostics only and cannot become a second publication authority.
+  // Fail-open here because the canonical receipt is already committed.
   try {
     const _preGateSynthBody = session?.synthesizedOutput ?? null;
     // Re-read to get the post-gate canonical body (may differ from pre-gate if

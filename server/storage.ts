@@ -6642,6 +6642,7 @@ export class DatabaseStorage implements IStorage {
           terminalDecisionBodySha256: sessions.terminalDecisionBodySha256,
           terminalCommittedAt: sessions.terminalCommittedAt,
           routeExecutionGeneration: sessions.routeExecutionGeneration,
+          outputFinalizationLedger: sessions.outputFinalizationLedger,
         })
         .from(sessions)
         .where(eq(sessions.id, payload.sessionId))
@@ -6956,6 +6957,36 @@ export class DatabaseStorage implements IStorage {
           `(publicationId=${activePublication.publicationId})`,
         );
       }
+
+      // ── Step 7 — immutable output-provenance receipt. ────────────
+      // Seal the exact public-body proof in the same transaction that owns the
+      // terminal tuple and publication record.  Request-time publication is a
+      // read-only projection and must never become a second ledger writer.
+      // Merging preserves any earlier synthesis/finalization diagnostics while
+      // binding the public hash, length, identity, and state to this commit.
+      const existingOutputLedger =
+        locked.outputFinalizationLedger !== null &&
+        typeof locked.outputFinalizationLedger === "object" &&
+        !Array.isArray(locked.outputFinalizationLedger)
+          ? locked.outputFinalizationLedger
+          : {};
+      await tx
+        .update(sessions)
+        .set({
+          outputFinalizationLedger: {
+            ...existingOutputLedger,
+            final_public_body_sha256: payload.selectedBodySha256,
+            final_public_body_len: exactPublicBody.length,
+            final_public_body_source: isDeliverablePublication
+              ? "publication_records.rendered_body"
+              : "canonical_non_delivery",
+            publication_id: isDeliverablePublication ? decisionId : null,
+            publication_ledger_sealed_at: _terminalCommittedAt.toISOString(),
+            "publication_state": payload.publicationState,
+            "publication_reason_code": payload.publicationReasonCode,
+          },
+        })
+        .where(eq(sessions.id, payload.sessionId));
 
       return {
         disposition: "committed",
