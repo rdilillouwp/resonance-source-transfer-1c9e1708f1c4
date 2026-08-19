@@ -17,6 +17,16 @@ scripts/
 # Benchmark run outputs
 benchmarks/
 
+# Downloaded evidence packages and workspace exports — retained locally,
+# but neither is required by the production application.
+downloads/
+export-package/
+attached_assets/
+.bundle_downloads/
+*.zip
+*.tar.gz
+*.bundle
+
 # Build cache / local tooling state
 .cache/
 .vite/
