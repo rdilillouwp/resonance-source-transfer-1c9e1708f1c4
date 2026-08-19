@@ -4485,3 +4485,10 @@ uri = "file://artifacts/incremental-after-577117839283-through-aaabea6f9175.bund
 type = "unspecified"
 title = "Incremental Git bundle after verified base"
 description = "Verified incremental bundle. Prerequisite: 5771178392833cf44d205a9143bf1817d7d6fb96. HEAD: aaabea6f9175fb2740ba35d94e2e8ca8f99c8c38. Tree: 0c90e938773eda2bd0f1ff00dbc52eeeb394756e. Size: 382,891 bytes."
+
+[[outputs]]
+id = "67_uB0VQ3dFmCj1PxcZPI"
+uri = "file://artifacts/incremental-git-bundle-after-577117839283-through-aaabea6f9175.zip"
+type = "unspecified"
+title = "ZIP of incremental Git bundle"
+description = "Contains only the original incremental Git bundle. Original and extracted-entry SHA-256: 86ba8d7482189ab0f78a78c0bf8d8a46993a33386cd8543bc78a23b7d079032b. Original and extracted-entry size: 382,891 bytes. Byte comparison: PASS. ZIP size: 383,165 bytes."
