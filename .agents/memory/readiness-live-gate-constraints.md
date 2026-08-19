@@ -1,23 +1,17 @@
 ---
 name: Readiness live gate constraints
-description: Why the canary and pilot live gates cannot complete in the dev shell environment, and how to work around them.
+description: How to interpret and safely run the managed live readiness gates when a full canary outlives normal shell limits.
 ---
 
 # Readiness live gate environment constraints
 
 ## Rule
-Session duration on the dev server is 8–15 minutes; the shell command timeout is 5 minutes. Background `nohup`+`disown` processes are unreliable (silent failure with empty logs). The `current-head-readiness` validation workflow cannot be reconfigured via `configureWorkflow` (validation workflows are locked). This means the formal canary manifest (`00_canary_manifest.json`) cannot be captured in a single session turn.
+Background `nohup`+`disown` processes are unreliable (silent failure with empty logs), so use the managed `current-head-readiness` workflow for a formal live canary. Its default decision-route prompt can create a 33-phase execution that remains liveness-healthy yet exceeds the canary's 75-minute absolute wall-clock ceiling. An absolute-wall timeout is a real readiness failure, never an approval.
 
-**Why:** The readiness canary script requires a live session to complete end-to-end, then verifies the output finalization ledger hash, audit trail, and model attribution before writing the manifest. A session takes 8–15 minutes — beyond the 5-minute shell ceiling.
+**Why:** The canary must reach a terminal publication before it can verify the finalization ledger hash, audit trail, and model attribution. Fresh phase heartbeats prove the process is alive; they do not prove it will finish in time. Extending or bypassing the ceiling would hide a release-blocking completion defect.
 
 **How to apply:**
-1. **Post-publish path**: Run `npm run readiness:canary` and `npm run readiness:pilot` against the production URL after publishing. Set `RESONANCE_BASE_URL=<production-url>`.
-2. **Dev path (partial)**: Sessions DO complete on the dev server (verified: sessions completed as `advisory` in Aug 2026 test). The workaround is to run the `current-head-readiness` workflow (managed by Replit, no timeout) which starts its own managed server and handles all gates. It will produce BLOCKED status for live gates if admin credentials aren't in the workflow env. To inject credentials without committing them, the workflow command must be updated to `RESONANCE_ADMIN_EMAIL=$ADMIN_EMAIL RESONANCE_ADMIN_PASSWORD=$ADMIN_PASSWORD npm run readiness:all` — but this requires updating the validation workflow, which `configureWorkflow` blocks.
-3. **Bypass the `configureWorkflow` block**: The validation workflow can only be updated by editing `.replit` directly via `verifyAndReplaceDotReplit`, then committing the change (so the tree stays clean for the readiness script).
-
-## Evidence from Aug 2026 run
-- Static gates: all PASS on HEAD `efd86f7ce`
-- Sessions DO complete as `advisory` on dev server
-- Canary: sessions created, completed, but manifest not written (process SIGHUP'd or shell timeout)
-- Pilot: manifest status `running`, 0 sessions submitted (possible invite-code or admin-auth gap in pilot script)
-- Admin email: `Rdilillo@me.com` (from shell env expansion in test run)
+1. Run the managed `current-head-readiness` workflow with the required injected admin credentials; it avoids ordinary shell limits and supplies its own isolated server.
+2. On a canary timeout, inspect the canary manifest for phase completion, liveness, terminal state, and publication state. Fix the execution/finalization path or make the canary's route practical; do not raise the timeout as a substitute.
+3. Treat `NOT_READY`, a missing deployment-approval receipt, or `release_gate: NOT_RUN` as a hard publishing block.
+4. After a managed run, restart the normal application workflow and confirm it reports that application traffic is enabled.
