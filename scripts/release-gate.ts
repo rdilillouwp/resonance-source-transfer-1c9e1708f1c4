@@ -1470,21 +1470,27 @@ async function checkTestSuite(): Promise<boolean> {
   console.log(`\n${CYAN}[P1-7]${RESET} Test suite...`);
   logSection("\n### Phase 1 Check 7: Test Suite");
 
-  const suites: Array<{ name: string; cmd: string; args: string[] }> = [
+  const suites: Array<{ name: string; cmd: string; args: string[]; timeoutMs: number }> = [
     {
       name: "verify-publication-invariant",
       cmd: "npx",
       args: ["tsx", "scripts/post-deploy-null-terminal-audit.ts"],
+      timeoutMs: 2 * 60_000,
     },
     {
       name: "test:contracts",
       cmd: "npx",
       args: ["vitest", "run", "--config", "vitest.contracts.config.ts"],
+      timeoutMs: 5 * 60_000,
     },
     {
       name: "test:unit",
       cmd: "npx",
       args: ["vitest", "run", "--config", "vitest.unit.config.ts"],
+      // The full suite currently takes about seven minutes in the release
+      // environment. Preserve a hard ceiling, but do not kill healthy work at
+      // the old two-minute one-size-fits-all limit.
+      timeoutMs: 15 * 60_000,
     },
   ];
 
@@ -1501,7 +1507,7 @@ async function checkTestSuite(): Promise<boolean> {
       const result = await execFileAsync(suite.cmd, suite.args, {
         cwd: ROOT,
         maxBuffer: 10_000_000,
-        timeout: 120_000,
+        timeout: suite.timeoutMs,
         env: { ...process.env, CI: "1", FORCE_COLOR: "0" },
       });
       const durationMs = Date.now() - start;

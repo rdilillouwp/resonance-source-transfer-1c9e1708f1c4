@@ -40,6 +40,11 @@ import {
   observeFinalizationLivelock,
   type FinalizationLivelockState,
 } from "./finalization-livelock-detector";
+import {
+  assessCanaryCompletionBudget,
+  DEFAULT_CURRENT_HEAD_CANARY_PROMPT,
+  type CanaryCompletionBudgetAssessment,
+} from "./canary-completion-budget";
 
 interface LoginResponse {
   requires2FA?: boolean;
@@ -157,8 +162,10 @@ const password = requireEnv("RESONANCE_ADMIN_PASSWORD");
 const totpCode = process.env.RESONANCE_ADMIN_TOTP_CODE?.trim() || undefined;
 const provider = process.env.RESONANCE_CANARY_PROVIDER?.trim() || "openai";
 const model = process.env.RESONANCE_CANARY_MODEL?.trim() || undefined;
-const canaryPrompt = process.env.RESONANCE_CANARY_PROMPT ??
-  "I need to decide whether to renew a vendor contract this week. The renewal saves $18,000 per year, but the vendor has missed two support SLAs. Give me a direct recommendation, the key tradeoff, what evidence would change it, and do not claim you contacted or verified anything live.";
+// Keep the release canary a deterministic end-to-end smoke probe. Broad route
+// coverage belongs in the separately authorized readiness pilot; operators may
+// still opt into another canary prompt explicitly.
+const canaryPrompt = process.env.RESONANCE_CANARY_PROMPT ?? DEFAULT_CURRENT_HEAD_CANARY_PROMPT;
 const canaryPromptSha256 = sha256Text(canaryPrompt);
 // Heartbeats diagnose stalls but may themselves be emitted by a wedged loop.
 // Therefore every canary also has an absolute, operator-configurable ceiling.
@@ -169,6 +176,7 @@ const pollMs = Number(process.env.RESONANCE_CANARY_POLL_MS ?? 2_000);
 const bootTimeoutMs = Number(process.env.RESONANCE_CANARY_BOOT_TIMEOUT_MS ?? 120_000);
 const finalizationLivelockTimeoutMs = Number(process.env.RESONANCE_CANARY_FINALIZATION_LIVELOCK_MS ?? 90_000);
 const finalizationLivelockMinimumObservations = Number(process.env.RESONANCE_CANARY_FINALIZATION_LIVELOCK_POLLS ?? 6);
+const finalizationReserveMs = Number(process.env.RESONANCE_CANARY_FINALIZATION_RESERVE_MS ?? 5 * 60_000);
 if (!Number.isFinite(stallTimeoutMs) || stallTimeoutMs <= 0) throw new Error("RESONANCE_CANARY_STALL_TIMEOUT_MS must be > 0");
 if (!Number.isFinite(absoluteWallTimeoutMs) || absoluteWallTimeoutMs <= 0) throw new Error("RESONANCE_CANARY_TIMEOUT_MS must be > 0");
 if (!Number.isFinite(livenessPollMs) || livenessPollMs <= 0) throw new Error("RESONANCE_CANARY_LIVENESS_POLL_MS must be > 0");
@@ -176,6 +184,7 @@ if (!Number.isFinite(pollMs) || pollMs <= 0) throw new Error("RESONANCE_CANARY_P
 if (!Number.isFinite(bootTimeoutMs) || bootTimeoutMs <= 0) throw new Error("RESONANCE_CANARY_BOOT_TIMEOUT_MS must be > 0");
 if (!Number.isFinite(finalizationLivelockTimeoutMs) || finalizationLivelockTimeoutMs <= 0) throw new Error("RESONANCE_CANARY_FINALIZATION_LIVELOCK_MS must be > 0");
 if (!Number.isFinite(finalizationLivelockMinimumObservations) || finalizationLivelockMinimumObservations < 2) throw new Error("RESONANCE_CANARY_FINALIZATION_LIVELOCK_POLLS must be >= 2");
+if (!Number.isFinite(finalizationReserveMs) || finalizationReserveMs < 0) throw new Error("RESONANCE_CANARY_FINALIZATION_RESERVE_MS must be >= 0");
 
 // When invoked from the readiness orchestrator (RESONANCE_ALLOW_DIRTY=1), skip
 // the clean-tree check — the orchestrator already validated the tree at startup.
@@ -196,6 +205,12 @@ let finalPoll: PollResponse | null = null;
 let failure: string | null = null;
 let reusedInterruptedSession = false;
 let lastObserverLivenessAt: string | null = null;
+let csrfToken: string | null = null;
+let userCookieHeader: string | null = null;
+let deadlineFeasibility: CanaryCompletionBudgetAssessment | null = null;
+let cleanupAttempted = false;
+let cleanupSucceeded = false;
+let cleanupFailure: string | null = null;
 let phasePassedCount = 0;
 let collectiveAccounting: CollectiveCanaryAccounting | null = null;
 let phaseExecutorPassedCount = 0;
@@ -305,7 +320,7 @@ try {
   }
 
   const csrfCookieHeader = cookieHeaderFromSetCookies(health.setCookies);
-  const csrfToken = readCookie(csrfCookieHeader, "resonance_csrf");
+  csrfToken = readCookie(csrfCookieHeader, "resonance_csrf");
   if (!csrfToken) throw new Error("Health bootstrap returned no resonance_csrf cookie");
 
   // Exercise the same invite-code authenticated public path used by a normal
@@ -325,7 +340,7 @@ try {
   recordHttp("invite_redeem", redeem);
   writeResponse("02_invite_redeem_response.json", redeem.text);
   if (!redeem.ok) throw new Error(`Invite authentication failed with HTTP ${redeem.status}`);
-  const userCookieHeader = mergeCookieHeaders(
+  userCookieHeader = mergeCookieHeaders(
     csrfCookieHeader,
     cookieHeaderFromSetCookies(redeem.setCookies),
   );
@@ -554,6 +569,24 @@ try {
             );
           }
           if (lastLiveness && lastLiveness.ageMs <= stallTimeoutMs) {
+            deadlineFeasibility = assessCanaryCompletionBudget({
+              elapsedMs: Date.now() - pollingStartedAtMs,
+              absoluteWallTimeoutMs,
+              plannedPhaseCount: _phaseRoute?.length ?? 0,
+              completedPhaseCount: _completedIds?.length ?? 0,
+              livenessFresh: true,
+              finalizationReserveMs,
+            });
+            if (!deadlineFeasibility.feasible) {
+              throw new Error(
+                `CANARY_COMPLETION_BUDGET_EXHAUSTED session=${sessionId} ` +
+                `completed=${deadlineFeasibility.completedPhaseCount}/${deadlineFeasibility.plannedPhaseCount} ` +
+                `elapsed_ms=${deadlineFeasibility.elapsedMs} ` +
+                `projected_remaining_ms=${deadlineFeasibility.projectedRemainingMs} ` +
+                `remaining_wall_ms=${deadlineFeasibility.remainingWallMs} ` +
+                `absolute_ceiling_ms=${absoluteWallTimeoutMs}`,
+              );
+            }
             lastFreshLivenessObservedAtMs = Date.now();
             lastObserverLivenessAt = lastLiveness.at;
             await updateCurrentHeadCanaryObserver({
@@ -573,6 +606,9 @@ try {
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error);
         if (message.startsWith("FINALIZATION_LIVELOCK ")) {
+          throw error;
+        }
+        if (message.startsWith("CANARY_COMPLETION_BUDGET_EXHAUSTED ")) {
           throw error;
         }
         lastLivenessHttpFailure = message;
@@ -779,7 +815,33 @@ try {
   };
 } catch (error) {
   failure = error instanceof Error ? error.stack ?? error.message : String(error);
-  if (sessionId !== null && !TERMINAL_PUBLICATION_STATES.has(finalPoll?.publicationState ?? "")) {
+  if (
+    sessionId !== null &&
+    userCookieHeader &&
+    csrfToken &&
+    !TERMINAL_ENDPOINT_STATES.has(finalPoll?.endpointState ?? "")
+  ) {
+    cleanupAttempted = true;
+    try {
+      const stop = await fetchJson(`${baseUrl}/api/public/sessions/${sessionId}/stop`, {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          "x-csrf-token": csrfToken,
+          cookie: userCookieHeader,
+          "x-readiness-run-id": runId,
+        },
+        body: JSON.stringify({ reason: "readiness_canary_failed" }),
+      }, 60_000);
+      recordHttp("failure_cleanup_stop", stop);
+      writeResponse("09_failure_cleanup_stop.json", stop.text);
+      cleanupSucceeded = stop.ok;
+      if (!stop.ok) cleanupFailure = `HTTP ${stop.status}: ${stop.text.slice(0, 500)}`;
+    } catch (cleanupError) {
+      cleanupFailure = cleanupError instanceof Error ? cleanupError.message : String(cleanupError);
+    }
+  }
+  if (sessionId !== null) {
     try {
       await updateCurrentHeadCanaryObserver({
         head: provenance.head,
@@ -790,8 +852,8 @@ try {
         runId,
         requestId,
         lastObservedLivenessAt: lastObserverLivenessAt,
-        terminal: false,
-        lastFailure: failure,
+        terminal: cleanupSucceeded || TERMINAL_ENDPOINT_STATES.has(finalPoll?.endpointState ?? ""),
+        lastFailure: cleanupFailure ? `${failure}\nCleanup failed: ${cleanupFailure}` : failure,
       });
     } catch { /* preserve original failure */ }
   }
@@ -820,6 +882,12 @@ const manifest = {
   session_id: sessionId,
   observer_reused_existing_session: reusedInterruptedSession,
   prompt_sha256: canaryPromptSha256,
+  completion_budget: deadlineFeasibility,
+  failure_cleanup: {
+    attempted: cleanupAttempted,
+    succeeded: cleanupSucceeded,
+    error: cleanupFailure,
+  },
   endpoint_state: finalPoll?.endpointState ?? null,
   publication_state: finalPoll?.publicationState ?? null,
   publication_id: finalPoll?.publication?.publicationId ?? null,

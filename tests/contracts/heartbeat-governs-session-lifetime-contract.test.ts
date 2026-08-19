@@ -11,6 +11,8 @@ describe("heartbeat-governed session lifetime contract", () => {
     expect(source).toContain("RESONANCE_CANARY_STALL_TIMEOUT_MS");
     expect(source).toContain("RESONANCE_CANARY_TIMEOUT_MS");
     expect(source).toContain("CANARY_ABSOLUTE_WALL_TIMEOUT");
+    expect(source).toContain("CANARY_COMPLETION_BUDGET_EXHAUSTED");
+    expect(source).toContain("/api/public/sessions/${sessionId}/stop");
     expect(source).toContain("/phase-models");
     expect(source).toContain("independent failure criteria");
     expect(source).not.toContain("Total wall-clock runtime is not a failure criterion");
