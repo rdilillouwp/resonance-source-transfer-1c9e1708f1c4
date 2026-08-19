@@ -34,4 +34,13 @@ describe("P0 deployment approval wiring", () => {
     expect(source).toContain("CANARY_ABSOLUTE_WALL_TIMEOUT");
     expect(source).not.toContain("Total wall-clock runtime is not a failure criterion");
   });
+
+  it("never runs database-mutating suites through the live readiness connection", () => {
+    const source = read("scripts/readiness/run-current-head-readiness.ts");
+    expect(source).not.toContain('id: "integration_tests"');
+    expect(source).not.toContain('id: "quality_gate_persistence"');
+    expect(source).toContain("must only");
+    expect(source).toContain("disposable test database");
+    expect(source).toContain("authenticated canary and release gate");
+  });
 });

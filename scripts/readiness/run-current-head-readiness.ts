@@ -264,8 +264,10 @@ const gates: GateDefinition[] = [
   { id: "build", argv: ["npm", "run", "build"], timeoutMs: 30 * 60_000, required: true },
   { id: "unit_tests", argv: ["npm", "run", "test:unit"], timeoutMs: 60 * 60_000, required: true },
   { id: "contract_tests", argv: ["npm", "run", "test:contracts"], timeoutMs: 45 * 60_000, required: true },
-  { id: "integration_tests", argv: ["npm", "run", "test:integration"], timeoutMs: 90 * 60_000, required: true },
-  { id: "quality_gate_persistence", argv: ["npm", "run", "test:quality-gate:persistence"], timeoutMs: 30 * 60_000, required: true },
+  // These suites perform INSERT/UPDATE/DELETE/ALTER operations and must only
+  // run against a disposable test database. Current-head readiness inherits
+  // the live deployment DATABASE_URL so it deliberately excludes them; the
+  // authenticated canary and release gate exercise the live system instead.
   {
     id: "scoring_authority_smoke",
     argv: ["npm", "exec", "--", "vitest", "run", "tests/unit/benchmark-scoring-authority.test.ts", "--config", "vitest.unit.config.ts"],

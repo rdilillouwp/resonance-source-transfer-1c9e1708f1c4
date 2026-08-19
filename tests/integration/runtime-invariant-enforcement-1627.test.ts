@@ -1220,6 +1220,23 @@ describe("Cross-cutting: null-zombie scanner repair [INV-A, INV-D]", () => {
     // INV-A + INV-D: after repair, row must be terminal-coherent
     await assertTerminalCoherence(sessionId);
 
+    // The constraint was restored NOT VALID so the deliberately invalid row
+    // could be repaired. Revalidate it before leaving the test; otherwise a
+    // successful integration run silently weakens the database for every
+    // subsequent startup and canary.
+    await db.execute(
+      sql`ALTER TABLE sessions VALIDATE CONSTRAINT sessions_terminal_publication_state_not_null`,
+    );
+
+    const validation = await db.execute(sql`
+      SELECT convalidated
+      FROM pg_constraint
+      WHERE conrelid = 'sessions'::regclass
+        AND conname = 'sessions_terminal_publication_state_not_null'
+    `);
+    expect(validation.rows).toHaveLength(1);
+    expect(validation.rows[0]?.convalidated).toBe(true);
+
     const after = await getSessionRow(sessionId);
     expect(after?.publicationState).toBe("certified");
     expect(after?.status).toBe("completed");
