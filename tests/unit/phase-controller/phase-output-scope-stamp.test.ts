@@ -33,6 +33,13 @@ describe("phaseOut recovery artifact scope contract", () => {
       auditLogger.indexOf("return true;", auditLogger.indexOf("Task #2676 Fix C")),
     );
     expect(stampBlock).toContain("updateExecutionAdaptiveIntelligenceFieldIfGenerationMatches");
+    expect(stampBlock).toContain("await storage.updateExecutionAdaptiveIntelligenceFieldIfGenerationMatches");
+    expect(stampBlock).not.toContain(").then((written)");
     expect(stampBlock).not.toContain("updateSessionAdaptiveIntelligence(sessionId");
+    expect(
+      auditLogger.indexOf("await storage.updateExecutionAdaptiveIntelligenceFieldIfGenerationMatches"),
+    ).toBeLessThan(
+      auditLogger.indexOf("await storage.createAuditLogIfGenerationMatches"),
+    );
   });
 });

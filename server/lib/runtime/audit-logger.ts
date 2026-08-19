@@ -575,6 +575,59 @@ export async function logPhaseExecution(
     },
   };
 
+  // ── Task #2676 Fix C — per-phase artifact stamp for CPA advisory recovery ──
+  //
+  // When synthesis fails (throws, empty body, malformed, canned), ai.artifactGraph
+  // is never stamped because the stamp happens inside the synthesis success block.
+  // This leaves verifiedPhaseArtifactIds empty and forces CPA Step 6 (runtime_failure)
+  // even when substantive phase outputs exist.
+  //
+  // The generation-fenced phaseOut body must commit BEFORE the authoritative
+  // phase_passed audit row. Terminalization treats that row as a settlement signal,
+  // so publishing it first would create a cross-process window in which CPA sees a
+  // passed phase but not the recovery bytes. If the later audit fence loses, the
+  // unmatched stamp is harmless because canonical phase-disposition authority never
+  // admits it. This block intentionally covers only the standard live-execution path.
+  if (
+    _lgAction === "phase_passed" &&
+    _lgSynthesisEligible &&
+    typeof result.output === "string" &&
+    result.output.length >= 100 &&
+    typeof capturedGeneration === "number" &&
+    typeof phaseAttemptId === "string" &&
+    phaseAttemptId.length > 0 &&
+    typeof planId === "string" &&
+    planId.length > 0 &&
+    typeof planRevision === "number" &&
+    Number.isInteger(planRevision) &&
+    planRevision > 0
+  ) {
+    const _fixCKey = `phaseOut_${result.phaseId}`;
+    const _fixCEntry: Record<string, unknown> = {
+      content: result.output.slice(0, 12000), // 12 KiB cap; advisory bodies don't need full text
+      synthesisEligible: true,
+      executionRunId: executionRunId ?? null,
+      phaseAttemptId,
+      planId,
+      planRevision,
+      routeExecutionGeneration: capturedGeneration,
+      length: result.output.length,
+      capturedAt: Date.now(),
+    };
+    const _fixCWritten = await storage.updateExecutionAdaptiveIntelligenceFieldIfGenerationMatches(
+      sessionId,
+      capturedGeneration,
+      _fixCKey,
+      _fixCEntry,
+    );
+    if (!_fixCWritten) {
+      console.warn(
+        `[FIX-C] Session ${sessionId}: skipped stale phaseOut stamp for ${result.phaseId}`,
+      );
+      return false;
+    }
+  }
+
   if (capturedGeneration !== undefined && _lgAction === "phase_passed") {
     // Atomic conditional write: check + insert in a single CTE SQL.
     const { written } = await storage.createAuditLogIfGenerationMatches(
@@ -663,66 +716,6 @@ export async function logPhaseExecution(
     // Analysis pipeline (emergence, cross-run, resonance) is now triggered by the sequencer
     // completion path in routes.ts to ensure it runs for ALL completed sessions, not just
     // those where phase_24 specifically passes.
-  }
-
-  // ── Task #2676 Fix C — per-phase artifact stamp for CPA advisory recovery ──
-  //
-  // When synthesis fails (throws, empty body, malformed, canned), ai.artifactGraph
-  // is never stamped because the stamp happens inside the synthesis success block.
-  // This leaves verifiedPhaseArtifactIds empty and forces CPA Step 6 (runtime_failure)
-  // even when substantive phase outputs exist.
-  //
-  // Fix: after every eligible phase_passed, stamp the output under a dedicated
-  // per-phase top-level key (phaseOut_{phaseId}) in adaptive_intelligence. Keys
-  // are per-phaseId so concurrent phase writes never overwrite each other — JSONB
-  // merge replaces only the named key, leaving all others intact. Fire-and-forget:
-  // synthesis success already stamps the full artifactGraph which supersedes these
-  // entries for normal sessions. buildTerminalDecisionEvidenceFromSession reads
-  // these keys and injects phase_output candidates when no graph artifacts exist.
-  if (
-    _lgAction === "phase_passed" &&
-    _lgSynthesisEligible &&
-    typeof result.output === "string" &&
-    result.output.length >= 100 &&
-    typeof capturedGeneration === "number" &&
-    typeof phaseAttemptId === "string" &&
-    phaseAttemptId.length > 0 &&
-    typeof planId === "string" &&
-    planId.length > 0 &&
-    typeof planRevision === "number" &&
-    Number.isInteger(planRevision) &&
-    planRevision > 0
-  ) {
-    const _fixCKey = `phaseOut_${result.phaseId}`;
-    const _fixCEntry: Record<string, unknown> = {
-      content: result.output.slice(0, 12000), // 12 KiB cap; advisory bodies don't need full text
-      synthesisEligible: true,
-      executionRunId: executionRunId ?? null,
-      phaseAttemptId,
-      planId,
-      planRevision,
-      routeExecutionGeneration: capturedGeneration,
-      length: result.output.length,
-      capturedAt: Date.now(),
-    };
-    // Use a generation-fenced JSONB field write. A terminal commit advances
-    // routeExecutionGeneration in the same transaction, so a late phase can no
-    // longer stamp an advisory-recovery artifact after the ticket is closed.
-    storage.updateExecutionAdaptiveIntelligenceFieldIfGenerationMatches(
-      sessionId,
-      capturedGeneration,
-      _fixCKey,
-      _fixCEntry,
-    ).then((written) => {
-      if (!written) {
-        console.warn(
-          `[FIX-C] Session ${sessionId}: skipped stale phaseOut stamp for ${result.phaseId}`,
-        );
-      }
-    }).catch((e: unknown) => console.warn(
-      `[FIX-C] Session ${sessionId}: phaseOut stamp failed for ${result.phaseId}:`,
-      e instanceof Error ? e.message : String(e),
-    ));
   }
 
   return true;
