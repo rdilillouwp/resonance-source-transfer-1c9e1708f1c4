@@ -969,6 +969,11 @@ export function resolveCanonicalFinalPublicAnswer(params: {
   }
 
   // 3. Withhold message — safe, user-facing, no internal content
+  authorizeAnswerDiscard(
+    "no_viable_candidate",
+    "phase-controller:resolve-canonical-final-public-answer-withhold",
+    "legacy resolver exhausted: synthesized output and public decision output were absent or rejected",
+  );
   return {
     finalPublicAnswer: PLAIN_LANGUAGE_WITHHOLD_MESSAGE,
     finalPublicAnswerSource: "withhold_message",
