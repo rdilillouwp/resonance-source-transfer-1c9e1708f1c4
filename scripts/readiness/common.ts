@@ -1,9 +1,12 @@
 import { createHash } from "node:crypto";
 import { execFileSync, spawnSync } from "node:child_process";
 import {
+  closeSync,
   existsSync,
   mkdirSync,
+  openSync,
   readFileSync,
+  readSync,
   renameSync,
   statSync,
   writeFileSync,
@@ -91,7 +94,80 @@ export function sha256Text(text: string): string {
 }
 
 export function sha256File(filePath: string): string {
-  return createHash("sha256").update(readFileSync(filePath)).digest("hex");
+  const digest = createHash("sha256");
+  const buffer = Buffer.allocUnsafe(8 * 1024 * 1024);
+  const descriptor = openSync(filePath, "r");
+  try {
+    let bytesRead = 0;
+    while ((bytesRead = readSync(descriptor, buffer, 0, buffer.length, null)) > 0) {
+      digest.update(bytesRead === buffer.length ? buffer : buffer.subarray(0, bytesRead));
+    }
+  } finally {
+    closeSync(descriptor);
+  }
+  return digest.digest("hex");
+}
+
+/**
+ * Repository roots that hold generated/archived evidence or bulk downloads,
+ * never executable source code. A source snapshot remains bound to the exact
+ * HEAD/tree while omitting these recursively self-referential payloads.
+ */
+export const SOURCE_ARCHIVE_EXCLUDED_PREFIXES = [
+  "artifacts",
+  "downloads",
+  "reports",
+] as const;
+
+export function sourceArchivePathspecs(): string[] {
+  return [
+    ".",
+    ...SOURCE_ARCHIVE_EXCLUDED_PREFIXES.map((prefix) => `:(exclude)${prefix}`),
+  ];
+}
+
+export interface ExcludedGitTreeEntry {
+  path: string;
+  mode: string;
+  blob: string;
+  size_bytes: number;
+}
+
+/** Exact tracked payload provenance for roots omitted from the source-code zip. */
+export function excludedGitTreeEntries(
+  cwd: string,
+  revision: string,
+  prefixes: readonly string[] = SOURCE_ARCHIVE_EXCLUDED_PREFIXES,
+): ExcludedGitTreeEntry[] {
+  const output = execFileSync(
+    "git",
+    ["ls-tree", "-r", "-l", "-z", revision, "--", ...prefixes],
+    { cwd, maxBuffer: 256 * 1024 * 1024 },
+  ).toString("utf8");
+
+  return output.split("\0").filter(Boolean).map((record) => {
+    const tab = record.indexOf("\t");
+    if (tab < 0) throw new Error(`Malformed git ls-tree record: ${JSON.stringify(record)}`);
+    const metadata = record.slice(0, tab);
+    const filePath = record.slice(tab + 1);
+    const match = /^(\d{6}) blob ([0-9a-f]+)\s+(\d+)$/.exec(metadata);
+    if (!match) {
+      throw new Error(`Excluded source-snapshot entry is not a sized blob: ${JSON.stringify(record)}`);
+    }
+    if (!prefixes.some((prefix) => filePath === prefix || filePath.startsWith(`${prefix}/`))) {
+      throw new Error(`Excluded source-snapshot path escaped its declared roots: ${filePath}`);
+    }
+    const sizeBytes = Number(match[3]);
+    if (!Number.isSafeInteger(sizeBytes) || sizeBytes < 0) {
+      throw new Error(`Invalid excluded source-snapshot blob size: ${JSON.stringify(record)}`);
+    }
+    return {
+      path: filePath,
+      mode: match[1],
+      blob: match[2],
+      size_bytes: sizeBytes,
+    };
+  });
 }
 
 function gitText(args: string[], cwd: string): string {
