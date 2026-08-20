@@ -7,7 +7,7 @@ export const DEPLOYMENT_APPROVAL_DECISION = "APPROVED_FOR_DEPLOY_BUILD" as const
 export const DEFAULT_DEPLOYMENT_APPROVAL_MAX_AGE_MS = 6 * 60 * 60_000;
 export const DEFAULT_VALIDATED_CANARY_MAX_AGE_MS = 6 * 60 * 60_000;
 export const DEFAULT_DEPLOYMENT_APPROVAL_RECEIPT_PATH =
-  "artifacts/readiness/CURRENT_DEPLOYMENT_APPROVAL.json";
+  ".local/readiness/CURRENT_DEPLOYMENT_APPROVAL.json";
 
 export interface DeploymentApprovalReceiptPayload {
   schema_version: typeof DEPLOYMENT_APPROVAL_SCHEMA_VERSION;

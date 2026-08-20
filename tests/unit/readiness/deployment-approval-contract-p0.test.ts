@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   assessDeploymentApprovalReceipt,
   createDeploymentApprovalReceipt,
+  DEFAULT_DEPLOYMENT_APPROVAL_RECEIPT_PATH,
   deploymentApprovalPayloadSha256,
   releaseGateOutputIsAuthoritativePass,
   type DeploymentApprovalReceipt,
@@ -92,6 +93,11 @@ function assess(
 }
 
 describe("P0 deployment approval authority", () => {
+  it("stores the default approval receipt in private readiness storage", () => {
+    expect(DEFAULT_DEPLOYMENT_APPROVAL_RECEIPT_PATH)
+      .toBe(".local/readiness/CURRENT_DEPLOYMENT_APPROVAL.json");
+  });
+
   it("accepts only the full RELEASE_READY release-gate verdict", () => {
     expect(releaseGateOutputIsAuthoritativePass(0, "\u001b[32m VERDICT: RELEASE_READY\u001b[0m\n", "")).toBe(true);
     expect(releaseGateOutputIsAuthoritativePass(0, "VERDICT: RELEASE_READY_WITH_LIMITATIONS\n", "")).toBe(false);

@@ -193,7 +193,7 @@ const _allowDirtyCanary = process.env.RESONANCE_ALLOW_DIRTY === "1";
 const provenance = _allowDirtyCanary ? getGitProvenance() : requireCleanGit(getGitProvenance());
 const runId = `canary-${utcStamp()}-${provenance.shortHead}`;
 const outputRoot = ensureUniqueDirectory(path.resolve(
-  process.env.RESONANCE_READINESS_OUTPUT_ROOT ?? "artifacts/readiness",
+  process.env.RESONANCE_READINESS_OUTPUT_ROOT ?? ".local/readiness",
   runId,
 ));
 const startedAt = new Date();

@@ -122,28 +122,6 @@ app.use((req, res, next) => {
   });
 });
 
-// Temporary bundle downloads — 3 parts all under 500 MB. This route stays
-// close to its original middleware position, but remains behind the startup
-// gate so large files cannot be served before critical accounting checks pass.
-const BUNDLE_PARTS: Record<string, { file: string; name: string }> = {
-  "1":  { file: "PART1_meta_sessions_logs.zip",         name: "RESONANCE_bundle_part1_meta_sessions_logs.zip" },
-  "2a": { file: "PART2a_readiness_archive.zip.part2a",  name: "RESONANCE_bundle_part2a_readiness.zip.part2a" },
-  "2b": { file: "PART2b_readiness_archive.zip.part2b",  name: "RESONANCE_bundle_part2b_readiness.zip.part2b" },
-  "3":  { file: "PART3_readiness_archive.zip.part2",    name: "RESONANCE_bundle_part3_readiness.zip.part2" },
-};
-app.get("/dl/bundle/:part", (req: Request, res: Response) => {
-  const entry = BUNDLE_PARTS[req.params["part"] as string];
-  if (!entry) { res.status(404).json({ error: "Unknown part. Use /dl/bundle/1, /dl/bundle/2, or /dl/bundle/3" }); return; }
-  const bundlePath = process.cwd() + "/artifacts/bundles/rb3/" + entry.file;
-  if (!fs.existsSync(bundlePath)) { res.status(503).json({ error: "File not found on disk" }); return; }
-  const stat = fs.statSync(bundlePath);
-  res.setHeader("Content-Type", "application/octet-stream");
-  res.setHeader("Content-Disposition", `attachment; filename="${entry.name}"`);
-  res.setHeader("Content-Length", stat.size);
-  res.setHeader("x-no-compression", "1");
-  fs.createReadStream(bundlePath).pipe(res);
-});
-
 app.use(cookieParser());
 
 const httpServer = createServer(app);

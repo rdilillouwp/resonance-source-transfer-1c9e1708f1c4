@@ -123,4 +123,18 @@ describe("readiness evidence archive", () => {
     expect(orchestrator).toContain("excluded_tree_entry_count");
     expect(orchestrator).toContain("path, mode, blob id, and size");
   });
+
+  it("writes newly generated readiness evidence to private local storage by default", () => {
+    const orchestrator = readFileSync(
+      join(process.cwd(), "scripts", "readiness", "run-current-head-readiness.ts"),
+      "utf8",
+    );
+    const canary = readFileSync(
+      join(process.cwd(), "scripts", "readiness", "run-current-head-canary.ts"),
+      "utf8",
+    );
+
+    expect(orchestrator).toContain('process.env.RESONANCE_READINESS_OUTPUT_ROOT ?? ".local/readiness"');
+    expect(canary).toContain('process.env.RESONANCE_READINESS_OUTPUT_ROOT ?? ".local/readiness"');
+  });
 });

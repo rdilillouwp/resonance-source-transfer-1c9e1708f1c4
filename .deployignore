@@ -2,7 +2,8 @@
 # Excluded from the repl layer to keep the deployment bundle within
 # the deployer's upload size limits.
 
-# Readiness / benchmark evidence — accumulates GBs of JSON over time
+# Readiness / benchmark evidence — retained privately under .local/release-evidence/
+# and never required by the production application.
 artifacts/
 
 # Test suite — not executed in production

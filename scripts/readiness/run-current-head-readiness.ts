@@ -118,7 +118,7 @@ if (!allowDirty) requireCleanGit(provenance);
 
 const outputRoot = path.resolve(
   ROOT,
-  process.env.RESONANCE_READINESS_OUTPUT_ROOT ?? "artifacts/readiness",
+  process.env.RESONANCE_READINESS_OUTPUT_ROOT ?? ".local/readiness",
 );
 const evidenceDir = ensureUniqueDirectory(
   path.join(outputRoot, `readiness-${utcStamp()}-${provenance.shortHead}`),

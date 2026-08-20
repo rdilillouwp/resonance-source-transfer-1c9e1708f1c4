@@ -4474,21 +4474,30 @@ description = "Complete DB export for all 8 sessions (41500–44476), FORENSICS_
 
 [[outputs]]
 id = "ET_lkV1JGFWNQrsnqubri"
-uri = "file://artifacts/repository-state-bde12fbd2f1a.bundle"
+uri = "file://.local/release-evidence/objects/aad89eb0434f845a735c6e54a6b6c7ff932244a475a9e87774e4b4993a3d270c"
 type = "unspecified"
 title = "Git bundle — current committed repository state"
-description = "Complete Git bundle verified with git bundle verify. HEAD: bde12fbd2f1a40063ee2218dfb0993775797d147. Tree: d883b7e254a1e18a7cebece0b66d49f23a0998c9. Size: 1,106,633,503 bytes."
+description = "Private retained foundation bundle. Restore index: .local/release-evidence/RESTORATION_INDEX.jsonl. SHA-256: aad89eb0434f845a735c6e54a6b6c7ff932244a475a9e87774e4b4993a3d270c. HEAD: bde12fbd2f1a40063ee2218dfb0993775797d147. Tree: d883b7e254a1e18a7cebece0b66d49f23a0998c9. Size: 1,106,633,503 bytes."
 
 [[outputs]]
 id = "cHjLwAnXlhsztZx3JSIlU"
-uri = "file://artifacts/incremental-after-577117839283-through-aaabea6f9175.bundle"
+uri = "file://.local/release-evidence/objects/86ba8d7482189ab0f78a78c0bf8d8a46993a33386cd8543bc78a23b7d079032b"
 type = "unspecified"
 title = "Incremental Git bundle after verified base"
-description = "Verified incremental bundle. Prerequisite: 5771178392833cf44d205a9143bf1817d7d6fb96. HEAD: aaabea6f9175fb2740ba35d94e2e8ca8f99c8c38. Tree: 0c90e938773eda2bd0f1ff00dbc52eeeb394756e. Size: 382,891 bytes."
+description = "Private retained foundation bundle. Restore index: .local/release-evidence/RESTORATION_INDEX.jsonl. SHA-256: 86ba8d7482189ab0f78a78c0bf8d8a46993a33386cd8543bc78a23b7d079032b. Prerequisite: 5771178392833cf44d205a9143bf1817d7d6fb96. HEAD: aaabea6f9175fb2740ba35d94e2e8ca8f99c8c38. Tree: 0c90e938773eda2bd0f1ff00dbc52eeeb394756e. Size: 382,891 bytes."
 
 [[outputs]]
 id = "67_uB0VQ3dFmCj1PxcZPI"
-uri = "file://artifacts/incremental-git-bundle-after-577117839283-through-aaabea6f9175.zip"
+uri = "file://.local/release-evidence/RESTORATION_INDEX.jsonl"
 type = "unspecified"
 title = "ZIP of incremental Git bundle"
-description = "Contains only the original incremental Git bundle. Original and extracted-entry SHA-256: 86ba8d7482189ab0f78a78c0bf8d8a46993a33386cd8543bc78a23b7d079032b. Original and extracted-entry size: 382,891 bytes. Byte comparison: PASS. ZIP size: 383,165 bytes."
+description = "Private retained evidence. Search .local/release-evidence/RESTORATION_INDEX.jsonl for artifacts/incremental-git-bundle-after-577117839283-through-aaabea6f9175.zip before restoring. Extracted bundle SHA-256: 86ba8d7482189ab0f78a78c0bf8d8a46993a33386cd8543bc78a23b7d079032b. Original and extracted-entry size: 382,891 bytes. Byte comparison: PASS. ZIP size: 383,165 bytes."
+
+[release_evidence_retention]
+storage_root = ".local/release-evidence"
+restoration_index = ".local/release-evidence/RESTORATION_INDEX.jsonl"
+checksum_manifest = ".local/release-evidence/SHA256SUMS"
+recent_evidence_retention_start_utc = "2026-06-20T00:00:00Z"
+restoration_index_sha256 = "89b0aff9033c2b6f09cf25421441751cc84b94954ae76a49f1de23455fd3823c"
+checksum_manifest_sha256 = "681db5b8df2812a4fdfbeb6d5a81479feb0a8f1282f130c82d2d0f03066a45e6"
+permanent_foundation_paths = ["artifacts/bundles/rb3/", "artifacts/repository-state-bde12fbd2f1a.bundle", "artifacts/incremental-after-577117839283-through-aaabea6f9175.bundle", "artifacts/incremental-git-bundle-after-577117839283-through-aaabea6f9175.zip"]

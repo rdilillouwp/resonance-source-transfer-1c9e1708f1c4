@@ -118,7 +118,6 @@ describe("0104 exact V1 billing authority", () => {
     const cookieParser = index.indexOf("app.use(cookieParser())");
     const bodyParser = index.indexOf("express.json(");
     const csrf = index.indexOf("app.use(csrfProtection())");
-    const downloadRoute = index.indexOf('app.get("/dl/bundle/:part"');
     const publicDebit = index.indexOf('"reconcilePublicRunDebitBindings"');
     const startup = index.indexOf("reconcileStaleV1ParseRuns({ startupSafeOnly: true, staleMinutes: 0 })");
     const legacyFinancial = index.indexOf("reconcileLegacyV1FinancialDispositions()", startup);
@@ -130,7 +129,8 @@ describe("0104 exact V1 billing authority", () => {
     expect(startupGate).toBeLessThan(cookieParser);
     expect(startupGate).toBeLessThan(bodyParser);
     expect(startupGate).toBeLessThan(csrf);
-    expect(startupGate).toBeLessThan(downloadRoute);
+    expect(index).not.toContain('app.get("/dl/bundle/:part"');
+    expect(index).not.toContain("artifacts/bundles/rb3/");
     expect(startup).toBeGreaterThanOrEqual(0);
     expect(listen).toBeLessThan(publicDebit);
     expect(publicDebit).toBeLessThan(startup);
