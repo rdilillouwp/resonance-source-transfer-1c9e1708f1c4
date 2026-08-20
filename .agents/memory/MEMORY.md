@@ -151,3 +151,4 @@
 - [CEA canary partial execution gap](cea-canary-partial-execution.md) — EXPO-MANAGER convergence can exit before all collective-plan phases run; CEA guard correctly blocks synthesis; check synthesisSkippedReason+deliveryState+answer≥150 as the real pass criteria
 - [OpenAI structured output schema invariant](structured-output-schema-invariant.md) — json_schema items objects need additionalProperties:false + required:[...] or schema is rejected and cascades to Anthropic; fixed in deterministic-cognition.ts commit 48cd6ecc2
 - [Publish is independent of readiness evidence](publish-readiness-independence.md) — deployment build intentionally requires only schema validation and production build; canary/benchmark workflows are diagnostic, never a publishing prerequisite
+- [Replit publish bundle size](replit-publish-bundle-size.md) — Autoscale 413 can reflect the full workspace layer, not Git-tracked source; measure disk usage before changing app code
