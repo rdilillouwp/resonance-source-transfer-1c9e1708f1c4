@@ -7,7 +7,11 @@ coverage/
 
 # Local runtime/readiness artifacts
 .local/
-artifacts/readiness/
+# Retained evidence is private, content-addressed storage under .local/.
+# No artifact/export/download payload may enter the active source tree.
+artifacts/
+downloads/
+.bundle_downloads/
 *.log
 
 # Local environment and secrets
