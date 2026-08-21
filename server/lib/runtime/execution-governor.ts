@@ -1243,15 +1243,11 @@ export function shouldSkipPhase(
     };
   }
 
-  if (
-    composition?.collectivePlanApplied ||
-    composition?.authoritativeCollectivePlanPhaseIds?.has(phaseId) ||
-    (phaseRoute.length > 2 && phaseRoute.includes(phaseId))
-  ) {
+  if (composition?.authoritativeCollectivePlanPhaseIds?.has(phaseId)) {
     return {
       phaseId,
       skip: false,
-      reason: "Phase is present in the sealed substantive collective plan — second-pass route skip suppressed",
+      reason: "Phase is an authoritative sealed collective-plan member — second-pass route skip suppressed",
       authority: "governor",
     };
   }
@@ -1409,7 +1405,6 @@ export function governorDetectRoute(
     // membership. Even [phase_1, phase_24] must be protected from classifier-
     // driven pruning; prompt-time expansion remains a separate runtime concern.
     collectivePlanApplied: true,
-    authoritativeCollectivePlanPhaseIds: new Set(_plan.phaseIds),
   };
 
   const classification = classifyInput(input);
@@ -1477,9 +1472,20 @@ export function governorDetectRoute(
 
   const preSkipRecords: Array<{ phaseId: string; classification: string; reason: string; trustImpact: string }> = [];
   if (!isDecisionSession) {
+    // A collective route has already been sealed by the planner.  Preserve its
+    // exact membership through this legacy pre-filter even when an older caller
+    // only supplied collectivePlanApplied rather than the explicit set.
+    const preSkipComposition: GovernorCompositionOptions | undefined =
+      effectiveComposition?.collectivePlanApplied
+        ? {
+            ...effectiveComposition,
+            authoritativeCollectivePlanPhaseIds:
+              effectiveComposition.authoritativeCollectivePlanPhaseIds ?? new Set(finalPhaseIds),
+          }
+        : effectiveComposition;
     const skipDecisions: Array<{ idx: number; phaseId: string; reason: string; skipReason?: string }> = [];
     for (let i = 0; i < finalPhaseIds.length; i++) {
-      const skip = shouldSkipPhase(tier, finalPhaseIds[i], input, null, i, finalPhaseIds, effectiveComposition);
+      const skip = shouldSkipPhase(tier, finalPhaseIds[i], input, null, i, finalPhaseIds, preSkipComposition);
       if (skip.skip) {
         skipDecisions.push({ idx: i, phaseId: finalPhaseIds[i], reason: skip.reason, skipReason: skip.skipReason });
       }
@@ -1641,36 +1647,23 @@ export function governorAdaptRoute(
   currentRoute: string[],
   completedPhaseIds: Set<string>,
   initialTier?: ComplexityTier,
-  options?: { lowDepthEntry?: boolean; originalInput?: string; isDecisionSession?: boolean; domainFamily?: string | null; activePhaseFamilies?: Set<PhaseFamily>; isComposite?: boolean; collectivePlanApplied?: boolean; authoritativeCollectivePlanPhaseIds?: ReadonlySet<string> },
+  options?: {
+    lowDepthEntry?: boolean;
+    originalInput?: string;
+    isDecisionSession?: boolean;
+    domainFamily?: string | null;
+    activePhaseFamilies?: Set<PhaseFamily>;
+    isComposite?: boolean;
+    collectivePlanApplied?: boolean;
+    runtimeMateriality?: import("./collective-phase-plan").RuntimeMaterialityAggregate | null;
+  },
 ): { adaptation: RouteAdaptation; approved: boolean; newRoute: string[] | null; reason: string; authority: "governor"; preSkipRecords: Array<{ phaseId: string; classification: string; reason: string; trustImpact: string }>; midRunEscalation: { fired: true; triggerPhase: string; reason: string; escalatedRouteLabel: string } | null } {
   // Domain/route family remains available in options for output-contract
   // attribution, but it is deliberately not forwarded as phase authority.
   const adaptation = evaluateRouteAdaptation(completedPhaseId, spineOutput, currentRoute, completedPhaseIds, initialTier, {
     ...options,
     collectivePlanApplied: options?.collectivePlanApplied,
-    authoritativeCollectivePlanPhaseIds: options?.authoritativeCollectivePlanPhaseIds,
   });
-
-  // --- TASK T002: Adaptive Routing Enhancement ---
-  // Extend route dynamically based on signals in spineOutput
-  // These evidence-driven additions are route-family independent.
-  const lowerSpine = spineOutput.toLowerCase();
-  const adaptiveSignals = [
-    { pattern: /\b(contradiction|conflict|discrepancy|inconsistent)\b/i, phase: "phase_9b", reason: "Contradiction or evidence conflict detected" },
-    { pattern: /\b(low confidence|uncertain|unclear|ambiguous|missing context)\b/i, phase: "phase_13", reason: "Ambiguity or missing-context signal detected" },
-    { pattern: /\b(weak grounding|unsupported|insufficient evidence)\b/i, phase: "phase_9b", reason: "Weak grounding or evidence gap detected" }
-  ];
-
-  for (const signal of adaptiveSignals) {
-    if (signal.pattern.test(lowerSpine)) {
-      if (!completedPhaseIds.has(signal.phase) && !currentRoute.includes(signal.phase) && !adaptation.added.includes(signal.phase)) {
-        adaptation.added.push(signal.phase);
-        adaptation.reasons.push(`Adaptive: ${signal.reason}`);
-        console.log(`[GOVERNOR] Adaptive route extension: adding ${signal.phase} due to signal "${signal.reason}"`);
-      }
-    }
-  }
-  // ----------------------------------------------
 
   if (options?.isDecisionSession && adaptation.added.length > 0) {
     adaptation.reasons.push(
@@ -1748,10 +1741,18 @@ export function governorValidateRoute(
     adjustments.push(`Phase count ${finalPhaseIds.length} exceeds budget ${budget.maxCalls} — all phases retained (no budget trimming)`);
   }
 
+  const protectedComposition: GovernorCompositionOptions | undefined =
+    composition?.collectivePlanApplied
+      ? {
+          ...composition,
+          authoritativeCollectivePlanPhaseIds:
+            composition.authoritativeCollectivePlanPhaseIds ?? new Set(finalPhaseIds),
+        }
+      : composition;
   const adaptPreSkipRecords: Array<{ phaseId: string; classification: string; reason: string; trustImpact: string }> = [];
   const skipDecisions: Array<{ idx: number; phaseId: string; reason: string; skipReason?: string }> = [];
   for (let i = 0; i < finalPhaseIds.length; i++) {
-    const skip = shouldSkipPhase(tier, finalPhaseIds[i], input, decisionState, i, finalPhaseIds, composition);
+    const skip = shouldSkipPhase(tier, finalPhaseIds[i], input, decisionState, i, finalPhaseIds, protectedComposition);
     if (skip.skip) {
       skipDecisions.push({ idx: i, phaseId: finalPhaseIds[i], reason: skip.reason, skipReason: skip.skipReason });
     }
@@ -2125,6 +2126,7 @@ export function createGovernorDecision(
   weights?: ClassifierWeights,
   thresholds?: TierThresholds,
   lockedRouteFamily?: string | null,
+  composition?: GovernorCompositionOptions,
 ): GovernorDecision {
   const classification = classifyInput(input, weights, thresholds);
   const budget = getExecutionBudget(classification.tier, lockedRouteFamily);
@@ -2134,7 +2136,15 @@ export function createGovernorDecision(
   const skipDecisions = new Map<string, PhaseSkipDecision>();
   for (let i = 0; i < phaseRoute.length; i++) {
     const phaseId = phaseRoute[i];
-    const decision = shouldSkipPhase(classification.tier, phaseId, input, decisionState, i, phaseRoute);
+    const decision = shouldSkipPhase(
+      classification.tier,
+      phaseId,
+      input,
+      decisionState,
+      i,
+      phaseRoute,
+      composition,
+    );
     skipDecisions.set(phaseId, decision);
   }
 

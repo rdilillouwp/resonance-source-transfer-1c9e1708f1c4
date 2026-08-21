@@ -132,6 +132,7 @@ import { formatQuantitativeGroundingContext as _formatQGContext2377 } from "./qu
 import { evaluatePromptCoverage as _evalPromptCoverage2393 } from "./advisory/advisory-obligation-validator";
 import { isCannedNoUsableAnswerEnvelope } from "@shared/source-precedence";
 import type { SynthesisObligation } from "./synthesis-obligations";
+import type { ValidatedCognitiveFindings } from "./validated-cognitive-findings";
 import {
   FABRICATED_PRECISION_PATTERNS,
   FALSE_PREMISE_PATTERNS,
@@ -350,6 +351,8 @@ export interface SynthesisInput {
    * Absent / null / empty = no directive injected (the common case).
    */
   synthesisObligations?: SynthesisObligation[] | null;
+  /** Frozen canonical cognitive carrier; internal-only and never serialized publicly. */
+  validatedCognitiveFindings?: ValidatedCognitiveFindings | null;
 }
 
 /**
@@ -11739,6 +11742,35 @@ export function applySynthesisCandidateContract(result: SynthesisResult, input: 
         ? `empty synthesizedOutput; upstream reason: ${result.synthesisFailureReason}`
         : "empty synthesizedOutput",
     };
+  }
+
+  // Cognitive findings are a frozen, canonical synthesis obligation set. A
+  // candidate that omits one is not delivery-eligible; recovery may generate
+  // new prose, but it must retain this same carrier and discharge its IDs.
+  const cognitiveObligations = input.validatedCognitiveFindings?.obligations ?? [];
+  if (cognitiveObligations.length > 0) {
+    const normalizedCandidate = result.synthesizedOutput
+      .toLowerCase()
+      .replace(/[^a-z0-9\s]/g, " ")
+      .replace(/\s+/g, " ");
+    const missing = cognitiveObligations.filter((obligation) => {
+      const significant = obligation.description
+        .toLowerCase()
+        .replace(/[^a-z0-9\s]/g, " ")
+        .split(/\s+/)
+        .filter((word) => word.length >= 5)
+        .slice(0, 6);
+      return significant.length > 0 && !significant.some((word) => normalizedCandidate.includes(word));
+    });
+    if (missing.length > 0) {
+      return {
+        ...result,
+        qualityPass: false,
+        deliveryEligible: false,
+        synthesisFailureDetail: `cognitive obligation(s) not discharged: ${missing.map((o) => o.id).join(",")}`,
+        synthesisFailureReason: result.synthesisFailureReason ?? "cognitive_obligation_unsatisfied",
+      };
+    }
   }
 
   // [Fix 1] — Reject the canonical canned no-usable-answer envelope before

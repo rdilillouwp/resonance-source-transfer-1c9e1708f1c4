@@ -428,7 +428,7 @@ export const phaseDispositions = pgTable("phase_dispositions", {
   isCanonical: boolean("is_canonical").notNull().default(true),
   source: text("source").notNull(),
   reason: text("reason"),
-  details: jsonb("details").$type<Record<string, unknown>>(),
+  details: jsonb("details").$type<PhaseDispositionDetails>(),
   recordedAt: timestamp("recorded_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
   supersededAt: timestamp("superseded_at"),
 }, (table) => ({
@@ -465,6 +465,19 @@ export const phaseDispositions = pgTable("phase_dispositions", {
   ),
 }));
 
+/**
+ * Internal-only append-only details for a canonical phase settlement. The
+ * index signature preserves legacy auxiliary keys while cognitiveAssessment
+ * remains the sole cognitive-treatment payload. It is never a public DTO.
+ */
+export interface PhaseDispositionCognitiveDimension {
+  dimension: "psychological" | "legal" | "safety" | "evidence" | "decision" | "confidence" | "contextual" | "deliverable";
+  applicability: "applicable" | "inapplicable" | "uncertain";
+  materiality: "none" | "low" | "medium" | "high";
+  rationale: string;
+  evidence: string[];
+  requestedPhaseIds: string[];
+}
 export const auditLogs = pgTable("audit_logs", {
   id: serial("id").primaryKey(),
   sessionId: integer("session_id").references(() => sessions.id, { onDelete: "cascade" }),
@@ -3434,3 +3447,11 @@ export const publicationRecords = pgTable("publication_records", {
 export const insertPublicationRecordSchema = createInsertSchema(publicationRecords).omit({ id: true, createdAt: true });
 export type PublicationRecord = typeof publicationRecords.$inferSelect;
 export type InsertPublicationRecord = z.infer<typeof insertPublicationRecordSchema>;
+
+export interface PhaseDispositionDetails extends Record<string, unknown> {
+  cognitiveAssessment?: PhaseDispositionCognitiveAssessment;
+}
+
+export type PhaseDispositionCognitiveAssessment =
+  | { status: "available"; dimensions: PhaseDispositionCognitiveDimension[] }
+  | { status: "unavailable"; reasonCode: string; dimensions: never[] };

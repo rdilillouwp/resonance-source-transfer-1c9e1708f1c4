@@ -13,7 +13,8 @@ export type SynthesisObligationType =
   | "name_contradiction"
   | "disclose_evidence_conflict"
   | "disclose_capability_limit"
-  | "qualify_precision";
+  | "qualify_precision"
+  | "disclose_cognitive_finding";
 
 export interface SynthesisObligation {
   id: string;

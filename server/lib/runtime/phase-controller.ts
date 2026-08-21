@@ -5685,6 +5685,26 @@ Return ONLY the question text, nothing else.`,
             _h12SignalState?.precisionQualificationRequired ??
             ((synthCurrentAI as Record<string, unknown>).precisionQualificationRequired === true),
         });
+        const _cognitiveFindings2953 = await (async () => {
+          const executionPlan = synthCurrentAI.executionPlan as Record<string, unknown> | null;
+          const planId = typeof executionPlan?.planId === "string" ? executionPlan.planId : null;
+          const planRevision = typeof executionPlan?.planRevision === "number" ? executionPlan.planRevision : null;
+          const generation = synthSession?.routeExecutionGeneration ?? null;
+          if (!planId || !planRevision || generation === null) return null;
+          const rows = await storage.getPhaseDispositionsForPlan({
+            sessionId,
+            planId,
+            planRevision,
+            routeExecutionGeneration: generation,
+          });
+          const { buildValidatedCognitiveFindingsFromCanonicalDispositions } =
+            await import("./validated-cognitive-findings");
+          return buildValidatedCognitiveFindingsFromCanonicalDispositions(rows);
+        })();
+        const _synthesisObligations2953 = [
+          ..._h12Obligations,
+          ...(_cognitiveFindings2953?.obligations ?? []),
+        ];
 
         const collected = await withSynthesisReceiptCollection(() => synthesizeFinalAnswer({
           originalUserInput: _1701SynthInput,
@@ -5729,7 +5749,8 @@ Return ONLY the question text, nothing else.`,
           _artifactPlanId: (synthCurrentAI.executionPlan as Record<string, unknown> | null)
             ?.planId as string | undefined ?? String(sessionId),
           // H12 — route obligations so the synthesizer must surface discovered problems.
-          synthesisObligations: _h12Obligations.length > 0 ? _h12Obligations : undefined,
+          synthesisObligations: _synthesisObligations2953.length > 0 ? _synthesisObligations2953 : undefined,
+          validatedCognitiveFindings: _cognitiveFindings2953,
           // Task #2706: Wire expo coordinator disclosed uncertainties so the LLM
           // addresses gaps in the Confidence & Fragility section before synthesis.
           // expoDisclosedUncertainties is written to the AI blob by the pre-synthesis
@@ -5859,7 +5880,8 @@ Return ONLY the question text, nothing else.`,
                       ?.correctivePremiseProvenance ?? null)
                   : null,
                 // H12 — preserve obligations through canned-envelope retry path.
-                synthesisObligations: _h12Obligations.length > 0 ? _h12Obligations : undefined,
+                synthesisObligations: _synthesisObligations2953.length > 0 ? _synthesisObligations2953 : undefined,
+                validatedCognitiveFindings: _cognitiveFindings2953,
               }));
               if (!_isCanned1968(_retryCollected1968.result.synthesizedOutput)) {
                 // Task #2384 — append-only ledger: capture prior graph BEFORE replacing
@@ -6055,7 +6077,8 @@ Return ONLY the question text, nothing else.`,
                               ?.correctivePremiseProvenance ?? null)
                           : null,
                         // H12 — preserve obligations through coverage-repair retry path.
-                        synthesisObligations: _h12Obligations.length > 0 ? _h12Obligations : undefined,
+                        synthesisObligations: _synthesisObligations2953.length > 0 ? _synthesisObligations2953 : undefined,
+                        validatedCognitiveFindings: _cognitiveFindings2953,
                       }),
                     );
 
@@ -13588,6 +13611,8 @@ async function runSessionToCompletionInner(
         const _gaOpts = opts.governorAdaptOptions;
         const { governorAdaptRoute: _govAdaptFn } = await import("./execution-governor");
         const { evaluateRouteAdaptationFeasibility: _evalFeasFn } = await import("./session-execution-plan");
+        const { aggregateRuntimeMaterialityFromAssessments: _aggregateMaterialityFn } =
+          await import("./collective-phase-plan");
         // Build a snapshot of completed IDs for this group to pass to governor.
         const _gaCompletedIds = new Set<string>(_expoCompletedPhaseIds);
 
@@ -13631,6 +13656,7 @@ async function runSessionToCompletionInner(
               activePhaseFamilies: _gaOpts.activePhaseFamilies,
               isComposite: _gaOpts.isComposite,
               collectivePlanApplied: _collectivePlanRuntime?.isExpress !== true,
+              runtimeMateriality: _aggregateMaterialityFn([_r]),
             },
           );
           _gaCompletedIds.add(_r.phaseId);
@@ -15998,6 +16024,11 @@ async function advanceSessionInner(
     | { isExpress?: boolean; phaseIds?: unknown[] }
     | null
     | undefined;
+  const _authoritativeCollectivePlanPhaseIds = new Set(
+    Array.isArray(_collectivePlanAtDispatch?.phaseIds)
+      ? _collectivePlanAtDispatch.phaseIds.filter((phaseId): phaseId is string => typeof phaseId === "string")
+      : [],
+  );
   const governorSkipDecision: PhaseSkipDecision = governorShouldSkipPhase(
     governorTier,
     currentPhase.id,
@@ -16008,11 +16039,7 @@ async function advanceSessionInner(
     {
       activePhaseFamilies: _collectiveCompositionAtDispatch?.activePhaseFamilies,
       isComposite: _collectiveCompositionAtDispatch?.isComposite,
-      collectivePlanApplied:
-        !!_collectivePlanAtDispatch && _collectivePlanAtDispatch.isExpress !== true,
-      authoritativeCollectivePlanPhaseIds: new Set(
-        (_collectivePlanAtDispatch?.phaseIds ?? []).filter((phaseId): phaseId is string => typeof phaseId === "string"),
-      ),
+      authoritativeCollectivePlanPhaseIds: _authoritativeCollectivePlanPhaseIds,
     },
   );
 
@@ -18228,6 +18255,22 @@ async function advanceSessionInner(
       }
     }
 
+    // The retry manager has already exhausted initial-envelope retries. Route
+    // this required semantic contract failure through the existing controlled
+    // withhold classifier instead of allowing a later verifier to recast it
+    // as a provider/infrastructure problem.
+    if (
+      result.hardlockReason?.startsWith("REQUIRED_PHASE_CONTRACT_VALIDATION:") &&
+      isRequiredPhase(currentPhase.id)
+    ) {
+      const { RequiredPhaseContractValidationError } = await import("./phase-loop-error-classifier");
+      throw new RequiredPhaseContractValidationError(
+        currentPhase.id,
+        "cognitive_assessment_missing_or_invalid",
+        result.hardlockReason,
+      );
+    }
+
     if (currentPhaseIndex > 0) {
       // Task #1984: Settlement barrier — created BEFORE the try block so the finally
       // clause can always resolve it even if try throws before any set() call.
@@ -18981,6 +19024,12 @@ async function advanceSessionInner(
         reason: result.status === "passed" || result.status === "timed_out"
           ? null
           : result.hardlockReason ?? "phase execution failed",
+        phaseExecutionId: result.phaseExecutionId ?? null,
+        attemptId: result.phaseAttemptId ?? null,
+        attemptOrdinal: result.attemptOrdinal ?? null,
+        details: result.cognitiveAssessment
+          ? { cognitiveAssessment: result.cognitiveAssessment }
+          : undefined,
       },
     );
   }
@@ -19487,9 +19536,10 @@ async function persistCurrentPlanPhaseDisposition(
   source: string,
   options: {
     reason?: string | null;
-    details?: Record<string, unknown>;
+    details?: import("@shared/schema").PhaseDispositionDetails;
     attemptId?: string | null;
     phaseExecutionId?: number | null;
+    attemptOrdinal?: number | null;
   } = {},
 ): Promise<boolean> {
   const current = await storage.getSession(sessionId);
@@ -19520,6 +19570,7 @@ async function persistCurrentPlanPhaseDisposition(
     details: options.details ?? null,
     attemptId: options.attemptId ?? null,
     phaseExecutionId: options.phaseExecutionId ?? null,
+    attemptOrdinal: options.attemptOrdinal ?? null,
   });
   if (result.status === "stale_generation") {
     throw new SessionExecutionFenceLostError(

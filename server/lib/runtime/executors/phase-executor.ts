@@ -14,6 +14,7 @@ import {
   buildPhaseObjectiveContract,
   renderPhaseObjectiveContract,
 } from "../phase-objective-contract";
+import { unavailableCognitiveAssessment } from "../phase-applicability-contract";
 
 const EXPLICIT_MUSIC_SIGNALS: RegExp[] = [
   /\b(song|songs|lyrics?|album|albums?|artist|artists?|track|tracks?|verse|verses?|chorus|choruses?|beat|beats?|melody|melodies|instrumentation|singer|singers?|band|bands?|playlist|playlists?|music\s*video|discography)\b/i,
@@ -641,6 +642,9 @@ export async function executePhase(
       ctx.signal,
     );
     result = retryResult.result;
+    result.phaseExecutionId = phaseExec.id;
+    result.phaseAttemptId = _phaseAttemptId;
+    result.attemptOrdinal = phaseExec.attemptOrdinal ?? undefined;
     
     finalStatus = result.status === "passed" ? "passed"
       : result.status === "hardlocked" ? "hardlocked"
@@ -678,6 +682,10 @@ export async function executePhase(
         timeoutMs: timingBudget,
         elapsed: timingBudget,
       }).catch((err: unknown) => console.warn('[PHASE-EXECUTOR] non-fatal operation failed:', err instanceof Error ? err.message : String(err)));
+      logSessionEvent(ctx.sessionId, "phase_cognitive_assessment_unavailable", {
+        phaseId: phase.id,
+        reasonCode: "PHASE_TIMEOUT",
+      }).catch(() => {});
       result = {
         phaseId: phase.id,
         phaseName: phase.name,
@@ -703,11 +711,18 @@ export async function executePhase(
         promptTokens: 0,
         completionTokens: 0,
         providerReceipts: [],
+        cognitiveAssessment: unavailableCognitiveAssessment("PHASE_TIMEOUT"),
       };
     } else {
       throw error;
     }
   }
+
+  // Both the normal and timeout branches use the exact fenced execution row
+  // created above; this identity is required for disposition persistence.
+  result.phaseExecutionId = phaseExec.id;
+  result.phaseAttemptId = _phaseAttemptId;
+  result.attemptOrdinal = phaseExec.attemptOrdinal ?? undefined;
 
   const durationMs = Date.now() - startTime;
 

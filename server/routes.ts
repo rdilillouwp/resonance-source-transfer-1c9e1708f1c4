@@ -15763,10 +15763,7 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
 
       let _collectivePlan = (detected as { collectivePhasePlan?: import("./lib/runtime/collective-phase-plan").CollectivePhasePlan }).collectivePhasePlan ?? null;
       if (_collectivePlan) {
-        _governorCompositionOptions = {
-          collectivePlanApplied: !_collectivePlan.isExpress,
-          authoritativeCollectivePlanPhaseIds: new Set(_collectivePlan.phaseIds),
-        };
+        _governorCompositionOptions = { collectivePlanApplied: !_collectivePlan.isExpress };
       }
 
       let routeProfile = detected.profile;
@@ -17532,7 +17529,6 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
                 activePhaseFamilies: undefined,
                 isComposite: undefined,
                 collectivePlanApplied: _governorCompositionOptions?.collectivePlanApplied,
-                authoritativeCollectivePlanPhaseIds: _governorCompositionOptions?.authoritativeCollectivePlanPhaseIds,
                 budgetAllocationRef: async () => {
                   // Re-fetch from DB: executionPlan is written by the governor during
                   // phase execution and is absent from the startup session snapshot.

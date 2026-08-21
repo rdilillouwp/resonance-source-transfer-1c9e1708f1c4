@@ -127,6 +127,49 @@ export interface RuntimeMaterialityDiscovery {
   reason: string;
 }
 
+/** A phase-runtime-only, validated aggregate. It contains no generated prose. */
+export interface RuntimeMaterialityAggregate {
+  requests: Array<{
+    dimension: "psychological" | "legal" | "safety" | "evidence" | "decision" | "confidence" | "contextual" | "deliverable";
+    phaseIds: string[];
+    evidenceIds: string[];
+  }>;
+}
+
+/**
+ * Converts already-validated phase assessments into non-prose extension
+ * requests. Provenance is bounded to the phase/dimension/evidence index; raw
+ * phase text and provider reasoning never participate in route membership.
+ */
+export function aggregateRuntimeMaterialityFromAssessments(
+  assessments: ReadonlyArray<{
+    phaseId: string;
+    cognitiveAssessment?: import("./phase-applicability-contract").PhaseCognitiveAssessment;
+  }>,
+): RuntimeMaterialityAggregate {
+  const requests: RuntimeMaterialityAggregate["requests"] = [];
+  for (const phase of assessments) {
+    const assessment = phase.cognitiveAssessment;
+    if (assessment?.status !== "available") continue;
+    for (const finding of assessment.dimensions) {
+      if (
+        finding.applicability !== "applicable" ||
+        (finding.materiality !== "medium" && finding.materiality !== "high") ||
+        finding.requestedPhaseIds.length === 0 ||
+        finding.evidence.length === 0
+      ) continue;
+      requests.push({
+        dimension: finding.dimension,
+        phaseIds: [...finding.requestedPhaseIds],
+        evidenceIds: finding.evidence.slice(0, 8).map((_, index) =>
+          `${phase.phaseId}:${finding.dimension}:${index + 1}`,
+        ),
+      });
+    }
+  }
+  return { requests };
+}
+
 const HIGH_STAKES_ATOMIC_BLOCKERS: readonly RegExp[] = [
   /\b(medical|medicine|medication|drug|dose|dosage|symptom|diagnos|pregnan|suicid|self[- ]?harm|overdose|bleeding|allerg|emergency)\b/i,
   /\b(legal|law|lawsuit|litigation|contract|liability|criminal|court|regulation|compliance|tax|investment|mortgage|debt|loan|insurance)\b/i,
@@ -244,39 +287,41 @@ function isDecisionOverlayMaterial(input: string): boolean {
  * has no authority over phase membership in either direction.
  */
 export function discoverRuntimeMateriality(args: {
-  originalInput?: string;
-  phaseOutput: string;
-  analysisType?: { categoryId?: string; typeId?: string } | null;
+  aggregate: RuntimeMaterialityAggregate | null | undefined;
 }): RuntimeMaterialityDiscovery {
-  const phaseOutput = args.phaseOutput.trim();
-  if (!phaseOutput) {
+  if (!args.aggregate || !Array.isArray(args.aggregate.requests)) {
     return {
       phaseIds: [],
       decisionOverlayDiscovered: false,
       psychologicalOverlayDiscovered: false,
       triggeringEvidence: [],
-      reason: "No passed-phase findings were available for runtime materiality evaluation",
+      reason: "No validated cognitive materiality aggregate was available",
     };
   }
 
-  const combinedEvidence = `${args.originalInput ?? ""}\n\nPASSED PHASE FINDINGS:\n${phaseOutput}`.trim();
-  const decisionOverlayDiscovered = matchesAny(
-    phaseOutput,
-    RUNTIME_DECISION_MATERIALITY_SIGNALS,
-  );
-  const psychologicalOverlayDiscovered =
-    matchesAny(phaseOutput, RUNTIME_PSYCHOLOGICAL_MATERIALITY_SIGNALS) ||
-    isMusicPsychOverlayMaterial(combinedEvidence, args.analysisType);
-
   let phaseIds: string[] = [];
   const triggeringEvidence: string[] = [];
-  if (decisionOverlayDiscovered) {
-    phaseIds = mergeCollectivePhaseOverlay(phaseIds, ETHICS_PHASE_SEQUENCE);
-    triggeringEvidence.push("passed_phase_revealed_decision_or_ethics_materiality");
-  }
-  if (psychologicalOverlayDiscovered) {
-    phaseIds = mergeCollectivePhaseOverlay(phaseIds, PSYCH_PHASE_SEQUENCE);
-    triggeringEvidence.push("passed_phase_revealed_music_psych_materiality");
+  let decisionOverlayDiscovered = false;
+  let psychologicalOverlayDiscovered = false;
+  for (const request of args.aggregate.requests) {
+    // Fixed chain registry: a phase can only request the existing chain that
+    // belongs to its cognitive dimension. Never trust phase prose or an
+    // arbitrary model-supplied phase id to define membership.
+    const allowed = request.dimension === "psychological"
+      ? PSYCH_PHASE_SEQUENCE
+      : request.dimension === "decision"
+        ? ETHICS_PHASE_SEQUENCE
+        : request.dimension === "evidence"
+          ? ["phase_9b"]
+          : request.dimension === "deliverable"
+            ? ["phase_7", "phase_8", "phase_9", "phase_9b", "phase_13", "phase_14", "phase_15"]
+            : [];
+    const requested = request.phaseIds.filter((phaseId) => allowed.includes(phaseId));
+    if (requested.length === 0 || request.evidenceIds.length === 0) continue;
+    phaseIds = mergeCollectivePhaseOverlay(phaseIds, requested);
+    triggeringEvidence.push(...request.evidenceIds);
+    decisionOverlayDiscovered ||= request.dimension === "decision";
+    psychologicalOverlayDiscovered ||= request.dimension === "psychological";
   }
 
   return {
@@ -285,8 +330,8 @@ export function discoverRuntimeMateriality(args: {
     psychologicalOverlayDiscovered,
     triggeringEvidence,
     reason: phaseIds.length > 0
-      ? `Passed-phase evidence made ${triggeringEvidence.join(" and ")} material`
-      : "Passed-phase findings did not establish a new specialist materiality condition",
+      ? "Validated cognitive findings established additional materiality"
+      : "Validated cognitive findings did not establish an allowlisted downstream need",
   };
 }
 

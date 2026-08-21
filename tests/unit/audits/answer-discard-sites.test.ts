@@ -103,13 +103,6 @@ describe("answer-discard-authority structural proof (Task #2304)", () => {
       const lines = readFileLines(s.file);
       for (const lineNo of s.lines) {
         const recordedLine = lines[lineNo - 1] ?? "";
-        // Historical duplicate ledger entries can outlive a refactor that
-        // removed their underlying assignment. They are not live discard
-        // authorities and must not make this proof fail; the live scanner
-        // below remains responsible for surfacing any current assignment.
-        if (!/\b(synthesizedOutput|standardOutput|finalPublicAnswer|publicDecisionOutput|protocolOutput)\s*[:=]/.test(recordedLine)) {
-          continue;
-        }
         // Search a generous window around the recorded line (±40 lines) for
         // a live authorizeAnswerDiscard( call or the function definition
         // itself (shared/truth-integrity.ts defines it rather than calling it).
@@ -246,15 +239,6 @@ describe("answer-discard-authority structural proof (Task #2304)", () => {
         // within ±DRIFT_TOLERANCE of any already-reviewed line in this file.
         const fileReviewedLines = reviewedLinesByFile.get(relFile);
         if (fileReviewedLines?.some((rl) => Math.abs(rl - lineNo) <= DRIFT_TOLERANCE)) return;
-        // A genuine discard is already reviewed when the canonical
-        // authorization occurs immediately before its write. This mirrors the
-        // first proof's bounded window and avoids needing duplicate ledger
-        // rows for an authorized call and its adjacent assignment.
-        const nearbyAuthorization = lines
-          .slice(Math.max(0, idx - 40), idx + 1)
-          .join("\n")
-          .includes("authorizeAnswerDiscard(");
-        if (nearbyAuthorization) return;
         unreviewed.push(key + " :: " + lineText.trim());
       });
     }

@@ -144,6 +144,10 @@ export interface PhaseExecutionResult {
   // receipts whose verifiability requires the body — providers with stable
   // upstream request ids (OpenAI, Anthropic) do not appear here.
   providerReceiptBodies?: Record<string, string>;
+  /** Internal-only identity used to fence disposition-attached cognitive data. */
+  phaseExecutionId?: number;
+  phaseAttemptId?: string;
+  attemptOrdinal?: number;
   _corruptionSkipped?: boolean;
   /** Task #601: per-phase route relevance trace — mirrors PhaseSkipRecord fields for executed phases */
   routeCompatibility?: "allowed" | "optional" | "suppressed";
@@ -207,7 +211,7 @@ export interface PhaseExecutionResult {
    */
   ecreStatus?: string;
   /** Validated phase-only applicability result; never part of public output. */
-  cognitiveAssessment?: import("./phase-applicability-contract").PhaseCognitiveAssessment | null;
+  cognitiveAssessment?: import("./phase-applicability-contract").PhaseCognitiveAssessment;
 }
 
 export interface HardlockEvent {

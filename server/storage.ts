@@ -5,13 +5,14 @@ import { normalizeLoopBound } from "./lib/util/normalize-loop-bound";
 import { stripInternalCritique, containsInternalArtifacts, sanitizeProtocolOutput } from "./lib/output-sanitizer";
 import { cleanOutputTail } from "./lib/runtime/output-tail-cleanup";
 import { featureFlags as __ff } from "./lib/runtime/feature-flags";
+import { phaseCognitiveAssessmentSchema } from "./lib/runtime/phase-applicability-contract";
 import { 
   protocols, sessions, sessionInputs, phaseExecutions, phaseDispositions, auditLogs, feedback, ipBans, inviteCodes, userSessions, appSettings, logSessions, symbolExtractions, generatedAssets, outputBundles, adminAuthAttempts, emergentFunctions, emergentStressRuns,
   organizations, apiKeys, apiProtocolTiers, entitlements, apiCreditsLedger, parseRuns, parsePhaseEvents, apiBillingEvents, apiAccessRequests, paypalCustomers, paypalWebhookEvents, paypalCaptureAttempts,
   billingOrganizations, billingApiKeys, protocolTiers, billingEvents, creditsLedger,
   creditPacks,
   personalizedInvites,
-  type InsertProtocol, type Protocol, type Session, type InsertSession, type PhaseExecution, type PhaseDisposition, type AuditLog, type InsertFeedback, type Feedback, type IpBan, type InviteCode, type UserSession, type LogSession, type InsertLogSession, type SymbolExtraction, type InsertSymbolExtraction, type GeneratedAsset, type InsertGeneratedAsset, type OutputBundleRecord, type InsertOutputBundle, type AdminAuthAttempt, type EmergentFunction, type InsertEmergentFunction, type EmergentStressRun, type InsertEmergentStressRun,
+  type InsertProtocol, type Protocol, type Session, type InsertSession, type PhaseExecution, type PhaseDisposition, type PhaseDispositionDetails, type AuditLog, type InsertFeedback, type Feedback, type IpBan, type InviteCode, type UserSession, type LogSession, type InsertLogSession, type SymbolExtraction, type InsertSymbolExtraction, type GeneratedAsset, type InsertGeneratedAsset, type OutputBundleRecord, type InsertOutputBundle, type AdminAuthAttempt, type EmergentFunction, type InsertEmergentFunction, type EmergentStressRun, type InsertEmergentStressRun,
   type Organization, type InsertOrganization, type ApiKey, type InsertApiKey, type ApiProtocolTier, type InsertApiProtocolTier, type Entitlement, type InsertEntitlement, type ApiCreditsLedgerEntry, type InsertApiCreditsLedger, type ParseRun, type InsertParseRun, type ParsePhaseEvent, type InsertParsePhaseEvent, type ApiBillingEvent, type InsertApiBillingEvent, type ApiAccessRequest, type InsertApiAccessRequest, type PaypalCustomer, type InsertPaypalCustomer, type PaypalWebhookEvent, type InsertPaypalWebhookEvent, type PaypalCaptureAttempt, type InsertPaypalCaptureAttempt,
   type BillingOrganization, type InsertBillingOrg, type BillingApiKey, type ProtocolTier, type BillingEvent, type InsertBillingEvent, type CreditsLedgerEntry,
   type PersonalizedInvite, type InsertPersonalizedInvite,
@@ -503,12 +504,32 @@ export interface PersistPhaseDispositionParams extends PhaseDispositionScope {
   disposition: PhaseDispositionValue;
   source: string;
   reason?: string | null;
-  details?: Record<string, unknown> | null;
+  details?: PhaseDispositionDetails | null;
   phaseExecutionId?: number | null;
   attemptId?: string | null;
   attemptOrdinal?: number | null;
 }
 
+/**
+ * Ledger reads must remain usable even if an old/manual JSONB row contains a
+ * malformed cognitive field. Preserve unrelated legacy details, but never
+ * expose that malformed field to materiality or synthesis consumers.
+ */
+function sanitizePhaseDispositionDetails(
+  details: unknown,
+): PhaseDispositionDetails | null {
+  if (!details || typeof details !== "object" || Array.isArray(details)) return null;
+  const record = { ...(details as Record<string, unknown>) };
+  if (!Object.prototype.hasOwnProperty.call(record, "cognitiveAssessment")) {
+    return record as PhaseDispositionDetails;
+  }
+  const parsed = phaseCognitiveAssessmentSchema.safeParse(record.cognitiveAssessment);
+  if (!parsed.success) {
+    delete record.cognitiveAssessment;
+    return record as PhaseDispositionDetails;
+  }
+  return { ...record, cognitiveAssessment: parsed.data } as PhaseDispositionDetails;
+}
 export type PersistPhaseDispositionResult =
   | { status: "committed" | "already_committed"; disposition: PhaseDisposition }
   | { status: "stale_generation"; expectedGeneration: number; actualGeneration: number | null }
@@ -3894,6 +3915,7 @@ export class DatabaseStorage implements IStorage {
       throw new Error("[storage.persistPhaseDisposition] planId, phaseId, and positive planRevision are required");
     }
 
+    const details = sanitizePhaseDispositionDetails(params.details);
     return db.transaction(async (tx: TransactionDB) => {
       const fence = await tx.execute(sql`
         SELECT
@@ -4026,7 +4048,7 @@ export class DatabaseStorage implements IStorage {
         isCanonical: true,
         source: params.source,
         reason: params.reason ?? null,
-        details: params.details ?? null,
+        details,
       }).returning();
       return { status: "committed" as const, disposition: created };
     });
@@ -4035,7 +4057,7 @@ export class DatabaseStorage implements IStorage {
   async getPhaseDispositionsForPlan(
     scope: PhaseDispositionScope,
   ): Promise<PhaseDisposition[]> {
-    return db.select().from(phaseDispositions)
+    const rows = await db.select().from(phaseDispositions)
       .where(and(
         eq(phaseDispositions.sessionId, scope.sessionId),
         eq(phaseDispositions.planId, scope.planId),
@@ -4044,6 +4066,10 @@ export class DatabaseStorage implements IStorage {
         eq(phaseDispositions.isCanonical, true),
       ))
       .orderBy(asc(phaseDispositions.id));
+    return rows.map((row) => ({
+      ...row,
+      details: sanitizePhaseDispositionDetails(row.details),
+    }));
   }
 
   /**

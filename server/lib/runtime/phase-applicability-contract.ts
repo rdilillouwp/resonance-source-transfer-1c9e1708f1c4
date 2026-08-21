@@ -110,6 +110,15 @@ export const phaseApplicabilityEnvelopeSchema = z.object({
 export type PhaseCognitiveAssessment = z.infer<typeof phaseCognitiveAssessmentSchema>;
 export type PhaseApplicabilityEnvelope = z.infer<typeof phaseApplicabilityEnvelopeSchema>;
 
+export type CognitiveAssessmentUnavailableReason =
+  | "PRE_PROVIDER_ABORT"
+  | "PHASE_TIMEOUT"
+  | "PROVIDER_FAILURE"
+  | "CONTRACT_MALFORMED"
+  | "CONTRACT_INVALID"
+  | "DEGRADED_FALLBACK"
+  | "NO_ATTEMPT";
+
 export type PhaseApplicabilityParseResult =
   | { ok: true; envelope: PhaseApplicabilityEnvelope }
   | { ok: false; code: "MALFORMED_ENVELOPE" | "INVALID_ENVELOPE"; message: string };
@@ -192,4 +201,28 @@ export const PHASE_APPLICABILITY_STRUCTURED_OUTPUT_SCHEMA = {
 
 export function isCognitiveDimension(value: string): value is CognitiveDimension {
   return COGNITIVE_DIMENSION_SET.has(value);
+}
+
+/**
+ * The only fabricated assessment shape permitted by the runtime.  It is an
+ * explicit statement that the lens was unavailable, never a conclusion that
+ * the lens was inapplicable.
+ */
+export function unavailableCognitiveAssessment(
+  reasonCode: CognitiveAssessmentUnavailableReason,
+): PhaseCognitiveAssessment {
+  return { status: "unavailable", reasonCode, dimensions: [] };
+}
+
+/**
+ * A malformed assessment is a semantic contract failure only for a required
+ * phase. Optional/degraded paths still record an explicit unavailable result.
+ */
+export function requiresCognitiveAssessment(phaseId: string): boolean {
+  return new Set([
+    "phase_1", "phase_2", "phase_3", "phase_4", "phase_5", "phase_6",
+    "phase_9", "phase_9b", "phase_10", "phase_11",
+    "phase_13", "phase_14", "phase_15", "phase_16", "phase_17", "phase_18",
+    "phase_19", "phase_20", "phase_21", "phase_22", "phase_23",
+  ]).has(phaseId);
 }

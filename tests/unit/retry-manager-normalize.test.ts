@@ -90,7 +90,10 @@ import type { PhaseDefinition, PhaseExecutionContext } from "../../server/lib/ru
 
 function makePhase(overrides: Partial<PhaseDefinition> = {}): PhaseDefinition {
   return {
-    id: "phase_1",
+    // This fixture exercises retry-limit normalization, not the required
+    // cognitive spine. Use a non-spine phase so its plain-text provider
+    // fixtures remain intentionally outside the envelope contract.
+    id: "phase_7",
     name: "Test Phase",
     order: 1,
     description: "test",
@@ -148,6 +151,56 @@ beforeEach(() => {
 });
 
 describe("executeWithRetry — Task #1072 retryLimit normalization", () => {
+  it("retains a prior validated cognitive assessment through a deterministic phrase-only repair", async () => {
+    const phase = makePhase({ id: "phase_1", retryLimit: 1 });
+    const assessment = {
+      status: "available" as const,
+      dimensions: [{
+        dimension: "evidence" as const,
+        applicability: "applicable" as const,
+        materiality: "medium" as const,
+        rationale: "The factual response needs support.",
+        evidence: ["phase observation"],
+        requestedPhaseIds: ["phase_9b"],
+      }],
+    };
+    callModelMock.mockResolvedValueOnce({
+      output: JSON.stringify({
+        phaseOutput: "Berlin is the capital. forbidden",
+        cognitiveAssessment: assessment,
+      }),
+      promptTokens: 12,
+      completionTokens: 8,
+      model: "gpt-test",
+      finishReason: "stop",
+      providerRequestId: "req_phrase_repair",
+    });
+    validatePhaseOutputMock
+      .mockReturnValueOnce({
+        phaseId: "phase_1",
+        passed: false,
+        hardlocked: false,
+        rules: [],
+        summary: "forbidden phrase",
+        corrections: ["detected: forbidden."],
+      })
+      .mockReturnValue({
+        phaseId: "phase_1",
+        passed: true,
+        hardlocked: false,
+        rules: [],
+        summary: "ok",
+        corrections: [],
+      });
+
+    const { result } = await executeWithRetry(makeCtx(phase), 104);
+
+    expect(callModelMock).toHaveBeenCalledTimes(1);
+    expect(result.status).toBe("passed");
+    expect(result.output).not.toContain("forbidden");
+    expect(result.cognitiveAssessment).toEqual(assessment);
+  });
+
   it("retryLimit=undefined still attempts once (no silent fall-through)", async () => {
     const phase = makePhase({ retryLimit: undefined as unknown as number });
     callModelMock.mockResolvedValueOnce({
@@ -172,7 +225,7 @@ describe("executeWithRetry — Task #1072 retryLimit normalization", () => {
     );
     expect(normalized, "phase_retry_limit_normalized must be emitted").toBeTruthy();
     expect(normalized![2]).toMatchObject({
-      phaseId: "phase_1",
+      phaseId: "phase_7",
       normalizedRetryLimit: 0,
       originalRetryLimitType: "undefined",
     });
@@ -205,7 +258,7 @@ describe("executeWithRetry — Task #1072 retryLimit normalization", () => {
     );
     expect(normalized).toBeTruthy();
     expect(normalized![2]).toMatchObject({
-      phaseId: "phase_1",
+      phaseId: "phase_7",
       originalRetryLimit: -1,
       originalRetryLimitType: "number",
       normalizedRetryLimit: 0,
@@ -233,7 +286,7 @@ describe("executeWithRetry — Task #1072 retryLimit normalization", () => {
     );
     expect(normalized).toBeTruthy();
     expect(normalized![2]).toMatchObject({
-      phaseId: "phase_1",
+      phaseId: "phase_7",
       originalRetryLimitType: "number",
       normalizedRetryLimit: 0,
     });
@@ -287,7 +340,7 @@ describe("executeWithRetry — Task #1072 retryLimit normalization", () => {
     );
     expect(normalized, "string retryLimit must be normalized").toBeTruthy();
     expect(normalized![2]).toMatchObject({
-      phaseId: "phase_1",
+      phaseId: "phase_7",
       originalRetryLimit: "2",
       originalRetryLimitType: "string",
       normalizedRetryLimit: 0,
@@ -315,7 +368,7 @@ describe("executeWithRetry — Task #1072 retryLimit normalization", () => {
     );
     expect(normalized, "null retryLimit must be normalized").toBeTruthy();
     expect(normalized![2]).toMatchObject({
-      phaseId: "phase_1",
+      phaseId: "phase_7",
       originalRetryLimit: null,
       originalRetryLimitType: "object",
       normalizedRetryLimit: 0,
