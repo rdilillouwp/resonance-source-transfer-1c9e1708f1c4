@@ -9,6 +9,7 @@ import {
   Gauge, Microscope, AlertTriangle, Lightbulb, Sparkles, CheckCircle2,
 } from "lucide-react";
 import { PAR_NOTICE_TEXT } from "@/lib/copy-constants";
+import { getRunAllowanceDisplay } from "@/lib/run-allowance-display";
 import { useRuntimeStats } from "@/hooks/use-runtime-stats";
 import { useToast } from "@/hooks/use-toast";
 import { type SelectedAnalysisType } from "@/lib/analysis-types";
@@ -55,6 +56,7 @@ export function CommandInput({ input, setInput, onRun, runState, selectedProvide
   reasoningEscalationAvailable?: boolean;
 }) {
   const isRunning = runState === "running";
+  const runAllowance = getRunAllowanceDisplay(isAdmin, creditBalance);
   const [runEmailSubmitted, setRunEmailSubmitted] = useState(false);
   useEffect(() => { if (isRunning) setRunEmailSubmitted(false); }, [isRunning]);
 
@@ -365,10 +367,14 @@ export function CommandInput({ input, setInput, onRun, runState, selectedProvide
           </Popover>
         </div>
       )}
-      {creditBalance !== null && creditBalance !== undefined && (
+      {runAllowance && (
         <div className="px-3 sm:px-5 py-2 border-b border-white/5 flex items-center">
           <span className="text-xs" style={{ color: "rgba(112,121,131,0.95)" }} data-testid="text-credit-balance">
-            Runs remaining: <span className="font-semibold" style={{ color: "rgba(74,222,128,0.80)" }}>{creditBalance}</span>
+            {runAllowance.kind === "unlimited" ? (
+              <>Admin access: <span className="font-semibold" style={{ color: "rgba(74,222,128,0.80)" }}>unlimited runs</span></>
+            ) : (
+              <>Runs remaining: <span className="font-semibold" style={{ color: "rgba(74,222,128,0.80)" }}>{runAllowance.remaining}</span></>
+            )}
           </span>
         </div>
       )}

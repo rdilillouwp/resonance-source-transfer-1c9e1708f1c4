@@ -14150,16 +14150,14 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
       let remainingUses: number | null = null;
       let useCount: number | null = null;
       let maxUses: number | null = null;
-      // userSession.isAdmin is a session-level flag that NEVER authorizes access to admin API routes.
-      // Admin API access is exclusively gated by requireAdminToken/requireAdminAccount (account.role === "admin").
-      // This value is returned here for UI/display use only (watermark suppression, invite label display,
-      // frontend feature flags). No backend access gate depends on this value.
-      const isAdmin = userSession?.isAdmin === true;
+       // Match the authoritative account-role check used when a run is started.
+       // A session-level marker is not sufficient for showing unlimited access.
+       const isAdmin = await checkIsAdmin(req);
       let expiresAt: string | null = null;
       let creditBalance: number | null = null;
       let creditGrant: number = 0;
       if (userSession) {
-        if (userSession.accountId) {
+         if (userSession.accountId && !isAdmin) {
           const balance = await storage.getAccountRunBalance(userSession.accountId);
           creditBalance = balance;
         }
