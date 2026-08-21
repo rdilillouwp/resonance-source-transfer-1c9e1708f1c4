@@ -42,10 +42,24 @@ import type { PublicStatus } from "@/components/home/types";
 // The distinction is driven only by signals already present in the
 // public payload — no internal vocabulary is exposed to the user.
 function pickInternalState(status: Partial<PublicStatus>): "VALID_DECISION" | "DEGRADED_DECISION" | "HARDLOCK" | "FAILED" | null {
-  if (!status.publicState) return null;
+  // Execution status is server-authored. It must take precedence over the
+  // fail-closed publication fallback so a failed run is never presented as a
+  // deliberate withholding when a legacy payload lacks publicState.
+  if (status.status === "failed") return "FAILED";
+  if (
+    status.status === "hardlocked"
+    || status.status === "hardlocked_reviewable"
+    || status.isHardWithheld === true
+  ) {
+    return "HARDLOCK";
+  }
+
+  const isWithheld = status.publicState === "withheld" || status.outputStatus === "withheld";
+  if (!status.publicState && !isWithheld) return null;
   if (status.publicState === "certified") return "VALID_DECISION";
   if (status.publicState === "advisory") return "DEGRADED_DECISION";
-  // withheld: split HARDLOCK vs FAILED
+  // Withheld: split HARDLOCK vs FAILED. outputStatus is an existing
+  // server-authoritative delivery signal for payloads that predate publicState.
   const tc = (status.terminalClass ?? "").toUpperCase();
   const dt = status.deliverable?.type ?? "";
   if (

@@ -1,7 +1,5 @@
 import { useState, useEffect, useRef, useMemo, useCallback } from "react";
 import { useToast } from "@/hooks/use-toast";
-import CircularProtocolEngine from "@/components/CircularProtocolEngine";
-import { QueuePositionNotice } from "@/components/QueuePositionNotice";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "@/components/ui/dialog";
 import { PublicNav } from "@/components/layout/public-nav";
@@ -14,13 +12,12 @@ import type { SelectedAnalysisType } from "@/lib/analysis-types";
 
 import {
   type RunState, type Section, type ResultTab, type ProviderName, type OutputMode,
-  type PublicStatus, type PhaseTimelineEntry, type ComparisonGroupStatus, type CrossModelSummary,
+  type PublicStatus, type ComparisonGroupStatus, type CrossModelSummary,
   type ExecutionMode, type StructureInteractionSignal, type ProviderDefaultModels,
   TOTAL_PHASES, PROVIDER_LIST,
 } from "@/components/home/types";
 import { getDeviceInfo } from "@/components/home/types";
 import { useEta, computePollingDeadlineMs } from "@/components/home/shared-ui";
-import { EngineTelemetryStrip } from "@/components/home/telemetry";
 import { AnalysisInProgressPanel } from "@/components/home/analysis-in-progress-panel";
 import { HardlockPanel } from "@/components/home/hardlock-panel";
 import { MultiModelComparisonView } from "@/components/home/multi-model-comparison";
@@ -37,13 +34,11 @@ import { ReviewGate } from "@/components/home/review-gate";
 import { InviteGate } from "@/components/home/invite-gate";
 import { NdaGate } from "@/components/home/nda-gate";
 import { ApiAccessRequestDialog } from "@/components/home/modals";
-import { POLLING_INTERVAL_ACTIVE_MS, POLLING_INTERVAL_IDLE_MS, ALL_PHASE_IDS, PHASE_NAME_MAP } from "@shared/constants";
+import { POLLING_INTERVAL_ACTIVE_MS, POLLING_INTERVAL_IDLE_MS } from "@shared/constants";
 import { PatentNoticeFooter } from "@/components/patent-notice";
 import { AttestationSummary } from "@/components/shared/attestation-summary";
 import { usePublicResponse } from "@/lib/use-public-response";
 import { LegalFooterLinks } from "@/components/legal-footer";
-import { WheelLegend } from "@/components/home/wheel-legend";
-import { PhaseDetailPanel } from "@/components/resonance/PhaseDetailPanel";
 import { useAuth } from "@/lib/auth";
 import { KeyboardShortcutsSheet } from "@/components/home/keyboard-shortcuts-sheet";
 import { useKeyboardShortcuts } from "@/hooks/use-keyboard-shortcuts";
@@ -311,7 +306,6 @@ export default function PublicHome() {
   const [apiAccessDialogOpen, setApiAccessDialogOpen] = useState(false);
   const [showInviteGateModal, setShowInviteGateModal] = useState(false);
   const [showNdaGate, setShowNdaGate] = useState(false);
-  const [phaseDetailOpen, setPhaseDetailOpen] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [completedWithWarning, setCompletedWithWarning] = useState(false);
   const pollingStartTimeRef = useRef<number | null>(null);
@@ -594,22 +588,6 @@ export default function PublicHome() {
       if (timerRef.current) { clearInterval(timerRef.current); timerRef.current = null; }
     }
     return () => { if (timerRef.current) { clearInterval(timerRef.current); timerRef.current = null; } };
-  }, [runState]);
-
-  useEffect(() => {
-    if (runState === "running") {
-      setPhaseDetailOpen(true);
-    } else if (
-      runState === "completed" ||
-      runState === "completed_with_errors" ||
-      runState === "hardlocked" ||
-      runState === "hardlocked_reviewable" ||
-      runState === "knowledge_gap" ||
-      runState === "failed" ||
-      runState === "error"
-    ) {
-      setPhaseDetailOpen(false);
-    }
   }, [runState]);
 
   const handleSaveKey = (p: ProviderName, key: string) => {
@@ -1511,14 +1489,6 @@ export default function PublicHome() {
     setShowStopConfirm(false);
   };
 
-  const handleCogClick = () => {
-    if (runState === "running") {
-      setShowStopConfirm(true);
-    } else {
-      setPhaseDetailOpen(true);
-    }
-  };
-
   const handleAcceptTerms = () => {
     try { localStorage.setItem("resonance_terms_accepted", "true"); } catch { }
     setTermsAccepted(true);
@@ -1737,84 +1707,6 @@ export default function PublicHome() {
   const executionTrace = status?.executionTrace ?? null;
   const remainingPhaseIds = status?.remainingPhaseIds;
   const etaSecs = useEta(completedCount, elapsedSeconds, mainRoutePhaseCount, runState, executionTrace, synthesizing, remainingPhaseIds);
-
-  const compSessionsHome = comparisonGroupStatus?.sessions ?? null;
-  const isActiveComparisonHome = compSessionsHome != null
-    && compSessionsHome.filter(s => s.routePhaseCount > 0).length >= 2;
-  const compAggHome = isActiveComparisonHome
-    ? compSessionsHome!.reduce(
-        (acc, s) => {
-          const eff = s.status === "running" ? Math.min(s.completedCount + 1, s.routePhaseCount) : s.completedCount;
-          const raw = s.completedCount;
-          return { completed: acc.completed + eff, total: acc.total + s.routePhaseCount, rawCompleted: acc.rawCompleted + raw };
-        },
-        { completed: 0, total: 0, rawCompleted: 0 }
-      )
-    : null;
-  const effectiveCompleted = compAggHome && compAggHome.total > 0 ? compAggHome.completed : completedCount;
-  const effectiveTotal = compAggHome && compAggHome.total > 0 ? compAggHome.total : mainRoutePhaseCount;
-
-  const smoothProgress = useMemo(() => {
-    if (effectiveTotal <= 0) return 0;
-    if (runState !== "running") return Math.min(effectiveCompleted / effectiveTotal, 1);
-    const adjustedCompleted = compAggHome && compAggHome.total > 0 ? effectiveCompleted : effectiveCompleted + 0.5;
-    return Math.min(adjustedCompleted / effectiveTotal, 1);
-  }, [effectiveCompleted, effectiveTotal, runState, compAggHome]);
-
-  const [execEngineSize, setExecEngineSize] = useState(() => {
-    const w = typeof window !== "undefined" ? window.innerWidth : 1024;
-    const h = typeof window !== "undefined" ? window.innerHeight : 800;
-    let size: number;
-    if (w < 480 || h < 500) size = 260;
-    else if (w < 640) size = Math.min(w - 32, 340);
-    else if (w < 1024) size = 400;
-    else size = 480;
-    return Math.min(size, Math.floor(h * 0.55));
-  });
-
-  useEffect(() => {
-    function handleResize() {
-      const w = window.innerWidth;
-      const h = window.innerHeight;
-      let size = 480;
-      if (w < 480 || h < 500) size = 260;
-      else if (w < 640) size = Math.min(w - 32, 340);
-      else if (w < 1024) size = 400;
-      setExecEngineSize(Math.min(size, Math.floor(h * 0.55)));
-    }
-    window.addEventListener("resize", handleResize);
-    return () => window.removeEventListener("resize", handleResize);
-  }, []);
-
-  const enginePhaseTimeline = useMemo(() => {
-    if (runState !== "idle" && runState !== "error" && status?.phaseTimeline && Array.isArray(status.phaseTimeline) && status.phaseTimeline.length > 0) {
-      return status.phaseTimeline.map((p: PhaseTimelineEntry) => ({
-        phaseNumber: typeof p.phaseNumber === "number" ? p.phaseNumber : (parseInt(String(p.phaseNumber), 10) || 0),
-        phaseId: p.phaseId,
-        label: p.label,
-        state: p.state as "complete" | "processing" | "pending" | "hardlock" | "retry" | "skipped",
-        retries: p.retries ?? 0,
-      }));
-    }
-    const routeIds: string[] | undefined = status?.routePhaseIds;
-    const engineTotal = mainRoutePhaseCount > 0 ? mainRoutePhaseCount : TOTAL_PHASES;
-    return Array.from({ length: engineTotal }, (_, i) => {
-      const num = i + 1;
-      const phaseId = routeIds?.[i] ?? (i < ALL_PHASE_IDS.length ? ALL_PHASE_IDS[i] : `phase_${num}`);
-      const label = PHASE_NAME_MAP[phaseId] ?? null;
-      let state: "complete" | "processing" | "pending" | "hardlock" = "pending";
-      if (num <= completedCount) state = "complete";
-      else if (runState === "running" && num === completedCount + 1) state = "processing";
-      else if (runState === "hardlocked" && num === completedCount + 1) state = "hardlock";
-      return { phaseNumber: num, phaseId, label: label ?? undefined, state, retries: 0 };
-    });
-  }, [completedCount, runState, status?.phaseTimeline, status?.routePhaseIds, mainRoutePhaseCount]);
-
-  const inlineEngineRef = useRef<HTMLDivElement>(null);
-
-  const scrollToInlineEngine = useCallback(() => {
-    inlineEngineRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
-  }, []);
 
   return (
     <div className="min-h-[100dvh] flex flex-col bg-[#0B0D10] text-[#F5F6F7]">
@@ -2183,69 +2075,12 @@ export default function PublicHome() {
                         </div>
                       )}
 
-                      {/* ── Engine Chamber — visible only during/after execution ── */}
-                      {(runState === "running" || runState === "awaiting_clarification" || runState === "failed" || isFinished) && (
-                        <div ref={inlineEngineRef} className="flex flex-col items-center animate-fade-up" data-testid="panel-circular-engine" id="resonance-wheel"
-                          style={{ background: "radial-gradient(ellipse at 50% 60%, rgba(45,212,216,0.04) 0%, transparent 65%)", marginBottom: 0 }}>
-                          <div className="flex justify-end w-full px-2 mb-1">
-                            <WheelLegend />
-                          </div>
-                          <CircularProtocolEngine
-                            phaseTimeline={enginePhaseTimeline}
-                            runState={runState}
-                            completedCount={compAggHome && compAggHome.total > 0
-                              ? Math.round(enginePhaseTimeline.length * (compAggHome.rawCompleted / compAggHome.total))
-                              : completedCount}
-                            size={execEngineSize}
-                            onCenterClick={() => setPhaseDetailOpen(true)}
-                            synthesizing={synthesizing}
-                            isAdmin={isAdmin}
-                          />
-                        </div>
-                      )}
-
-                      {/* ── Engine Telemetry Strip — visible during/after execution ── */}
-                      {(runState === "running" || isFinished) && (
-                        <div className="rounded-lg overflow-hidden" style={{ border: "1px solid rgba(45,212,216,0.12)" }}>
-                          <EngineTelemetryStrip
-                            runState={runState}
-                            completedCount={completedCount}
-                            totalPhases={status?.effectiveTotalPhases ?? status?.routePhaseCount ?? TOTAL_PHASES}
-                            elapsedSeconds={elapsedSeconds}
-                            provider={provider}
-                            stopping={stopping}
-                            onStop={() => setShowStopConfirm(true)}
-                            sessionId={sessionId}
-                            etaSecs={etaSecs}
-                            synthesizing={synthesizing}
-                            outputStatus={status?.outputStatus}
-                            finalStatus={status?.finalStatus}
-                            comparisonGroupStatus={comparisonGroupStatus}
-                          />
-                          {runState === "running" && (
-                            <div className="h-0.5 overflow-hidden" style={{ background: "rgba(45,212,216,0.06)" }}>
-                              <div className="h-full transition-all duration-700"
-                                data-testid="progress-bar"
-                                style={{
-                                  width: `${smoothProgress * 100}%`,
-                                  background: "linear-gradient(90deg, rgba(45,212,216,0.88) 0%, #2DD4D8 100%)",
-                                }} />
-                            </div>
-                          )}
-                          {runState === "running" && (
-                            <div className="px-3 pt-2">
-                              <QueuePositionNotice enabled />
-                            </div>
-                          )}
-                        </div>
-                      )}
-
                       {runState === "hardlocked" && (
                         <HardlockPanel hardlockReason={status?.hardlockReason ?? null} isAdmin={isAdmin} />
                       )}
 
                       {/* ── Result Tabs — visible when run is active or finished ── */}
-                      {isRunActive && (() => {
+                      {isFinished && (() => {
                         const hasDiffContent = runState === "completed" && !!status?.standardOutput && !!status?.protocolOutput;
                         const hasCertContent = isFinished;
                         const tabs: { key: ResultTab; label: string }[] = [
@@ -2302,19 +2137,17 @@ export default function PublicHome() {
                           };
                         };
 
-                        const isDone = isFinished && smoothProgress >= 1;
-
                         return (
                           <div
                             className="flex items-stretch overflow-x-auto scrollbar-hide rounded-xl"
-                            style={{ background: "rgba(0,0,0,0.35)", border: `1px solid ${isDone ? "rgba(45,212,216,0.20)" : "rgba(45,212,216,0.10)"}` }}
+                            style={{ background: "rgba(0,0,0,0.35)", border: "1px solid rgba(45,212,216,0.20)" }}
                             data-testid="result-tabs" id="output-area"
                           >
                             {tabs.map((tab, idx) => {
                               const isActiveTab = resultTab === tab.key;
-                              const isDisabled = runState === "running" && tab.key !== "results";
-                              const tabDone = isFinished && tab.key !== "actions";
-                              const colors = progressColor(smoothProgress, isActiveTab);
+                              const isDisabled = false;
+                              const tabDone = tab.key !== "actions";
+                              const colors = progressColor(1, isActiveTab);
                               return (
                                 <button
                                   key={tab.key}
@@ -2355,30 +2188,27 @@ export default function PublicHome() {
                           onRequestSummary={handleRequestCrossModelSummary}
                           summaryLoading={crossModelSummaryLoading}
                         />
-                      ) : outputMode === "system" || runState === "running" || analysisPanelLocked ? (
+                      ) : runState === "running" || analysisPanelLocked ? (
                         <div className="flex flex-col gap-4">
-                          {(runState === "running" || analysisPanelLocked) && (
-                            <>
-                              <AnalysisInProgressPanel
-                                runState={runState}
-                                status={status}
-                                elapsedSeconds={elapsedSeconds}
-                                etaSecs={etaSecs}
-                                isAdmin={isAdmin}
-                                sessionId={sessionId}
-                                synthesizing={synthesizing}
-                                notifyEmail={notifyEmail}
-                                onNotifyEmailChange={setNotifyEmail}
-                                userInput={input}
-                              />
-                              {pollWarning && (
-                                <div data-testid="poll-warning-banner" className="rounded-lg border border-yellow-500/30 bg-yellow-500/10 px-4 py-3 text-sm text-yellow-200">
-                                  {pollWarning}
-                                </div>
-                              )}
-                            </>
+                          <AnalysisInProgressPanel
+                            runState={runState}
+                            status={status}
+                            elapsedSeconds={elapsedSeconds}
+                            etaSecs={etaSecs}
+                            isAdmin={isAdmin}
+                            sessionId={sessionId}
+                            synthesizing={synthesizing}
+                            notifyEmail={notifyEmail}
+                            onNotifyEmailChange={setNotifyEmail}
+                            userInput={input}
+                            stopping={stopping}
+                            onStop={() => setShowStopConfirm(true)}
+                          />
+                          {pollWarning && (
+                            <div data-testid="poll-warning-banner" className="rounded-lg border border-yellow-500/30 bg-yellow-500/10 px-4 py-3 text-sm text-yellow-200">
+                              {pollWarning}
+                            </div>
                           )}
-                          <ComparisonPanels status={status} runState={runState} elapsedSeconds={elapsedSeconds} sessionId={sessionId} isAdmin={isAdmin} activeTab={isFinished ? resultTab : undefined} etaSecs={etaSecs} onInteractionSignal={handleInteractionSignal} interactionSignal={interactionSignal} showInteraction={executionMode === "analyze"} synthesizing={synthesizing} userInput={input} clarificationCountdown={runState === "awaiting_clarification" ? clarificationCountdown : undefined} sourceDocumentMeta={activeRunSourceDocumentMeta} />
                         </div>
                       ) : (
                         <ComparisonPanels status={status} runState={runState} elapsedSeconds={elapsedSeconds} sessionId={sessionId} isAdmin={isAdmin} activeTab={isFinished ? resultTab : undefined} etaSecs={etaSecs} onInteractionSignal={handleInteractionSignal} interactionSignal={interactionSignal} showInteraction={executionMode === "analyze"} synthesizing={synthesizing} userInput={input} clarificationCountdown={runState === "awaiting_clarification" ? clarificationCountdown : undefined} sourceDocumentMeta={activeRunSourceDocumentMeta} />
@@ -2655,15 +2485,6 @@ export default function PublicHome() {
           onSkip={() => setShowNdaGate(false)}
         />
       )}
-
-      <PhaseDetailPanel
-        open={phaseDetailOpen}
-        onClose={() => setPhaseDetailOpen(false)}
-        phaseTimeline={enginePhaseTimeline}
-        runState={runState}
-        comparisonSessions={comparisonGroupStatus?.sessions ?? null}
-      />
-
 
     </div>
   );

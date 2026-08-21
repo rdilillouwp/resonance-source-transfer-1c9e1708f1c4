@@ -1,25 +1,21 @@
-import React, { useState, useMemo, useEffect, useRef, type CSSProperties } from "react";
-import { CheckCircle2, ArrowRight, Circle, ChevronDown, ChevronUp, Clock, Shield, Mail } from "lucide-react";
-import type { RunState, PublicStatus, ExecutionTraceSignal, PhaseTimelineEntry } from "./types";
-import { DEFAULT_SECS_PER_PHASE } from "./types";
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { CheckCircle2, ChevronDown, ChevronUp, Circle, Clock, Mail, Shield, Square } from "lucide-react";
+import type { ExecutionTraceSignal, PhaseTimelineEntry, PublicStatus, RunState } from "./types";
 import type { EtaResult } from "./shared-ui";
 
-// Canonical RunUiState — explicit state machine for all UI labels and activity feed.
-// Each state is deterministically derived from server-authoritative runtime signals,
-// not from heuristic thresholds. All badge labels, subheader copy, and feed entries
-// are driven exclusively from this type.
 type RunUiState =
-  | "initializing"   // run started, no phases completed yet
-  | "analyzing"      // active protocol phase executing (processing state)
-  | "retrying"       // a phase is in retry state
-  | "validating"     // ≥70% phases complete, final validation window
-  | "adjusting"      // retry detected early-to-mid run (consistency correction)
-  | "synthesizing"   // synthesis phase is active
-  | "finalizing"     // synthesis phase passed, completing
-  | "completed"      // run completed with delivered output
-  | "failed";        // hardlocked, error, or withheld output
+  | "initializing"
+  | "analyzing"
+  | "retrying"
+  | "validating"
+  | "adjusting"
+  | "synthesizing"
+  | "finalizing"
+  | "completed"
+  | "withheld"
+  | "failed";
 
-type StatusBadge = "Running" | "Validating" | "Adjusting" | "Synthesizing" | "Finalizing" | "Complete" | "Interrupted" | "Error";
+type StatusBadge = "Working" | "Re-checking" | "Validating" | "Preparing" | "Complete" | "Unavailable" | "Interrupted";
 
 interface ActivityEntry {
   id: number;
@@ -27,56 +23,69 @@ interface ActivityEntry {
   state: "completed" | "active" | "pending";
 }
 
-// Canonical mapping: RunUiState → StatusBadge label shown in UI
-const RUN_UI_STATE_BADGE: Record<RunUiState, StatusBadge> = {
-  initializing: "Running",
-  analyzing:    "Running",
-  retrying:     "Adjusting",
-  validating:   "Validating",
-  adjusting:    "Adjusting",
-  synthesizing: "Synthesizing",
-  finalizing:   "Finalizing",
-  completed:    "Complete",
-  failed:       "Interrupted",
+const RUN_UI_COPY: Record<RunUiState, { badge: StatusBadge; title: string; subtext: string }> = {
+  initializing: {
+    badge: "Working",
+    title: "Preparing the analysis",
+    subtext: "Organizing your question and the information you provided.",
+  },
+  analyzing: {
+    badge: "Working",
+    title: "Working through your question",
+    subtext: "Examining the situation from multiple angles.",
+  },
+  retrying: {
+    badge: "Re-checking",
+    title: "Re-checking an inconsistency",
+    subtext: "Something did not hold up cleanly, so RESONANCE is testing it again.",
+  },
+  adjusting: {
+    badge: "Re-checking",
+    title: "Re-checking an inconsistency",
+    subtext: "Something did not hold up cleanly, so RESONANCE is testing it again.",
+  },
+  validating: {
+    badge: "Validating",
+    title: "Testing the answer before delivery",
+    subtext: "Checking the strongest conclusion against the remaining uncertainty.",
+  },
+  synthesizing: {
+    badge: "Preparing",
+    title: "Bringing the strongest findings together",
+    subtext: "Combining the parts that held up into one coherent answer.",
+  },
+  finalizing: {
+    badge: "Preparing",
+    title: "Preparing your answer",
+    subtext: "Final checks are being completed.",
+  },
+  completed: {
+    badge: "Complete",
+    title: "Your analysis is ready",
+    subtext: "Opening the result now.",
+  },
+  withheld: {
+    badge: "Unavailable",
+    title: "No answer was published",
+    subtext: "The analysis completed, but the available evidence did not support a reliable answer.",
+  },
+  failed: {
+    badge: "Interrupted",
+    title: "This analysis could not be completed",
+    subtext: "RESONANCE could not support a reliable answer for this run.",
+  },
 };
 
-// Canonical mapping: RunUiState → subheader message
-const RUN_UI_STATE_SUBHEADER: Record<RunUiState, string> = {
-  initializing: "Starting up",
-  analyzing:    "Working through your question", // appended with phase label below
-  retrying:     "Checking the answer again for consistency",
-  validating:   "Running final checks before delivery",
-  adjusting:    "Checking the answer again for consistency",
-  synthesizing: "Pulling it all together",
-  finalizing:   "Finishing up",
-  completed:    "Here's what holds up — and what doesn't.",
-  failed:       "Analysis stopped before a result was ready",
-};
-
-// Canonical mapping: RunUiState → activity feed active entry label
-const RUN_UI_STATE_ACTIVITY_LABEL: Partial<Record<RunUiState, string>> = {
-  retrying:     "Adjusting response for consistency",
-  adjusting:    "Adjusting response for consistency",
-  synthesizing: "Synthesizing final answer",
-  finalizing:   "Finalizing output",
-};
-
-const SAFE_STEPS = [
-  "Understanding input",
+const LIVE_STEPS = [
+  "Understanding the question",
   "Evaluating context",
-  "Building initial response",
-  "Checking structural integrity",
-  "Verifying content accuracy",
-  "Refining output quality",
-  "Cross-referencing patterns",
-  "Validating consistency",
-  "Applying final adjustments",
-  "Preparing results",
+  "Testing possible answers",
+  "Checking consistency",
+  "Validating the conclusion",
+  "Preparing the result",
 ];
 
-// Derive canonical RunUiState from server-authoritative runtime signals.
-// This is the single source of truth for all UI state labels.
-function deriveRunUiState(
+export function deriveRunUiState(
   runState: RunState,
   completedCount: number,
   routePhaseCount: number,
@@ -85,218 +94,149 @@ function deriveRunUiState(
   phaseTimeline: PhaseTimelineEntry[],
   outputStatus?: "delivered" | "withheld" | "missing" | "partial" | "failed_structural" | null,
 ): RunUiState {
-  // Terminal states
+  // Keep explicit server execution outcomes intact during the brief
+  // active-panel transition lock. A withheld publication is distinct from a
+  // failed or hardlocked execution.
+  if (
+    runState === "hardlocked"
+    || runState === "hardlocked_reviewable"
+    || runState === "error"
+    || runState === "failed"
+    || runState === "recovery-failed"
+  ) {
+    return "failed";
+  }
+
+  // Publication is server-authoritative: knowledge-gap and completed
+  // withholding must not be restyled as an execution interruption.
+  if (outputStatus === "withheld") return "withheld";
+
   if (runState === "completed") {
-    if (outputStatus === "withheld" || outputStatus === "missing" || outputStatus === "partial" || outputStatus === "failed_structural") return "failed";
+    if (outputStatus === "missing" || outputStatus === "partial" || outputStatus === "failed_structural") return "failed";
     return "completed";
   }
-  if (runState === "hardlocked" || runState === "hardlocked_reviewable") return "failed";
-  if (runState === "error" || runState === "knowledge_gap") return "failed";
-  if (runState === "failed" || runState === "recovery-failed") return "failed";
+  if (runState === "knowledge_gap") return "failed";
 
-  // Synthesis phase active
   if (synthesisInProgress) return "synthesizing";
 
-  // Synthesis passed but session not yet marked completed — brief finalizing window
-  const synthEntry = phaseTimeline.find(p => p.phaseId === "_synthesis");
-  if (synthEntry?.state === "complete") return "finalizing";
+  const synthesis = phaseTimeline.find((phase) => phase.phaseId === "_synthesis");
+  if (synthesis?.state === "complete") return "finalizing";
 
-  // Check explicit phase states from timeline
-  const hasActiveRetry = phaseTimeline.some(p => p.state === "retry");
-  const hasProcessing = phaseTimeline.some(p => p.state === "processing");
+  const hasActiveRetry = phaseTimeline.some((phase) => phase.state === "retry");
+  const hasProcessing = phaseTimeline.some((phase) => phase.state === "processing");
+  const progress = completedCount / Math.max(routePhaseCount, 1);
 
-  if (hasActiveRetry) {
-    // Retry detected: distinguish early-mid (adjusting) vs late (retrying)
-    const pct = completedCount / Math.max(routePhaseCount, 1);
-    return pct < 0.85 ? "adjusting" : "retrying";
-  }
+  if (hasActiveRetry) return progress < 0.85 ? "adjusting" : "retrying";
   if (hasProcessing) {
-    // A real phase is processing — check if we're in the validation window
-    const pct = completedCount / Math.max(routePhaseCount, 1);
-    if (pct >= 0.7 && totalRetries === 0) return "validating";
-    if (completedCount === 0) return "initializing";
-    return "analyzing";
+    if (progress >= 0.7 && totalRetries === 0) return "validating";
+    return completedCount === 0 ? "initializing" : "analyzing";
   }
 
-  // No explicit phase state — fall back to count-based signals
   if (completedCount === 0) return "initializing";
-  const pct = completedCount / Math.max(routePhaseCount, 1);
-  if (pct >= 0.7 && totalRetries === 0) return "validating";
+  if (progress >= 0.7 && totalRetries === 0) return "validating";
   if (totalRetries > 0) return "adjusting";
   return "analyzing";
 }
 
-function deriveStatusBadge(uiState: RunUiState): StatusBadge {
-  return RUN_UI_STATE_BADGE[uiState];
-}
-
-// Drive activity feed entries from canonical RunUiState — no heuristic badge checks.
-function deriveActivityFeed(
-  completedCount: number,
-  routePhaseCount: number,
-  uiState: RunUiState,
-  phaseTimeline: PhaseTimelineEntry[],
-  activePhaseLabel?: string | null,
-): ActivityEntry[] {
-  const totalSteps = Math.max(Math.min(routePhaseCount, SAFE_STEPS.length), 1);
-  const stepsPerSafe = Math.max(routePhaseCount / totalSteps, 1);
-  const processingPhase = phaseTimeline.find(p => p.state === "processing");
-
-  const entries: ActivityEntry[] = [];
-  let idCounter = 0;
-
-  for (let i = 0; i < totalSteps; i++) {
-    const thresholdComplete = Math.floor((i + 1) * stepsPerSafe);
-    const thresholdActive = Math.floor(i * stepsPerSafe);
-    let state: "completed" | "active" | "pending" = "pending";
-
-    if (completedCount >= thresholdComplete) {
-      state = "completed";
-    } else if (completedCount >= thresholdActive || (processingPhase && completedCount >= thresholdActive)) {
-      state = "active";
-    }
-
-    // When analyzing with an active phase label, show "Analyzing — [phase]" for the active step.
-    const label = (state === "active" && uiState === "analyzing" && activePhaseLabel)
-      ? `Analyzing — ${activePhaseLabel}`
-      : SAFE_STEPS[i];
-
-    entries.push({ id: ++idCounter, label, state });
-  }
-
-  // Inject state-specific activity entries driven by RunUiState — not heuristics.
-  const stateActivityLabel = RUN_UI_STATE_ACTIVITY_LABEL[uiState];
-  if (stateActivityLabel && (uiState === "adjusting" || uiState === "retrying")) {
-    const adjustIdx = entries.findIndex(e => e.state === "active");
-    if (adjustIdx >= 0) {
-      entries.splice(adjustIdx + 1, 0, { id: ++idCounter, label: stateActivityLabel, state: "active" });
-    } else {
-      entries.push({ id: ++idCounter, label: stateActivityLabel, state: "active" });
-    }
-  } else if (stateActivityLabel && (uiState === "synthesizing" || uiState === "finalizing")) {
-    entries.push({ id: ++idCounter, label: stateActivityLabel, state: "active" });
-  }
-
-  if (uiState === "failed") {
-    entries.push({ id: ++idCounter, label: "Analysis interrupted — output not available", state: "active" });
-  }
-
-  if (uiState === "completed") {
-    entries.push({ id: ++idCounter, label: "This is where the answer holds up — and where it doesn't.", state: "completed" });
-  }
-
-  return entries;
-}
-
-function badgeColor(badge: StatusBadge): string {
-  switch (badge) {
-    case "Running":      return "rgba(45,212,216,0.92)";
-    case "Validating":   return "rgba(102,240,255,0.90)";
-    case "Adjusting":    return "rgba(251,191,36,0.90)";
-    case "Synthesizing": return "rgba(139,92,246,0.90)";
-    case "Finalizing":   return "rgba(45,212,216,0.95)";
-    case "Complete":     return "rgba(74,222,128,0.95)";
-    case "Interrupted":  return "rgba(255,92,92,0.90)";
-    case "Error":        return "rgba(255,92,92,0.90)";
+function getCurrentStepIndex(uiState: RunUiState, progress: number): number {
+  switch (uiState) {
+    case "initializing":
+      return 0;
+    case "analyzing":
+      return Math.min(3, Math.max(1, Math.floor(progress * 4)));
+    case "adjusting":
+    case "retrying":
+      return Math.min(3, Math.max(2, Math.floor(progress * 4)));
+    case "validating":
+      return 4;
+    case "synthesizing":
+    case "finalizing":
+      return 5;
+    case "completed":
+      return LIVE_STEPS.length;
+    case "withheld":
+      return LIVE_STEPS.length;
+    case "failed":
+      return Math.min(LIVE_STEPS.length - 1, Math.max(0, Math.floor(progress * LIVE_STEPS.length)));
   }
 }
 
-function badgeBg(badge: StatusBadge): string {
-  switch (badge) {
-    case "Running":      return "rgba(255,255,255,0.06)";
-    case "Validating":   return "rgba(102,240,255,0.08)";
-    case "Adjusting":    return "rgba(251,191,36,0.08)";
-    case "Synthesizing": return "rgba(139,92,246,0.10)";
-    case "Finalizing":   return "rgba(45,212,216,0.10)";
-    case "Complete":     return "rgba(74,222,128,0.10)";
-    case "Interrupted":  return "rgba(255,92,92,0.10)";
-    case "Error":        return "rgba(255,92,92,0.10)";
+function deriveActivityFeed(uiState: RunUiState, progress: number): ActivityEntry[] {
+  const currentStepIndex = getCurrentStepIndex(uiState, progress);
+
+  return LIVE_STEPS.map((label, index) => ({
+    id: index + 1,
+    label: index === currentStepIndex && (uiState === "adjusting" || uiState === "retrying")
+      ? "Re-checking consistency"
+      : label,
+    state: index < currentStepIndex
+      ? "completed"
+      : index === currentStepIndex && uiState !== "completed"
+        ? "active"
+        : "pending",
+  }));
+}
+
+function badgeStyles(badge: StatusBadge): { color: string; background: string; border: string } {
+  if (badge === "Complete") {
+    return { color: "rgba(134,239,172,0.95)", background: "rgba(74,222,128,0.10)", border: "rgba(74,222,128,0.22)" };
   }
-}
-
-function fmtTime(secs: number): string {
-  if (!Number.isFinite(secs) || secs < 0) return "0s";
-  const rounded = Math.round(secs);
-  const m = Math.floor(rounded / 60);
-  const s = rounded % 60;
-  return m > 0 ? `${m}m ${s.toString().padStart(2, "0")}s` : `${s}s`;
-}
-
-// SubheaderMessage is driven entirely by RunUiState — no heuristic badge checks.
-function SubheaderMessage({
-  uiState,
-  completedCount,
-  routePhaseCount,
-  activePhaseLabel,
-  isAdmin,
-}: {
-  uiState: RunUiState;
-  completedCount: number;
-  routePhaseCount: number;
-  activePhaseLabel?: string | null;
-  isAdmin?: boolean;
-}) {
-  const baseMessage = RUN_UI_STATE_SUBHEADER[uiState];
-
-  if (uiState === "analyzing") {
-    if (isAdmin && activePhaseLabel) {
-      return <span>{baseMessage} — {activePhaseLabel}</span>;
-    }
-    if (isAdmin) {
-      return <span>Step {Math.min(completedCount + 1, routePhaseCount)} of {routePhaseCount} — {baseMessage.toLowerCase()}</span>;
-    }
-    return <span>{baseMessage}</span>;
+  if (badge === "Interrupted" || badge === "Unavailable") {
+    return { color: "rgba(253,186,116,0.95)", background: "rgba(251,146,60,0.10)", border: "rgba(251,146,60,0.22)" };
   }
-
-  return <span>{baseMessage}</span>;
+  if (badge === "Re-checking") {
+    return { color: "rgba(253,230,138,0.95)", background: "rgba(250,204,21,0.10)", border: "rgba(250,204,21,0.22)" };
+  }
+  return { color: "rgba(165,243,252,0.95)", background: "rgba(45,212,216,0.08)", border: "rgba(45,212,216,0.20)" };
 }
 
-const ETA_DELTA_THRESHOLD = 10;
-
-function fmtDelta(deltaSecs: number): string {
-  const abs = Math.abs(Math.round(deltaSecs));
-  const m = Math.floor(abs / 60);
-  const s = abs % 60;
-  const sign = deltaSecs > 0 ? "+" : "−";
-  if (m > 0 && s > 0) return `${sign}${m}m ${s}s`;
-  if (m > 0) return `${sign}${m}m`;
-  return `${sign}${s}s`;
+function fmtTime(seconds: number): string {
+  if (!Number.isFinite(seconds) || seconds < 0) return "0s";
+  const rounded = Math.round(seconds);
+  const minutes = Math.floor(rounded / 60);
+  const remainingSeconds = rounded % 60;
+  return minutes > 0 ? `${minutes}m ${remainingSeconds.toString().padStart(2, "0")}s` : `${remainingSeconds}s`;
 }
 
-function EtaDeltaIndicator({ deltaEvent }: { deltaEvent: { value: number; seq: number } | null }) {
-  const [visible, setVisible] = useState(false);
-  const [displayDelta, setDisplayDelta] = useState<number | null>(null);
-  const [mounted, setMounted] = useState(false);
-  const fadeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+function etaLabel(etaSecs: EtaResult): string {
+  if (etaSecs === "calculating") return "Estimating time remaining";
+  if (etaSecs === "imminent") return "Almost ready";
+  return typeof etaSecs === "number" ? `About ${fmtTime(etaSecs)} remaining` : "Estimating time remaining";
+}
 
-  useEffect(() => {
-    if (deltaEvent === null) {
-      if (fadeTimerRef.current) clearTimeout(fadeTimerRef.current);
-      setVisible(false);
-      return;
-    }
-    if (fadeTimerRef.current) clearTimeout(fadeTimerRef.current);
-    setDisplayDelta(deltaEvent.value);
-    setMounted(true);
-    setVisible(true);
-    fadeTimerRef.current = setTimeout(() => setVisible(false), 3000);
-    return () => { if (fadeTimerRef.current) clearTimeout(fadeTimerRef.current); };
-  }, [deltaEvent]);
-
-  if (!mounted || displayDelta === null) return null;
-
-  const isPositive = displayDelta > 0;
-  const color = isPositive ? "rgba(251,146,60,0.90)" : "rgba(74,222,128,0.90)";
+function ConvergenceField({ progress }: { progress: number }) {
+  const settledNodes = Math.round(Math.max(0, Math.min(1, progress)) * 6);
+  const nodePositions = [
+    [40, 70], [76, 35], [76, 105], [164, 35], [164, 105], [200, 70],
+  ];
 
   return (
-    <span
-      className="text-xs font-bold ml-1.5 transition-opacity duration-700"
-      style={{ color, opacity: visible ? 1 : 0 }}
-      onTransitionEnd={() => { if (!visible) setMounted(false); }}
-      data-testid="text-eta-delta"
-    >
-      {fmtDelta(displayDelta)}
-    </span>
+    <div className="w-full max-w-[340px] mx-auto" aria-hidden="true" data-testid="convergence-field">
+      <svg viewBox="0 0 240 140" className="w-full h-auto">
+        <path d="M40 70C75 10 165 10 200 70C165 130 75 130 40 70Z" fill="none" stroke="rgba(45,212,216,0.16)" strokeWidth="1" />
+        <path d="M54 70C86 30 154 30 186 70C154 110 86 110 54 70Z" fill="none" stroke="rgba(255,255,255,0.10)" strokeWidth="1" />
+        <path d="M68 70C96 45 144 45 172 70C144 95 96 95 68 70Z" fill="none" stroke="rgba(45,212,216,0.18)" strokeWidth="1" />
+        <line x1="40" y1="70" x2="120" y2="70" stroke="rgba(45,212,216,0.14)" strokeWidth="1" />
+        <line x1="200" y1="70" x2="120" y2="70" stroke="rgba(45,212,216,0.14)" strokeWidth="1" />
+        <circle cx="120" cy="70" r="11" fill="rgba(45,212,216,0.09)" stroke="rgba(45,212,216,0.45)" strokeWidth="1.25" />
+        <circle cx="120" cy="70" r="3.5" fill="rgba(165,243,252,0.90)" />
+        {nodePositions.map(([cx, cy], index) => {
+          const settled = index < settledNodes;
+          return (
+            <circle
+              key={`${cx}-${cy}`}
+              cx={cx}
+              cy={cy}
+              r={settled ? 4.5 : 3}
+              fill={settled ? "rgba(165,243,252,0.90)" : "rgba(255,255,255,0.24)"}
+              stroke={settled ? "rgba(45,212,216,0.70)" : "rgba(255,255,255,0.14)"}
+              strokeWidth="1"
+              style={{ transition: "fill 700ms ease, stroke 700ms ease, r 700ms ease" }}
+            />
+          );
+        })}
+      </svg>
+    </div>
   );
 }
 
@@ -308,10 +248,11 @@ export function AnalysisInProgressPanel({
   isAdmin,
   sessionId,
   synthesizing,
-  synthesisPassed: _synthesisPassed,
   notifyEmail,
   onNotifyEmailChange,
   userInput,
+  stopping,
+  onStop,
 }: {
   runState: RunState;
   status: PublicStatus | null;
@@ -320,209 +261,103 @@ export function AnalysisInProgressPanel({
   isAdmin: boolean;
   sessionId?: number | null;
   synthesizing?: boolean;
-  synthesisPassed?: boolean;
   notifyEmail?: string;
   onNotifyEmailChange?: (email: string) => void;
   userInput?: string;
+  stopping?: boolean;
+  onStop?: () => void;
 }) {
+  const [liveDetailsOpen, setLiveDetailsOpen] = useState(false);
   const [adminExpanded, setAdminExpanded] = useState(false);
   const [emailSaved, setEmailSaved] = useState(false);
   const [promptExpanded, setPromptExpanded] = useState(false);
-  const feedRef = useRef<HTMLDivElement>(null);
   const prevUserInputRef = useRef<string | undefined>(undefined);
-  if (prevUserInputRef.current !== userInput) {
-    prevUserInputRef.current = userInput;
-    if (promptExpanded) setPromptExpanded(false);
-  }
   const emailSaveTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  const prevNumericEtaRef = useRef<number | null>(null);
-  const isFirstEtaRef = useRef<boolean>(true);
-  const [etaDeltaEvent, setEtaDeltaEvent] = useState<{ value: number; seq: number } | null>(null);
-  const etaDeltaSeqRef = useRef<number>(0);
+  useEffect(() => {
+    if (prevUserInputRef.current !== userInput) {
+      prevUserInputRef.current = userInput;
+      setPromptExpanded(false);
+    }
+  }, [userInput]);
 
   useEffect(() => {
-    if (runState !== "running") {
-      prevNumericEtaRef.current = null;
-      isFirstEtaRef.current = true;
-      setEtaDeltaEvent(null);
-      return;
-    }
-    const numericEta = typeof etaSecs === "number" ? etaSecs : null;
-    if (numericEta === null) return;
-
-    if (isFirstEtaRef.current) {
-      isFirstEtaRef.current = false;
-      prevNumericEtaRef.current = numericEta;
-      return;
-    }
-
-    const prev = prevNumericEtaRef.current;
-    if (prev !== null) {
-      const diff = numericEta - prev;
-      if (Math.abs(diff) >= ETA_DELTA_THRESHOLD) {
-        setEtaDeltaEvent({ value: diff, seq: ++etaDeltaSeqRef.current });
-      }
-    }
-    prevNumericEtaRef.current = numericEta;
-  }, [etaSecs, runState]);
+    return () => {
+      if (emailSaveTimeoutRef.current) clearTimeout(emailSaveTimeoutRef.current);
+    };
+  }, []);
 
   const completedCount = status?.effectiveCompletedCount ?? status?.completedCount ?? 0;
-  // Task #598: effectiveTotalPhases already includes synthesis as phase N+1 (server-side).
-  // Use it directly — no UI-side adjustment needed.
   const routePhaseCount = status?.effectiveTotalPhases ?? status?.routePhaseCount ?? 1;
   const totalRetries = status?.totalRetries ?? 0;
   const synthesisInProgress = synthesizing ?? !!status?.synthesisInProgress;
   const phaseTimeline = status?.phaseTimeline ?? [];
   const executionTrace = status?.executionTrace ?? null;
-
-  // Task #598: Derive active phase label for subheader — "Analyzing — [phaseName]"
-  // Only "processing" state provides the active phase label (retry holds stable, not new phase).
-  const activePhaseLabel = phaseTimeline.find(p => p.state === "processing")?.label ?? null;
-
-  const outputStatus = status?.outputStatus;
-
-  // Canonical RunUiState — single source of truth for all UI labels, badge, and feed.
   const uiState = useMemo(
-    () => deriveRunUiState(runState, completedCount, routePhaseCount, totalRetries, synthesisInProgress, phaseTimeline, outputStatus),
-    [runState, completedCount, routePhaseCount, totalRetries, synthesisInProgress, phaseTimeline, outputStatus],
+    () => deriveRunUiState(runState, completedCount, routePhaseCount, totalRetries, synthesisInProgress, phaseTimeline, status?.outputStatus),
+    [runState, completedCount, routePhaseCount, totalRetries, synthesisInProgress, phaseTimeline, status?.outputStatus],
   );
-  const badge = useMemo(() => deriveStatusBadge(uiState), [uiState]);
-
-  const isTerminalFailure =
-    runState === "failed" ||
-    runState === "recovery-failed" ||
-    runState === "hardlocked" ||
-    runState === "hardlocked_reviewable" ||
-    runState === "error" ||
-    runState === "knowledge_gap";
+  const copy = RUN_UI_COPY[uiState];
+  const badgeStyle = badgeStyles(copy.badge);
+  const progress = useMemo(() => {
+    if (routePhaseCount <= 0) return 0;
+    if (runState === "completed") return 1;
+    return Math.min(completedCount / routePhaseCount, 1);
+  }, [completedCount, routePhaseCount, runState]);
+  const activityFeed = useMemo(() => deriveActivityFeed(uiState, progress), [uiState, progress]);
+  const activeStepIndex = getCurrentStepIndex(uiState, progress);
   const isActiveRun = runState === "running";
-  const hasValidEmail = !!(notifyEmail && notifyEmail.trim() && /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(notifyEmail.trim()));
+  const hasEta = etaSecs === "calculating" || etaSecs === "imminent" || (typeof etaSecs === "number" && etaSecs > 0);
+  const hasValidEmail = Boolean(notifyEmail?.trim() && /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(notifyEmail.trim()));
+  const validationLoops = useMemo(() => phaseTimeline.filter((phase) => phase.retries > 0).length, [phaseTimeline]);
+  const perStageTiming = useMemo(() => (
+    executionTrace?.map((trace: ExecutionTraceSignal) => ({
+      phase: trace.phase,
+      durationMs: trace.finished - trace.started,
+      status: trace.status,
+    })) ?? []
+  ), [executionTrace]);
 
   const commitNotifyEmail = async (email: string) => {
     if (emailSaveTimeoutRef.current) clearTimeout(emailSaveTimeoutRef.current);
     const trimmed = email.trim();
     if (!trimmed || !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(trimmed)) return;
     try {
-      const res = await fetch("/api/public/active-session/notify-email", {
+      const response = await fetch("/api/public/active-session/notify-email", {
         method: "PATCH",
         credentials: "include",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ email: trimmed }),
       });
-      if (res.ok) {
+      if (response.ok) {
         setEmailSaved(true);
-        setTimeout(() => setEmailSaved(false), 3000);
+        emailSaveTimeoutRef.current = setTimeout(() => setEmailSaved(false), 3000);
       }
-    } catch (err) {
-      console.warn("[analysis-panel] Email save failed:", err);
+    } catch (error) {
+      console.warn("[analysis-panel] Email save failed:", error);
     }
   };
 
-  useEffect(() => {
-    return () => { if (emailSaveTimeoutRef.current) clearTimeout(emailSaveTimeoutRef.current); };
-  }, []);
-
-  const progressPct = useMemo(() => {
-    if (routePhaseCount <= 0) return 0;
-    if (runState === "completed") return 1;
-    if (runState === "running") return Math.min((completedCount + 0.5) / Math.max(routePhaseCount, 1), 1);
-    return Math.min(completedCount / Math.max(routePhaseCount, 1), 1);
-  }, [completedCount, routePhaseCount, runState]);
-
-  const activityFeed = useMemo(
-    () => deriveActivityFeed(completedCount, routePhaseCount, uiState, phaseTimeline, activePhaseLabel),
-    [completedCount, routePhaseCount, uiState, phaseTimeline, activePhaseLabel],
-  );
-
-  useEffect(() => {
-    if (feedRef.current) {
-      const activeEl = feedRef.current.querySelector('[data-active="true"]');
-      if (activeEl) {
-        activeEl.scrollIntoView({ behavior: "smooth", block: "nearest" });
-      }
-    }
-  }, [activityFeed]);
-
-  const validationLoops = useMemo(() => {
-    if (!phaseTimeline) return 0;
-    return phaseTimeline.filter(p => p.retries > 0).length;
-  }, [phaseTimeline]);
-
-  const perStageTiming = useMemo(() => {
-    if (!executionTrace) return [];
-    return executionTrace.map((t: ExecutionTraceSignal) => ({
-      phase: t.phase,
-      durationMs: t.finished - t.started,
-      status: t.status,
-    }));
-  }, [executionTrace]);
-
   return (
-    <div
-      className="rounded-xl overflow-hidden"
-      style={{ background: "#080b10", border: "1px solid rgba(255,255,255,0.08)" }}
+    <section
+      className="rounded-2xl overflow-hidden max-w-3xl mx-auto"
+      style={{ background: "linear-gradient(180deg, #10151c 0%, #0b0f14 100%)", border: "1px solid rgba(255,255,255,0.10)" }}
       data-testid="panel-analysis-in-progress"
+      aria-label="Analysis in progress"
     >
-      <div
-        className="px-4 py-3 flex items-center justify-between flex-wrap gap-2"
-        style={{ borderBottom: "1px solid rgba(255,255,255,0.06)", background: "#0b0f14" }}
-      >
-        <div className="flex items-center gap-3">
-          <span
-            className="font-semibold tracking-tight"
-            style={{ color: "rgba(45,212,216,0.95)" }}
-            data-testid="text-analysis-title"
-          >
-            Checking Your Thinking
-          </span>
-          {sessionId != null && (
-            <span
-              className="font-mono text-[11px] font-bold tracking-wider px-1.5 py-0.5 rounded whitespace-nowrap"
-              style={{ color: "rgba(45,212,216,0.85)", background: "rgba(45,212,216,0.07)", border: "1px solid rgba(45,212,216,0.12)" }}
-              data-testid="text-analysis-session-id"
-            >
-              <span className="hidden sm:inline">Session </span>#{sessionId}
-            </span>
-          )}
-        </div>
-        <div className="flex items-center gap-2">
-          <span
-            className="text-xs font-bold uppercase tracking-wider px-2 py-0.5 rounded-full"
-            style={{
-              color: badgeColor(badge),
-              background: badgeBg(badge),
-              border: `1px solid ${badgeColor(badge).replace(/[\d.]+\)$/, "0.25)")}`,
-            }}
-            data-testid="badge-status"
-          >
-            {badge === "Running" && (
-              <span className="inline-block w-1.5 h-1.5 rounded-full mr-1.5 animate-pulse" style={{ background: badgeColor(badge), verticalAlign: "middle" }} />
-            )}
-            {badge}
-          </span>
-        </div>
-      </div>
-
-      <div className="px-4 py-2" style={{ borderBottom: "1px solid rgba(45,212,216,0.07)" }}>
-        <div className="text-sm" style={{ color: "rgba(229,233,240,0.60)" }} data-testid="text-subheader">
-          <SubheaderMessage uiState={uiState} completedCount={completedCount} routePhaseCount={routePhaseCount} activePhaseLabel={activePhaseLabel} isAdmin={isAdmin} />
-        </div>
-      </div>
-
-      {userInput && userInput.trim().length > 0 && (
-        <div className="px-4 py-2.5" style={{ borderBottom: "1px solid rgba(45,212,216,0.07)" }} data-testid="panel-user-prompt">
-          <div className="text-xs uppercase tracking-wider mb-1.5" style={{ color: "rgba(45,212,216,0.45)" }}>
+      {userInput?.trim() && (
+        <div className="px-4 sm:px-6 py-3 border-b border-white/[0.07]" data-testid="panel-user-prompt">
+          <div className="text-[11px] uppercase tracking-[0.16em] mb-1.5" style={{ color: "rgba(165,243,252,0.62)" }}>
             Your question
           </div>
           <div
             className="text-sm leading-relaxed"
             style={{
-              color: "rgba(169,176,184,0.75)",
+              color: "rgba(229,233,240,0.78)",
               overflow: "hidden",
               display: "-webkit-box",
               WebkitBoxOrient: "vertical",
-              ...(promptExpanded ? {} : { WebkitLineClamp: 3 }),
+              ...(promptExpanded ? {} : { WebkitLineClamp: 2 }),
             } as CSSProperties}
             data-testid="text-user-prompt"
           >
@@ -530,192 +365,206 @@ export function AnalysisInProgressPanel({
           </div>
           {userInput.trim().length > 160 && (
             <button
-              className="mt-1 text-xs flex items-center gap-1"
-              style={{ color: "rgba(45,212,216,0.55)", background: "transparent", border: "none", cursor: "pointer", padding: 0 }}
-              onClick={() => setPromptExpanded(prev => !prev)}
+              type="button"
+              className="mt-1.5 text-xs inline-flex items-center gap-1 transition-opacity hover:opacity-80"
+              style={{ color: "rgba(165,243,252,0.72)" }}
+              onClick={() => setPromptExpanded((open) => !open)}
               data-testid="button-prompt-expand"
             >
-              {promptExpanded ? (
-                <><ChevronUp className="w-3 h-3" /> Show less</>
-              ) : (
-                <><ChevronDown className="w-3 h-3" /> Show more</>
-              )}
+              {promptExpanded ? <ChevronUp className="w-3 h-3" /> : <ChevronDown className="w-3 h-3" />}
+              {promptExpanded ? "Show less" : "Show more"}
             </button>
           )}
         </div>
       )}
 
-      <span data-testid="text-session-phase-progress" style={{ display: "none" }} aria-hidden="true">{completedCount}/{routePhaseCount}</span>
+      <div className="px-4 sm:px-8 pt-7 sm:pt-9 pb-6 text-center">
+        <span
+          className="inline-flex items-center rounded-full px-2.5 py-1 text-[11px] font-medium tracking-wide"
+          style={{ color: badgeStyle.color, background: badgeStyle.background, border: `1px solid ${badgeStyle.border}` }}
+          data-testid="badge-status"
+          aria-live="polite"
+        >
+          {copy.badge}
+        </span>
+        <h2 className="mt-4 text-xl sm:text-2xl font-semibold tracking-tight text-white" data-testid="text-analysis-title">
+          {copy.title}
+        </h2>
+        <p className="mt-2 max-w-md mx-auto text-sm leading-relaxed" style={{ color: "rgba(229,233,240,0.62)" }} data-testid="text-subheader">
+          {copy.subtext}
+        </p>
 
-      <div className="px-4 py-2.5" style={{ borderBottom: "1px solid rgba(45,212,216,0.07)" }}>
-        <div className="flex items-center justify-between mb-1.5">
-          <span className="text-xs uppercase tracking-wider" style={{ color: "rgba(45,212,216,0.75)" }}>
-            Progress
-          </span>
-          <span className="text-xs" style={{ color: "rgba(45,212,216,0.85)" }} data-testid="text-progress-pct">
-            {Math.round(progressPct * 100)}%
-          </span>
+        <div className="mt-4 sm:mt-5">
+          <ConvergenceField progress={progress} />
         </div>
-        <div className="h-1.5 rounded-full overflow-hidden" style={{ background: "rgba(45,212,216,0.07)" }}>
-          <div
-            className="h-full rounded-full transition-all duration-700 ease-out"
-            style={{
-              width: `${progressPct * 100}%`,
-              background: badge === "Complete"
-                ? "linear-gradient(90deg, rgba(74,222,128,0.85), rgba(74,222,128,1))"
-                : isTerminalFailure
-                  ? "linear-gradient(90deg, rgba(255,92,92,0.70), rgba(255,92,92,1))"
-                  : "linear-gradient(90deg, rgba(45,212,216,0.75), rgba(45,212,216,1))",
-            }}
-            data-testid="progress-bar-analysis"
-          />
-        </div>
-        <div className="flex items-center justify-between mt-1.5">
-          <div className="flex items-center gap-1.5">
-            <Clock className="w-3 h-3" style={{ color: "rgba(45,212,216,0.55)" }} />
-            <span className="text-xs" style={{ color: "rgba(45,212,216,0.75)" }} data-testid="text-elapsed">
-              {elapsedSeconds > 0 ? fmtTime(elapsedSeconds) : "--"}
-            </span>
-          </div>
-          {runState === "running" && (etaSecs === "calculating" || etaSecs === "imminent" || (typeof etaSecs === "number" && etaSecs > 0)) && (
-            <div className="flex items-center gap-1.5">
-              <span className="text-xs uppercase" style={{ color: "rgba(45,212,216,0.55)" }}>ETA</span>
-              <span className="text-xs" style={{ color: "rgba(45,212,216,0.75)" }} data-testid="text-session-eta" data-eta-seconds={etaSecs === "calculating" ? -1 : etaSecs === "imminent" ? 0 : etaSecs as number}>
-                {etaSecs === "calculating" ? "Calculating…" : etaSecs === "imminent" ? "Any moment…" : `~${fmtTime(etaSecs as number)}`}
-              </span>
-              {typeof etaSecs === "number" && etaSecs > 0 && (
-                <EtaDeltaIndicator deltaEvent={etaDeltaEvent} />
-              )}
-            </div>
-          )}
+
+        <div className="mt-2 flex items-center justify-center gap-1.5 sm:gap-2.5" data-testid="stage-progress-rail" aria-label={`Current analysis step: ${LIVE_STEPS[Math.min(activeStepIndex, LIVE_STEPS.length - 1)]}`}>
+          {LIVE_STEPS.map((label, index) => {
+            const complete = index < activeStepIndex || uiState === "completed";
+            const active = index === activeStepIndex && uiState !== "completed";
+            return (
+              <span
+                key={label}
+                title={label}
+                className="rounded-full transition-colors duration-700 motion-reduce:transition-none"
+                style={{
+                  width: active ? 28 : 8,
+                  height: 8,
+                  background: complete
+                    ? "rgba(165,243,252,0.78)"
+                    : active
+                      ? "rgba(45,212,216,0.95)"
+                      : "rgba(255,255,255,0.14)",
+                }}
+              />
+            );
+          })}
         </div>
       </div>
 
-      <div className="px-4 py-2.5">
-        <div className="text-xs uppercase tracking-wider mb-2" style={{ color: "rgba(45,212,216,0.65)" }}>
-          Activity
-        </div>
-        <div ref={feedRef} className="space-y-1 max-h-[180px] overflow-y-auto" style={{ scrollbarWidth: "none" }}>
-          {activityFeed.map((entry) => (
-            <div
-              key={entry.id}
-              className="flex items-center gap-2 py-0.5"
-              data-active={entry.state === "active" ? "true" : undefined}
-              data-testid={`activity-${entry.state}-${entry.id}`}
-            >
-              {entry.state === "completed" && (
-                <CheckCircle2 className="w-3.5 h-3.5 shrink-0" style={{ color: "rgba(74,222,128,0.85)" }} />
-              )}
-              {entry.state === "active" && (
-                <ArrowRight className="w-3.5 h-3.5 shrink-0 animate-pulse" style={{ color: "rgba(45,212,216,0.92)" }} />
-              )}
-              {entry.state === "pending" && (
-                <Circle className="w-3 h-3 shrink-0" style={{ color: "rgba(255,255,255,0.18)" }} />
-              )}
-              <span
-                className="text-sm"
-                style={{
-                  color: entry.state === "completed"
-                    ? "rgba(169,176,184,0.85)"
-                    : entry.state === "active"
-                      ? "rgba(45,212,216,0.92)"
-                      : "rgba(255,255,255,0.30)",
-                }}
-              >
-                {entry.label}
-              </span>
-            </div>
-          ))}
-        </div>
+      <div className="px-4 sm:px-6 py-3 border-y border-white/[0.07] flex flex-wrap justify-center gap-x-4 gap-y-2 text-xs" style={{ color: "rgba(229,233,240,0.62)" }}>
+        <span className="inline-flex items-center gap-1.5" data-testid="text-elapsed">
+          <Clock className="w-3.5 h-3.5" style={{ color: "rgba(165,243,252,0.65)" }} />
+          {elapsedSeconds > 0 ? `${fmtTime(elapsedSeconds)} elapsed` : "Just started"}
+        </span>
+        {isActiveRun && hasEta && (
+          <span
+            className="inline-flex items-center gap-1.5"
+            data-testid="text-session-eta"
+            data-eta-seconds={etaSecs === "calculating" ? -1 : etaSecs === "imminent" ? 0 : etaSecs}
+          >
+            {etaLabel(etaSecs)}
+          </span>
+        )}
+        {isActiveRun && (
+          <span className="inline-flex items-center gap-1.5" data-testid="panel-safe-to-close">
+            <Shield className="w-3.5 h-3.5" style={{ color: "rgba(134,239,172,0.78)" }} />
+            Safe to leave this page
+          </span>
+        )}
       </div>
 
       {isActiveRun && (
-        <div className="px-4 py-3" style={{ borderTop: "1px solid rgba(255,255,255,0.06)" }} data-testid="panel-safe-to-close">
-          <div className="flex items-center gap-2 mb-2">
-            <Shield className="w-3.5 h-3.5 shrink-0" style={{ color: "rgba(74,222,128,0.70)" }} />
-            <span className="text-sm" style={{ color: "rgba(74,222,128,0.80)" }}>
-              Running server-side — you can safely close this tab.
-            </span>
-          </div>
+        <div className="px-4 sm:px-6 py-3 border-b border-white/[0.07]">
           {hasValidEmail ? (
-            <div className="flex items-center gap-2 ml-5">
-              <Mail className="w-3 h-3 shrink-0" style={{ color: "rgba(45,212,216,0.55)" }} />
-              <span className="text-xs" style={{ color: "rgba(229,233,240,0.60)" }} data-testid="text-notify-email-status">
-                We'll email {notifyEmail} when results are ready.
-              </span>
+            <div className="flex items-center justify-center gap-2 text-xs" style={{ color: "rgba(229,233,240,0.64)" }} data-testid="text-notify-email-status">
+              <Mail className="w-3.5 h-3.5" style={{ color: "rgba(165,243,252,0.62)" }} />
+              We’ll email you at {notifyEmail?.trim()} when it’s ready.
             </div>
           ) : onNotifyEmailChange ? (
-            <div className="ml-5 mt-1">
-              <div className="flex items-center gap-2 mb-1.5">
-                <Mail className="w-3 h-3 shrink-0" style={{ color: "rgba(45,212,216,0.45)" }} />
-                <span className="text-xs" style={{ color: "rgba(169,176,184,0.65)" }}>
-                  Add your email to get notified when done:
+            <div className="max-w-md mx-auto">
+              <label className="sr-only" htmlFor="notify-email">Email me when it is ready</label>
+              <div className="flex flex-col sm:flex-row sm:items-center gap-2">
+                <span className="inline-flex items-center gap-1.5 text-xs shrink-0" style={{ color: "rgba(229,233,240,0.62)" }}>
+                  <Mail className="w-3.5 h-3.5" style={{ color: "rgba(165,243,252,0.62)" }} />
+                  Email me when it’s ready
                 </span>
+                <input
+                  id="notify-email"
+                  type="email"
+                  inputMode="email"
+                  autoComplete="email"
+                  autoCorrect="off"
+                  autoCapitalize="none"
+                  spellCheck={false}
+                  data-testid="input-notify-email-inline"
+                  placeholder="you@example.com"
+                  value={notifyEmail ?? ""}
+                  onChange={(event) => onNotifyEmailChange(event.target.value)}
+                  onBlur={(event) => commitNotifyEmail(event.target.value)}
+                  onKeyDown={(event) => {
+                    if (event.key === "Enter") {
+                      event.preventDefault();
+                      commitNotifyEmail((event.target as HTMLInputElement).value);
+                    }
+                  }}
+                  className="min-w-0 flex-1 rounded-lg px-3 py-2 text-sm outline-none"
+                  style={{ background: "rgba(255,255,255,0.04)", border: "1px solid rgba(255,255,255,0.11)", color: "rgba(255,255,255,0.82)", fontSize: "16px" }}
+                />
               </div>
-              <input
-                type="text"
-                inputMode="email"
-                autoComplete="email"
-                autoCorrect="off"
-                autoCapitalize="none"
-                spellCheck={false}
-                data-testid="input-notify-email-inline"
-                placeholder="your@email.com"
-                value={notifyEmail ?? ""}
-                onChange={e => onNotifyEmailChange(e.target.value)}
-                onBlur={e => commitNotifyEmail(e.target.value)}
-                onKeyDown={e => { if (e.key === "Enter") { e.preventDefault(); commitNotifyEmail((e.target as HTMLInputElement).value); } }}
-                className="w-full bg-transparent text-sm text-white/70 placeholder:text-white/25 outline-none rounded px-2 py-1.5"
-                style={{ border: "1px solid rgba(45,212,216,0.12)", background: "rgba(45,212,216,0.04)", fontSize: "16px" }}
-              />
-              {emailSaved && (
-                <span className="text-xs mt-1" style={{ color: "rgba(74,222,128,0.70)" }} data-testid="text-email-saved">
-                  Email saved
-                </span>
-              )}
+              {emailSaved && <div className="mt-1.5 text-center text-xs" style={{ color: "rgba(134,239,172,0.82)" }} data-testid="text-email-saved">Email saved</div>}
             </div>
           ) : null}
         </div>
       )}
 
-      {isAdmin && (
-        <div style={{ borderTop: "1px solid rgba(255,255,255,0.06)" }}>
+      <div>
+        <button
+          type="button"
+          className="w-full px-4 sm:px-6 py-3 flex items-center justify-between text-left transition-colors hover:bg-white/[0.02]"
+          onClick={() => setLiveDetailsOpen((open) => !open)}
+          data-testid="button-live-details-toggle"
+          aria-expanded={liveDetailsOpen}
+        >
+          <span className="text-sm font-medium" style={{ color: "rgba(229,233,240,0.78)" }}>See live details</span>
+          {liveDetailsOpen ? <ChevronUp className="w-4 h-4 text-white/50" /> : <ChevronDown className="w-4 h-4 text-white/50" />}
+        </button>
+        {liveDetailsOpen && (
+          <div className="px-4 sm:px-6 pb-4 space-y-2" data-testid="panel-live-details">
+            {activityFeed.map((entry) => (
+              <div key={entry.id} className="flex items-center gap-2.5 text-sm" data-testid={`activity-${entry.state}-${entry.id}`}>
+                {entry.state === "completed" ? (
+                  <CheckCircle2 className="w-4 h-4 shrink-0" style={{ color: "rgba(134,239,172,0.86)" }} />
+                ) : entry.state === "active" ? (
+                  <span className="w-4 h-4 rounded-full shrink-0 border-2" style={{ borderColor: "rgba(45,212,216,0.88)", background: "rgba(45,212,216,0.18)" }} />
+                ) : (
+                  <Circle className="w-3.5 h-3.5 shrink-0" style={{ color: "rgba(255,255,255,0.22)" }} />
+                )}
+                <span style={{ color: entry.state === "pending" ? "rgba(229,233,240,0.38)" : "rgba(229,233,240,0.76)" }}>{entry.label}</span>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+
+      {isActiveRun && onStop && (
+        <div className="px-4 sm:px-6 pb-4 flex justify-center">
           <button
-            className="w-full px-4 py-2 flex items-center justify-between text-xs uppercase tracking-wider"
-            style={{ color: "rgba(45,212,216,0.65)", background: "transparent" }}
-            onClick={() => setAdminExpanded(prev => !prev)}
-            data-testid="button-admin-trace-toggle"
+            type="button"
+            onClick={onStop}
+            disabled={stopping}
+            data-testid="button-stop-run"
+            aria-busy={stopping}
+            className="inline-flex items-center gap-1.5 text-xs transition-colors disabled:opacity-40"
+            style={{ color: "rgba(229,233,240,0.48)" }}
           >
-            <span>Admin Trace</span>
+            <Square className="w-3 h-3 fill-current" />
+            {stopping ? "Stopping analysis…" : "Stop this analysis"}
+          </button>
+        </div>
+      )}
+
+      {isAdmin && (
+        <div className="border-t border-white/[0.07]">
+          <button
+            type="button"
+            className="w-full px-4 sm:px-6 py-3 flex items-center justify-between text-left"
+            style={{ color: "rgba(165,243,252,0.70)" }}
+            onClick={() => setAdminExpanded((open) => !open)}
+            data-testid="button-admin-trace-toggle"
+            aria-expanded={adminExpanded}
+          >
+            <span className="text-xs uppercase tracking-[0.14em]">Technical details</span>
             {adminExpanded ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
           </button>
           {adminExpanded && (
-            <div className="px-4 pb-3 space-y-2">
+            <div className="px-4 sm:px-6 pb-4 space-y-3">
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-                <AdminStat label="Phases" value={`${completedCount} / ${routePhaseCount}`} testId="admin-phase-count" />
+                <AdminStat label="Steps" value={`${completedCount} / ${routePhaseCount}`} testId="admin-phase-count" />
                 <AdminStat label="Retries" value={String(totalRetries)} testId="admin-retries" />
-                <AdminStat label="Validation Loops" value={String(validationLoops)} testId="admin-validation-loops" />
+                <AdminStat label="Re-checks" value={String(validationLoops)} testId="admin-validation-loops" />
                 <AdminStat label="Elapsed" value={elapsedSeconds > 0 ? fmtTime(elapsedSeconds) : "--"} testId="admin-elapsed" />
               </div>
+              {sessionId != null && <div className="text-xs text-white/35">Session #{sessionId}</div>}
               {perStageTiming.length > 0 && (
-                <div className="mt-2">
-                  <div className="text-xs uppercase tracking-wider mb-1" style={{ color: "rgba(45,212,216,0.55)" }}>
-                    Per-Stage Timing
-                  </div>
-                  <div className="space-y-0.5 max-h-[120px] overflow-y-auto" style={{ scrollbarWidth: "none" }}>
-                    {perStageTiming.map((t, i) => (
-                      <div key={i} className="flex items-center gap-2 text-xs" data-testid={`admin-stage-timing-${i}`}>
-                        <span style={{ color: "rgba(45,212,216,0.55)" }}>Phase {t.phase}</span>
-                        <span style={{
-                          color: t.status === "PASS" ? "rgba(74,222,128,0.75)"
-                            : t.status === "BLOCKED" || t.status === "FAILED" ? "rgba(255,92,92,0.75)"
-                            : "rgba(255,255,255,0.45)",
-                        }}>
-                          {t.status}
-                        </span>
-                        <span style={{ color: "rgba(255,255,255,0.40)" }}>
-                          {t.durationMs > 0 ? `${(t.durationMs / 1000).toFixed(1)}s` : "--"}
-                        </span>
+                <div className="space-y-1.5">
+                  <div className="text-xs uppercase tracking-[0.14em] text-white/40">Per-step timing</div>
+                  <div className="space-y-1 max-h-32 overflow-y-auto">
+                    {perStageTiming.map((timing, index) => (
+                      <div key={`${timing.phase}-${index}`} className="flex items-center gap-2 text-xs text-white/55" data-testid={`admin-stage-timing-${index}`}>
+                        <span>Phase {timing.phase}</span>
+                        <span>{timing.status}</span>
+                        <span className="text-white/35">{timing.durationMs > 0 ? `${(timing.durationMs / 1000).toFixed(1)}s` : "--"}</span>
                       </div>
                     ))}
                   </div>
@@ -725,19 +574,15 @@ export function AnalysisInProgressPanel({
           )}
         </div>
       )}
-    </div>
+    </section>
   );
 }
 
 function AdminStat({ label, value, testId }: { label: string; value: string; testId: string }) {
   return (
-    <div className="rounded px-2 py-1.5" style={{ background: "rgba(45,212,216,0.05)", border: "1px solid rgba(255,255,255,0.06)" }}>
-      <div className="text-[9px] font-mono uppercase tracking-wider" style={{ color: "rgba(45,212,216,0.55)" }}>
-        {label}
-      </div>
-      <div className="text-sm font-bold mt-0.5" style={{ color: "rgba(45,212,216,0.88)" }} data-testid={testId}>
-        {value}
-      </div>
+    <div className="rounded-lg px-2.5 py-2" style={{ background: "rgba(255,255,255,0.03)", border: "1px solid rgba(255,255,255,0.07)" }}>
+      <div className="text-[10px] uppercase tracking-wider text-white/40">{label}</div>
+      <div className="mt-0.5 text-sm font-medium text-white/80" data-testid={testId}>{value}</div>
     </div>
   );
 }

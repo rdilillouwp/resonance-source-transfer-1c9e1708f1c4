@@ -157,14 +157,18 @@ async function waitForCompletion(page: Page): Promise<void> {
       }
     }
 
-    // Read phase progress
-    const phaseEl = page.locator('[data-testid="text-session-phase-progress"]').first();
-    const phaseText = await phaseEl.textContent().catch(() => null);
+    // The public running experience must not expose numeric internal phase progress.
+    // Keep the poll log useful with its user-facing stage label instead.
+    const phaseProgressCount = await page.locator('[data-testid="text-session-phase-progress"]').count();
+    if (phaseProgressCount > 0) {
+      throw new Error("[waitForCompletion] Public UI exposed numeric phase progress");
+    }
+    const stageText = await page.locator('[data-testid="text-analysis-title"]').textContent().catch(() => null);
 
     // Log current state
     const elapsedSoFar = Math.round((now - HARD_DEADLINE_MS + SESSION_TIMEOUT_MS) / 1000);
     console.log(
-      `[waitForCompletion] elapsed=${elapsedSoFar}s | phase=${phaseText ?? "unknown"} | eta=${etaSecs !== null ? `${etaSecs}s` : "calculating"}`
+      `[waitForCompletion] elapsed=${elapsedSoFar}s | stage=${stageText ?? "unknown"} | eta=${etaSecs !== null ? `${etaSecs}s` : "calculating"}`
     );
 
     // Adapt ceiling based on ETA, but never exceed the absolute cap.
@@ -461,16 +465,26 @@ test.describe("Tier 3B: Session lifecycle (requires invite code)", () => {
 
     await page.waitForTimeout(3000);
 
+    const activePanel = page.locator('[data-testid="panel-analysis-in-progress"]');
+    const activePanelVisible = await activePanel.isVisible().catch(() => false);
     const hasProgressSignal =
-      (await page.locator('[data-testid="phase-progress"]').isVisible().catch(() => false)) ||
-      (await page.locator('[data-testid="button-cancel-stop"]').isVisible().catch(() => false)) ||
+      activePanelVisible ||
+      (await page.locator('[data-testid="button-stop-run"]').isVisible().catch(() => false)) ||
       (await page.locator('[data-testid="result-tabs"]').isVisible().catch(() => false)) ||
       (await page.locator('[data-testid="panel-pre-scan"]').isVisible().catch(() => false));
 
     expect(
       hasProgressSignal,
-      "After submit, UI must show a progress indicator, cancel button, pre-scan overlay, or result output"
+      "After submit, UI must show the active analysis panel, stop control, pre-scan overlay, or result output"
     ).toBe(true);
+
+    if (activePanelVisible) {
+      const activePanelText = await activePanel.innerText();
+      expect(activePanelText, "Public active state must not expose numeric phase progress").not.toMatch(/\b\d+\s*\/\s*\d+\b/);
+      expect(activePanelText, "Public active state must not expose internal phase labels").not.toMatch(/\bphase\s+\d+\b/i);
+      await expect(page.locator('[data-testid="text-session-phase-progress"]')).toHaveCount(0);
+      await expect(page.locator('[data-testid="convergence-field"]')).toBeVisible();
+    }
   });
 
   test("submit then cancel: no hung spinner, no crash", async ({
@@ -483,14 +497,17 @@ test.describe("Tier 3B: Session lifecycle (requires invite code)", () => {
 
     await page.waitForTimeout(3000);
 
-    const cancelBtn = page.locator('[data-testid="button-cancel-stop"]');
-    const cancelVisible = await cancelBtn.isVisible().catch(() => false);
-    if (cancelVisible) {
-      await cancelBtn.click();
+    const stopBtn = page.locator('[data-testid="button-stop-run"]');
+    const stopVisible = await stopBtn.isVisible().catch(() => false);
+    if (stopVisible) {
+      await stopBtn.click();
+      const confirmBtn = page.locator('[data-testid="button-confirm-stop"]');
+      await expect(confirmBtn).toBeVisible({ timeout: 5_000 });
+      await confirmBtn.click();
       await page.waitForTimeout(1500);
     }
 
-    const stillRunning = await cancelBtn.isVisible().catch(() => false);
+    const stillRunning = await stopBtn.isVisible().catch(() => false);
     expect(stillRunning, "Cancel must dismiss the running state").toBe(false);
 
     const crashIndicator = page.locator('text="Something went wrong"');
@@ -892,23 +909,14 @@ async function setupClarificationMocks(
   });
 }
 
-/**
- * Dismiss the PhaseDetailPanel overlay if it is open and covering the UI.
- * The overlay has z-index 80 and intercepts pointer events when visible.
- */
-async function dismissPhaseOverlayIfPresent(page: Page): Promise<void> {
-  const phaseOverlay = page.locator('[data-testid="phase-detail-overlay"]');
-  const visible = await phaseOverlay.isVisible().catch(() => false);
-  if (!visible) return;
-  const closeBtn = page.locator('[data-testid="button-close-phase-panel"]');
-  const closeBtnVisible = await closeBtn.isVisible().catch(() => false);
-  if (closeBtnVisible) {
-    await closeBtn.click().catch(() => {});
-  } else {
-    const backdrop = page.locator('[data-testid="phase-detail-backdrop"]');
-    await backdrop.click({ force: true }).catch(() => {});
-  }
-  await page.waitForTimeout(400);
+async function expectPublicActiveRunPanel(page: Page): Promise<void> {
+  const activePanel = page.locator('[data-testid="panel-analysis-in-progress"]');
+  await expect(activePanel).toBeVisible({ timeout: 5_000 });
+  await expect(page.locator('[data-testid="convergence-field"]')).toBeVisible();
+  await expect(page.locator('[data-testid="text-session-phase-progress"]')).toHaveCount(0);
+  const panelText = await activePanel.innerText();
+  expect(panelText, "Public active state must not expose numeric phase progress").not.toMatch(/\b\d+\s*\/\s*\d+\b/);
+  expect(panelText, "Public active state must not expose internal phase labels").not.toMatch(/\bphase\s+\d+\b/i);
 }
 
 test.describe("Tier 3E: Clarification pause UI (API-mocked)", () => {
@@ -1002,10 +1010,6 @@ test.describe("Tier 3E: Clarification pause UI (API-mocked)", () => {
     const panel = page.locator('[data-testid="panel-clarification-pause"]');
     await expect(panel).toBeVisible({ timeout: 15_000 });
 
-    // Dismiss the PhaseDetailPanel overlay if it opened on top of the UI —
-    // its full-screen backdrop (z-80) intercepts pointer events on the panel buttons.
-    await dismissPhaseOverlayIfPresent(page);
-
     // Fill in answer and submit
     const answerInput = page.locator('[data-testid="input-clarification-answer"]');
     await answerInput.fill("My goal is to reduce stress and improve work-life balance.");
@@ -1018,10 +1022,8 @@ test.describe("Tier 3E: Clarification pause UI (API-mocked)", () => {
     // and sets runState back to "running" — the clarification panel must disappear.
     await expect(panel).not.toBeVisible({ timeout: 10_000 });
 
-    // The engine chamber remains visible during the resumed running state,
-    // confirming the session transitioned back to in-progress execution.
-    const enginePanel = page.locator('[data-testid="panel-circular-engine"]');
-    await expect(enginePanel).toBeVisible({ timeout: 5_000 });
+    // The redesigned public active panel confirms the session resumed execution.
+    await expectPublicActiveRunPanel(page);
   });
 
   test("skipping clarification dismisses the panel and resumes running state", async ({
@@ -1039,9 +1041,6 @@ test.describe("Tier 3E: Clarification pause UI (API-mocked)", () => {
     const panel = page.locator('[data-testid="panel-clarification-pause"]');
     await expect(panel).toBeVisible({ timeout: 15_000 });
 
-    // Dismiss the PhaseDetailPanel overlay if it is covering the UI buttons
-    await dismissPhaseOverlayIfPresent(page);
-
     // Click Skip — Continue anyway (sends empty answer)
     const skipBtn = page.locator('[data-testid="button-clarification-skip"]');
     await expect(skipBtn).toBeEnabled({ timeout: 5_000 });
@@ -1050,9 +1049,8 @@ test.describe("Tier 3E: Clarification pause UI (API-mocked)", () => {
     // Panel must disappear after skip (same code path as submit with empty answer)
     await expect(panel).not.toBeVisible({ timeout: 10_000 });
 
-    // Engine chamber remains visible, confirming the session resumed execution
-    const enginePanel = page.locator('[data-testid="panel-circular-engine"]');
-    await expect(enginePanel).toBeVisible({ timeout: 5_000 });
+    // The redesigned public active panel confirms the session resumed execution.
+    await expectPublicActiveRunPanel(page);
   });
 
   test("countdown timer auto-skips clarification when it reaches zero", async ({
@@ -1115,9 +1113,8 @@ test.describe("Tier 3E: Clarification pause UI (API-mocked)", () => {
     // hits zero, so asserting the intermediate "0:00" text would be flaky.
     await expect(panel).not.toBeVisible({ timeout: 20_000 });
 
-    // After auto-skip the session resumes — the engine chamber must be visible
-    const enginePanel = page.locator('[data-testid="panel-circular-engine"]');
-    await expect(enginePanel).toBeVisible({ timeout: 5_000 });
+    // After auto-skip the redesigned active panel confirms the session resumed.
+    await expectPublicActiveRunPanel(page);
   });
 
   test("auto-submit failure at countdown zero shows error banner and allows manual skip", async ({
@@ -1159,8 +1156,6 @@ test.describe("Tier 3E: Clarification pause UI (API-mocked)", () => {
     const panel = page.locator('[data-testid="panel-clarification-pause"]');
     await expect(panel).toBeVisible({ timeout: 15_000 });
 
-    await dismissPhaseOverlayIfPresent(page);
-
     // The expired deadline causes the countdown to be 0 on first render, firing
     // the auto-submit useEffect immediately.  All auto-retries fail (cap = 3),
     // after which the error banner stabilises and stays visible.
@@ -1178,9 +1173,8 @@ test.describe("Tier 3E: Clarification pause UI (API-mocked)", () => {
     // Manual skip succeeds — panel dismisses
     await expect(panel).not.toBeVisible({ timeout: 10_000 });
 
-    // Engine chamber is visible, confirming the session resumed
-    const enginePanel = page.locator('[data-testid="panel-circular-engine"]');
-    await expect(enginePanel).toBeVisible({ timeout: 5_000 });
+    // The redesigned public active panel confirms the session resumed.
+    await expectPublicActiveRunPanel(page);
   });
 
   test("failed clarify POST shows error banner and resets auto-submit so skip button still works", async ({
@@ -1219,8 +1213,6 @@ test.describe("Tier 3E: Clarification pause UI (API-mocked)", () => {
     const panel = page.locator('[data-testid="panel-clarification-pause"]');
     await expect(panel).toBeVisible({ timeout: 15_000 });
 
-    await dismissPhaseOverlayIfPresent(page);
-
     // Trigger a failing submission via the skip button (first call → 500)
     const skipBtn = page.locator('[data-testid="button-clarification-skip"]');
     await expect(skipBtn).toBeEnabled({ timeout: 5_000 });
@@ -1239,9 +1231,8 @@ test.describe("Tier 3E: Clarification pause UI (API-mocked)", () => {
 
     await expect(panel).not.toBeVisible({ timeout: 10_000 });
 
-    // Session resumed — engine chamber is visible
-    const enginePanel = page.locator('[data-testid="panel-circular-engine"]');
-    await expect(enginePanel).toBeVisible({ timeout: 5_000 });
+    // The redesigned public active panel confirms the session resumed.
+    await expectPublicActiveRunPanel(page);
   });
 });
 
@@ -1425,6 +1416,12 @@ async function setupTerminalStateMocks(
   });
 }
 
+async function expectWithheldPublication(page: Page): Promise<void> {
+  await expect(page.getByText("Insufficient Basis", { exact: true })).toBeVisible({ timeout: 15_000 });
+  await expect(page.locator('[data-testid="panel-analysis-failed"]')).toHaveCount(0);
+  await expect(page.getByText("Execution Interrupted", { exact: true })).toHaveCount(0);
+}
+
 test.describe("Tier 3G: Terminal state UI rendering (API-mocked)", () => {
   test("completed terminal state: result output area renders without crash", async ({ page }) => {
     await setupTerminalStateMocks(page, TERMINAL_MOCK_SESSION_ID, {
@@ -1452,7 +1449,7 @@ test.describe("Tier 3G: Terminal state UI rendering (API-mocked)", () => {
     expect(crashed, "Completed terminal state must not show crash screen").toBe(false);
   });
 
-  test("withheld terminal state (knowledge_gap): panel-withheld renders", async ({ page }) => {
+  test("withheld terminal state: publication state renders without failure copy", async ({ page }) => {
     // knowledge_gap / ADES deliberate withhold: session status=completed + outputStatus=withheld
     // The withheld panel must be shown — NOT an execution error or crash screen.
     await setupTerminalStateMocks(page, TERMINAL_MOCK_SESSION_ID, {
@@ -1472,22 +1469,9 @@ test.describe("Tier 3G: Terminal state UI rendering (API-mocked)", () => {
     await textarea.fill("Should I take this offer?");
     await page.locator('[data-testid="button-run-protocol"]').click();
 
-    // Withheld panel must appear when session is completed + outputStatus=withheld
-    const withheldPanel = page.locator('[data-testid="panel-withheld"]');
-    await expect(withheldPanel).toBeVisible({ timeout: 15_000 });
-
-    // Badge heading text: the withheld panel shows this specific heading
-    const withheldHeading = page.locator('text="This question couldn\'t be answered reliably"');
-    await expect(withheldHeading).toBeVisible({ timeout: 5_000 });
-
-    // "Try again with more context" link must be visible (actionable UI for withheld state)
-    const rerunLink = page.locator('[data-testid="link-rerun-withheld"]');
-    await expect(rerunLink).toBeVisible({ timeout: 5_000 });
-
-    // Completed result-tabs must NOT be visible (wrong panel)
-    const resultTabs = page.locator('[data-testid="result-tabs"]');
-    const resultTabsVisible = await resultTabs.isVisible().catch(() => false);
-    expect(resultTabsVisible, "result-tabs must not render for a withheld session").toBe(false);
+    // Home's terminal view uses the authoritative publication-state card rather
+    // than the legacy session-view-only `panel-withheld` shell.
+    await expectWithheldPublication(page);
 
     // Must not show crash
     const crashIndicator = page.locator('text="Something went wrong"');
@@ -1495,7 +1479,7 @@ test.describe("Tier 3G: Terminal state UI rendering (API-mocked)", () => {
     expect(crashed, "Withheld terminal state must not show crash screen").toBe(false);
   });
 
-  test("hardlocked terminal state: panel-hard-withheld renders", async ({ page }) => {
+  test("hardlocked terminal state: current hardlock presentation renders", async ({ page }) => {
     // Hard-withheld sessions (FAILED_PHASE_GATE or FAILED_INTEGRITY_GATE) render
     // panel-hard-withheld (data-testid="panel-hard-withheld"), not panel-withheld.
     // The UI distinguishes deliberate ADES withhold from hard enforcement failure.
@@ -1519,17 +1503,10 @@ test.describe("Tier 3G: Terminal state UI rendering (API-mocked)", () => {
     await textarea.fill("Should I take this offer?");
     await page.locator('[data-testid="button-run-protocol"]').click();
 
-    // panel-hard-withheld must appear — this is the correct panel for isHardWithheld=true
-    const hardlockPanel = page.locator('[data-testid="panel-hard-withheld"]');
-    await expect(hardlockPanel).toBeVisible({ timeout: 15_000 });
-
-    // Badge heading: HardFailurePanel renders this specific heading for FAILED_PHASE_GATE
-    const hardlockHeading = page.locator('text="Session blocked — insufficient phase completion"');
-    await expect(hardlockHeading).toBeVisible({ timeout: 5_000 });
-
-    // panel-withheld must NOT appear — different panel for deliberate ADES withhold
-    const withheldPanel = page.locator('[data-testid="panel-withheld"]');
-    expect(await withheldPanel.isVisible().catch(() => false), "Hardlocked must not render panel-withheld").toBe(false);
+    // The public home presents this through the current hardlock result surface,
+    // rather than the retired panel-hard-withheld component.
+    await expect(page.getByText("Analysis did not complete", { exact: true })).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByText("Content Rejected", { exact: true }).first()).toBeVisible();
 
     // Must not show crash
     const crashIndicator = page.locator('text="Something went wrong"');
@@ -1561,14 +1538,11 @@ test.describe("Tier 3G: Terminal state UI rendering (API-mocked)", () => {
     const crashed = await crashIndicator.isVisible().catch(() => false);
     expect(crashed, "Failed terminal state must not crash the React UI").toBe(false);
 
-    // Withheld panel must NOT render for an execution failure (wrong state)
-    const withheldPanel = page.locator('[data-testid="panel-withheld"]');
-    const withheldVisible = await withheldPanel.isVisible().catch(() => false);
-    expect(withheldVisible, "panel-withheld must not render for an execution failure (failed ≠ withheld)").toBe(false);
+    await expect(page.getByText("Execution Interrupted", { exact: true })).toBeVisible();
   });
 
   test("knowledge_gap withhold: credits are NOT shown as refunded in session UI", async ({ page }) => {
-    // Deliberate ADES withhold shows panel-withheld, not a credit-refunded error state.
+    // Deliberate ADES withhold shows publication-state copy, not a credit-refunded error state.
     // The UI distinction matters: withheld = expected enforcement; failed = unexpected crash.
     await setupTerminalStateMocks(page, TERMINAL_MOCK_SESSION_ID, {
       status: "completed",
@@ -1587,20 +1561,14 @@ test.describe("Tier 3G: Terminal state UI rendering (API-mocked)", () => {
     await textarea.fill("Should I take this offer?");
     await page.locator('[data-testid="button-run-protocol"]').click();
 
-    const withheldPanel = page.locator('[data-testid="panel-withheld"]');
-    await expect(withheldPanel).toBeVisible({ timeout: 15_000 });
-
-    // The "Execution Interrupted" error state must not appear for a deliberate withhold
-    const interruptedText = page.locator('text="Execution Interrupted"');
-    const interruptedVisible = await interruptedText.isVisible().catch(() => false);
-    expect(interruptedVisible, "Deliberate withhold must not show 'Execution Interrupted'").toBe(false);
+    await expectWithheldPublication(page);
   });
 
-  test("knowledge_gap status path: session status='knowledge_gap' renders withheld panel (not failed panel)", async ({ page }) => {
+  test("knowledge_gap status path: authoritative withheld status does not render as failed", async ({ page }) => {
     // After the terminal-state fix, sessions.status = "knowledge_gap" when ADES withholds.
     // The public status API returns status="knowledge_gap" + outputStatus="withheld".
-    // The UI maps outputStatus="withheld" to panel-withheld — not the failed/interrupted panel.
-    // This test explicitly asserts panel-withheld IS visible — not just "no crash".
+    // The UI maps outputStatus="withheld" to publication-state copy, not the
+    // failed/interrupted panel, even when the runtime state is knowledge_gap.
     await setupTerminalStateMocks(page, TERMINAL_MOCK_SESSION_ID, {
       status: "knowledge_gap",
       outputStatus: "withheld",
@@ -1617,20 +1585,17 @@ test.describe("Tier 3G: Terminal state UI rendering (API-mocked)", () => {
     await textarea.fill("What are the patterns of avoidance?");
     await page.locator('[data-testid="button-run-protocol"]').click();
 
-    // Panel-withheld MUST be visible — this is the correct panel for outputStatus="withheld"
-    // regardless of whether sessions.status is "knowledge_gap" or "completed".
-    const withheldPanel = page.locator('[data-testid="panel-withheld"]');
-    await expect(withheldPanel).toBeVisible({ timeout: 15_000 });
+    await expectWithheldPublication(page);
 
     // Must not crash
     const crashIndicator = page.locator('text="Something went wrong"');
     const crashed = await crashIndicator.isVisible().catch(() => false);
     expect(crashed, "knowledge_gap status must not crash the React UI").toBe(false);
 
-    // Panel-hardlock must NOT render — wrong panel for ADES withhold
-    const hardlockPanel = page.locator('[data-testid="panel-hard-withheld"]');
-    const hardlockVisible = await hardlockPanel.isVisible().catch(() => false);
-    expect(hardlockVisible, "knowledge_gap must not render panel-hard-withheld").toBe(false);
+    expect(
+      await page.getByText("Content Rejected", { exact: true }).isVisible().catch(() => false),
+      "knowledge_gap must not render hardlock copy",
+    ).toBe(false);
   });
 
   test("completed_with_errors terminal state: page renders without crash", async ({ page }) => {
@@ -1638,6 +1603,7 @@ test.describe("Tier 3G: Terminal state UI rendering (API-mocked)", () => {
     // The UI must handle this status gracefully — not crash or show the wrong panel.
     await setupTerminalStateMocks(page, TERMINAL_MOCK_SESSION_ID, {
       status: "completed_with_errors",
+      publicState: "advisory",
       outputStatus: "delivered",
       deliveryState: "delivered",
       synthesizedOutput: "The analysis produced a partial result. Some phases encountered recoverable errors.",
@@ -1657,10 +1623,6 @@ test.describe("Tier 3G: Terminal state UI rendering (API-mocked)", () => {
     const crashed = await crashIndicator.isVisible().catch(() => false);
     expect(crashed, "completed_with_errors must not crash the React UI").toBe(false);
 
-    // Withheld panel must NOT render — this session delivered output
-    const withheldPanel = page.locator('[data-testid="panel-withheld"]');
-    const withheldVisible = await withheldPanel.isVisible().catch(() => false);
-    expect(withheldVisible, "completed_with_errors must not render panel-withheld").toBe(false);
   });
 
   test("hardlocked_reviewable terminal state: page renders without crash", async ({ page }) => {
@@ -1694,7 +1656,7 @@ test.describe("Tier 3G: Terminal state UI rendering (API-mocked)", () => {
     // interruption are assigned status="failed" with a descriptive failureReason.
     // This test verifies that the UI handles such sessions correctly:
     //   - No React crash
-    //   - No panel-withheld (which is reserved for deliberate ADES enforcement withholds)
+    //   - No withheld publication card (which is reserved for deliberate ADES enforcement withholds)
     //   - No panel-hard-withheld (which is reserved for FAILED_PHASE_GATE/INTEGRITY_GATE)
     await setupTerminalStateMocks(page, TERMINAL_MOCK_SESSION_ID, {
       status: "failed",
@@ -1720,10 +1682,7 @@ test.describe("Tier 3G: Terminal state UI rendering (API-mocked)", () => {
     const crashed = await crashIndicator.isVisible().catch(() => false);
     expect(crashed, "Mid-execution interruption (status=failed) must not crash the React UI").toBe(false);
 
-    // Panel-withheld must NOT render — withheld is reserved for deliberate ADES enforcement
-    const withheldPanel = page.locator('[data-testid="panel-withheld"]');
-    const withheldVisible = await withheldPanel.isVisible().catch(() => false);
-    expect(withheldVisible, "Mid-execution interruption must not render panel-withheld (reserved for ADES enforcement)").toBe(false);
+    await expect(page.getByText("Execution Interrupted", { exact: true })).toBeVisible();
 
     // Panel-hard-withheld must NOT render — reserved for FAILED_PHASE_GATE/INTEGRITY_GATE
     const hardlockPanel = page.locator('[data-testid="panel-hard-withheld"]');
@@ -1766,10 +1725,7 @@ test.describe("Tier 3H: Failure/recovery path rendering (API-mocked)", () => {
     const crashed = await crashIndicator.isVisible().catch(() => false);
     expect(crashed, "Retry exhaustion failure must not crash the React UI").toBe(false);
 
-    // MUST NOT show the withheld panel — this is an execution failure, not an enforcement withhold
-    const withheldPanel = page.locator('[data-testid="panel-withheld"]');
-    const withheldVisible = await withheldPanel.isVisible().catch(() => false);
-    expect(withheldVisible, "Retry exhaustion must not show panel-withheld (that panel is for deliberate enforcement)").toBe(false);
+    expect(await hasWithheldPublication(page), "Retry exhaustion must not show withheld publication copy").toBe(false);
   });
 
   test("validation rejection path: session failed due to structural validation — renders without crash", async ({ page }) => {
@@ -1818,9 +1774,7 @@ test.describe("Tier 3H: Failure/recovery path rendering (API-mocked)", () => {
     await textarea.fill("Should I take this offer?");
     await page.locator('[data-testid="button-run-protocol"]').click();
 
-    // The withheld panel must appear for an enforcement withhold
-    const withheldPanel = page.locator('[data-testid="panel-withheld"]');
-    await expect(withheldPanel).toBeVisible({ timeout: 15_000 });
+    await expectWithheldPublication(page);
 
     // Hardlock panel must NOT appear (different enforcement type)
     const hardlockPanel = page.locator('[data-testid="panel-hard-withheld"]');
@@ -1855,9 +1809,7 @@ test.describe("Tier 3H: Failure/recovery path rendering (API-mocked)", () => {
     const crashIndicator = page.locator('text="Something went wrong"');
     expect(await crashIndicator.isVisible().catch(() => false), "Budget exceeded must not crash React UI").toBe(false);
 
-    // No withheld panel — budget failure is NOT a deliberate enforcement withhold
-    const withheldPanel = page.locator('[data-testid="panel-withheld"]');
-    expect(await withheldPanel.isVisible().catch(() => false), "Budget exceeded must not show panel-withheld").toBe(false);
+    expect(await hasWithheldPublication(page), "Budget exceeded must not show withheld publication copy").toBe(false);
 
     // No hardlock panel — budget failure is not a constraint-integrity failure
     const hardlockPanel = page.locator('[data-testid="panel-hard-withheld"]');
@@ -1890,9 +1842,7 @@ test.describe("Tier 3H: Failure/recovery path rendering (API-mocked)", () => {
     const crashIndicator = page.locator('text="Something went wrong"');
     expect(await crashIndicator.isVisible().catch(() => false), "Watchdog termination must not crash React UI").toBe(false);
 
-    // No withheld panel — watchdog kill is not an ADES enforcement withhold
-    const withheldPanel = page.locator('[data-testid="panel-withheld"]');
-    expect(await withheldPanel.isVisible().catch(() => false), "Watchdog termination must not show panel-withheld").toBe(false);
+    expect(await hasWithheldPublication(page), "Watchdog termination must not show withheld publication copy").toBe(false);
   });
 
   test("phase retry success path: session completed after phase retry renders without withheld panel", async ({ page }) => {
@@ -1926,9 +1876,7 @@ test.describe("Tier 3H: Failure/recovery path rendering (API-mocked)", () => {
     const crashIndicator = page.locator('text="Something went wrong"');
     expect(await crashIndicator.isVisible().catch(() => false), "Phase retry success must not crash React UI").toBe(false);
 
-    // The withheld panel must NOT appear — phase retry succeeded, session completed
-    const withheldPanel = page.locator('[data-testid="panel-withheld"]');
-    expect(await withheldPanel.isVisible().catch(() => false), "Phase retry success must not render panel-withheld").toBe(false);
+    expect(await hasWithheldPublication(page), "Phase retry success must not render withheld publication copy").toBe(false);
 
     // The hardlock panel must NOT appear — session completed normally
     const hardlockPanel = page.locator('[data-testid="panel-hard-withheld"]');
@@ -1965,9 +1913,7 @@ test.describe("Tier 3H: Failure/recovery path rendering (API-mocked)", () => {
     const crashIndicator = page.locator('text="Something went wrong"');
     expect(await crashIndicator.isVisible().catch(() => false), "Restart-resume success must not crash React UI").toBe(false);
 
-    // Must not show withheld panel — session delivered output
-    const withheldPanel = page.locator('[data-testid="panel-withheld"]');
-    expect(await withheldPanel.isVisible().catch(() => false), "Restart-resume success must not render panel-withheld").toBe(false);
+    expect(await hasWithheldPublication(page), "Restart-resume success must not render withheld publication copy").toBe(false);
   });
 });
 
