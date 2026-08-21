@@ -10,6 +10,10 @@ import { buildFrdrSystemConstraint, buildFrdrUserConstraint } from "../frdr-prom
 import { createHash, randomUUID } from "crypto";
 import { NON_DISCLOSURE_LAYER } from "../non-disclosure-layer";
 import { resolveRouteProfilePrecedence } from "../phase-classification";
+import {
+  buildPhaseObjectiveContract,
+  renderPhaseObjectiveContract,
+} from "../phase-objective-contract";
 
 const EXPLICIT_MUSIC_SIGNALS: RegExp[] = [
   /\b(song|songs|lyrics?|album|albums?|artist|artists?|track|tracks?|verse|verses?|chorus|choruses?|beat|beats?|melody|melodies|instrumentation|singer|singers?|band|bands?|playlist|playlists?|music\s*video|discography)\b/i,
@@ -91,6 +95,15 @@ export function buildPhasePrompt(
 ): ModelMessage[] {
   const ambiguityResult = detectAmbiguity(userInput);
   let systemPrompt = buildSystemPrompt(phase, analysisType, ambiguityResult, userInput, routeProfile, lockedRouteFamily);
+  const objectiveContract = renderPhaseObjectiveContract(
+    buildPhaseObjectiveContract(phase, userInput, null),
+  );
+  // Keep the objective contract ahead of the non-disclosure layer in every
+  // route-specific prompt without duplicating the specialized prompt catalog.
+  const nonDisclosureSuffix = `\n${NON_DISCLOSURE_LAYER}`;
+  systemPrompt = systemPrompt.includes(nonDisclosureSuffix)
+    ? systemPrompt.replace(nonDisclosureSuffix, `\n${objectiveContract}${nonDisclosureSuffix}`)
+    : `${systemPrompt}\n\n${objectiveContract}`;
 
   // TASK #582: Inject SLFL hardening context block into system prompt when active rules exist.
   // This is a live enforcement injection — not telemetry — and must appear before the main prompt body.

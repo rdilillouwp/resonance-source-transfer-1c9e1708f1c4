@@ -215,7 +215,7 @@ import { hasRequiredPhaseDegradation, getRequiredFallenBackLayers, summarizeDegr
 // pulls decision-route-authority into the static graph. Used ONLY under
 // `runtimeFeatureFlags.additiveCapabilityCompositionV1`; flag OFF leaves every
 // downstream call byte-identical (override/view resolve to undefined/null).
-import { readActiveCompositionView, activeFamiliesAllowedSetFromView, type PhaseFamily } from "./lib/runtime/decision-route-authority";
+import { readActiveCompositionView, type PhaseFamily } from "./lib/runtime/decision-route-authority";
 import { buildTrustworthinessSummary } from "./lib/runtime/trustworthiness-summary";
 import { computeBaselineComparison } from "./lib/runtime/baseline-comparison";
 
@@ -1257,10 +1257,13 @@ async function runSequentialLoop(
       // Derive activePhaseFamilies / isComposite for additive composition (Task #2214 Slice 2).
       let _seqActiveFamilies: Set<PhaseFamily> | undefined;
       let _seqIsComposite: boolean | undefined;
-      const _seqPassView = readActiveCompositionView(_seqPassAI as unknown as Record<string, unknown>);
-      if (_seqPassView) {
-        _seqActiveFamilies = activeFamiliesAllowedSetFromView(_seqPassView);
-        _seqIsComposite = _seqPassView.isComposite;
+      const _seqPassView = readActiveCompositionView(
+        _seqPassAI as unknown as Record<string, unknown>,
+        _seqPassSession?.routeExecutionGeneration ?? 0,
+      );
+      if (_seqPassView.kind === "valid") {
+        _seqActiveFamilies = new Set(_seqPassView.view.activePhaseFamilies);
+        _seqIsComposite = _seqPassView.view.isComposite;
       }
       const _seqCollectivePlan = _seqPassAI.collectivePhasePlan as
         | { isExpress?: boolean }
@@ -1420,18 +1423,12 @@ async function runSequentialLoop(
               }
             } else {
             // Legacy no-plan sessions retain the historical DRA family guard.
-            // Task #2214 (Slice 2): widen to the active-capability union when composition is ON,
-            // so legitimately activated secondary-capability phases are not misread as forbidden.
-            let _loopAllowedOverride: Set<PhaseFamily> | undefined = undefined;
-            if (runtimeFeatureFlags.additiveCapabilityCompositionV1) {
-              const _loopView = readActiveCompositionView(_guardAI as unknown as Record<string, unknown>);
-              if (_loopView) _loopAllowedOverride = activeFamiliesAllowedSetFromView(_loopView);
-            }
-            const _familyCheck = validateNoForbiddenPhaseFamily(phaseId, true, _loopPhaseDef, _loopRouteFamily, _loopAllowedOverride);
+            // Composition metadata cannot widen execution eligibility.
+            const _familyCheck = validateNoForbiddenPhaseFamily(phaseId, true, _loopPhaseDef, _loopRouteFamily);
             if (!_familyCheck.valid) {
               console.error(`[DECISION-ROUTE-AUTHORITY] Session ${sessionId}: ABORT — forbidden phase ${phaseId} (family=${_familyCheck.family}) in decision session. Rerouting and restarting.`);
               await logRouteAuthorityFailure(sessionId, phaseId, _familyCheck.family, "reroute_from_forbidden_family");
-              const _enforcement = enforceDecisionRoute(routePhases, protocolDef.definition.phases, _loopAllowedOverride);
+              const _enforcement = enforceDecisionRoute(routePhases, protocolDef.definition.phases);
               routePhases = _enforcement.enforcedPhaseIds;
               // NOTE: The routePhases DB write is intentionally deferred here.
               // updateSessionPhaseRoute is NOT called at this point because it must be
@@ -15475,22 +15472,11 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
       // written to adaptiveIntelligence after session creation.
       let _initialRoutingTrace: unknown = null;
 
-      // ── Task #2214 (Slice 2): additive capability composition — compute EARLY ─
-      // Flag OFF ⇒ this block is skipped entirely: `_activeFamiliesOverride`,
-      // `_governorCompositionOptions` stay undefined and `_activeCapabilitySet`
-      // stays null, so route construction, the governor detect calls below, the
-      // DRA calls, structural widening, and persistence are ALL byte-identical.
-      //
-      // Flag ON ⇒ compute the capped active-capability set ONCE, here, BEFORE the
-      // construction `governorDetectRoute` calls — so the governor pruning points
-      // (shouldSkipPhase, strict_preflight) and the composite MED budget floor are
-      // active-set-aware. The DRA allowed-families override and the structural
-      // phaseRoute widening (after the ethics block) reuse this same set on the
-      // legacy path. Collective sessions ignore this label-derived widening and
-      // execute the exact planner-owned revision instead.
-      const { logRouteAuthorityEvent: logRouteAuthorityEventFn, applyDecisionRouteAuthority: applyDecisionRouteAuthorityFn, validateDecisionRouteAuthority: validateDRA, computeCappedActiveCapabilitySet: computeCappedActiveCapabilitySetFn, activeFamiliesAllowedSet: activeFamiliesAllowedSetFn, widenPhaseRouteWithActiveFamilies: widenPhaseRouteWithActiveFamiliesFn } = await import("./lib/runtime/decision-route-authority");
+        // Capability composition is output metadata only. It is deliberately
+        // computed independently of route construction and cannot affect phase
+        // membership, scheduling, route validation, or governor adaptation.
+        const { logRouteAuthorityEvent: logRouteAuthorityEventFn, applyDecisionRouteAuthority: applyDecisionRouteAuthorityFn, validateDecisionRouteAuthority: validateDRA, computeCappedActiveCapabilitySet: computeCappedActiveCapabilitySetFn } = await import("./lib/runtime/decision-route-authority");
       let _activeCapabilitySet: import("./lib/runtime/route-families").ActiveCapabilitySet | null = null;
-      let _activeFamiliesOverride: Set<import("./lib/runtime/decision-route-authority").PhaseFamily> | undefined = undefined;
       let _governorCompositionOptions: import("./lib/runtime/execution-governor").GovernorCompositionOptions | undefined = undefined;
       {
         // Reuse the stable output-contract classification (no reclassification).
@@ -15501,17 +15487,6 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
           _primaryClsForComposition = { ..._classifierResult, routeFamily: _lockedRouteFamilySealed as typeof _classifierResult.routeFamily };
         }
         _activeCapabilitySet = computeCappedActiveCapabilitySetFn(input, analysisType, _primaryClsForComposition);
-        _activeFamiliesOverride = activeFamiliesAllowedSetFn(_activeCapabilitySet);
-        // Governor composition carrier — threaded into every governorDetectRoute/
-        // governorAdaptRoute/governorValidateRoute call for this session so the
-        // governor pruning points exempt active-family phases and the composite
-        // MED budget floor applies. Built ONLY under the flag ⇒ OFF passes
-        // undefined to every governor call (byte-identical).
-        _governorCompositionOptions = {
-          activePhaseFamilies: new Set(_activeCapabilitySet.activePhaseFamilies),
-          isComposite: _activeCapabilitySet.isComposite,
-          collectivePlanApplied: !lowDepthCandidate,
-        };
       }
 
       if (lowDepthCandidate) {
@@ -15565,7 +15540,7 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
         // Express is a request for brevity, not permission to delete material
         // reasoning. Because the strict low-depth gate already rejected this input,
         // preserve the collective plan and let synthesis answer concisely.
-        const govResult = governorDetectRoute(input, inputContentType, analysisType, null, undefined, undefined, _governorCompositionOptions);
+        const govResult = governorDetectRoute(input, inputContentType, analysisType, null);
         _govDomainFamilyCapture = govResult.domainFamily ?? null;
         _govDomainFamilyConfidenceNumeric = govResult.domainFamilyConfidenceNumeric;
         _govDomainFamilySignalsMatched = govResult.domainFamilySignalsMatched;
@@ -15579,7 +15554,7 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
       } else if (executionModeUser === "analyze") {
         // Task #2214 (Slice 2): thread the composition carrier (undefined when the
         // flag is OFF ⇒ byte-identical).
-        const govResult = governorDetectRoute(input, inputContentType, analysisType, null, "HIGH", undefined, _governorCompositionOptions);
+        const govResult = governorDetectRoute(input, inputContentType, analysisType, null, "HIGH");
         _govDomainFamilyCapture = govResult.domainFamily ?? null;
         _govDomainFamilyConfidenceNumeric = govResult.domainFamilyConfidenceNumeric;
         _govDomainFamilySignalsMatched = govResult.domainFamilySignalsMatched;
@@ -15598,7 +15573,7 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
         // Task #2214 (Slice 2): thread the composition carrier (undefined when the
         // flag is OFF ⇒ byte-identical). This is the default (non-express, non-
         // analyze) construction path where active-set widening actually takes hold.
-        const govResult = governorDetectRoute(input, inputContentType, analysisType, undefined, undefined, undefined, _governorCompositionOptions);
+        const govResult = governorDetectRoute(input, inputContentType, analysisType);
         _govDomainFamilyCapture = govResult.domainFamily ?? null;
         _govDomainFamilyConfidenceNumeric = govResult.domainFamilyConfidenceNumeric;
         _govDomainFamilySignalsMatched = govResult.domainFamilySignalsMatched;
@@ -15618,12 +15593,8 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
       let _collectivePlan = (detected as { collectivePhasePlan?: import("./lib/runtime/collective-phase-plan").CollectivePhasePlan }).collectivePhasePlan ?? null;
       if (_collectivePlan) {
         _governorCompositionOptions = {
-          activePhaseFamilies: new Set([
-            ...(_activeCapabilitySet?.activePhaseFamilies ?? []),
-            ..._collectivePlan.activePhaseFamilies,
-          ]),
-          isComposite: (_activeCapabilitySet?.isComposite === true) || _collectivePlan.activePhaseFamilies.length > 1,
           collectivePlanApplied: !_collectivePlan.isExpress,
+          authoritativeCollectivePlanPhaseIds: new Set(_collectivePlan.phaseIds),
         };
       }
 
@@ -15647,12 +15618,7 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
           }
         : undefined;
 
-      // Task #2214 (Slice 2): the capped active-capability set, the DRA allowed-
-      // families override (`_activeFamiliesOverride`), and the governor composition
-      // carrier are all computed EARLY (above, before the route-construction
-      // governorDetectRoute calls). `_activeFamiliesOverride` is undefined when the
-      // flag is OFF → default {decision, packaging} enforcement (byte-identical).
-      const decisionRouteAuth = applyDecisionRouteAuthorityFn(input, phaseRoute, mainProtocolPhases, _activeFamiliesOverride, _decisionPlanAuthority);
+        const decisionRouteAuth = applyDecisionRouteAuthorityFn(input, phaseRoute, mainProtocolPhases, undefined, _decisionPlanAuthority);
       // Decision/ethics is a collective specialist perspective. It may be active
       // even when another family (for example personal advisory) owns the final
       // answer contract. Never suppress the decision overlay because a different
@@ -15667,11 +15633,11 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
         if (decisionRouteAuth.enforcedPhaseIds) {
           phaseRoute = decisionRouteAuth.enforcedPhaseIds;
         }
-        const finalValidation = validateDRA(phaseRoute, true, mainProtocolPhases, _activeFamiliesOverride, _decisionPlanAuthority);
+        const finalValidation = validateDRA(phaseRoute, true, mainProtocolPhases, undefined, _decisionPlanAuthority);
         if (!finalValidation.valid) {
           console.error(`[DECISION-ROUTE-AUTHORITY] Session creation: post-enforcement validation failed: ${finalValidation.errors.join("; ")} — re-enforcing additively`);
           const { enforceDecisionRoute: reEnforceDRAMain } = await import("./lib/runtime/decision-route-authority");
-          const reEnforcement = reEnforceDRAMain(phaseRoute, mainProtocolPhases, _activeFamiliesOverride, _decisionPlanAuthority);
+          const reEnforcement = reEnforceDRAMain(phaseRoute, mainProtocolPhases, undefined, _decisionPlanAuthority);
           phaseRoute = reEnforcement.enforcedPhaseIds;
         }
         routeRationale.push(
@@ -15738,36 +15704,6 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
           );
         }
         phaseRoute = _collectiveReconciliation.phaseIds;
-      }
-
-      // ── Task #2214 (Slice 2): additive capability composition (widen) ────────
-      // Flag OFF ⇒ `_activeCapabilitySet` is null and this block is skipped (the
-      // constructed `phaseRoute` is byte-identical). Flag ON ⇒ for COMPOSITE
-      // legacy sessions without a collective plan, union in the active families'
-      // producer phases so materially relevant secondary capabilities actually run.
-      //
-      // Collective sessions are excluded because their deterministic planner has
-      // already selected exact membership. Express stays minimal unless passed
-      // phase evidence later proves an additive revision material.
-      if (_activeCapabilitySet && _activeCapabilitySet.isComposite && !(detected as { collectivePhasePlan?: unknown }).collectivePhasePlan) {
-        // routeProfile is statically typed to the detected-profile union but is
-        // cast to "decision_ethics_tradeoff" by the ethics block above; compare via
-        // string to read that runtime value without a type error.
-        const _isExpressLocked = routeProfile === "express" || detected.profile === "express";
-        if (!_isExpressLocked) {
-          const _beforeLen = phaseRoute.length;
-          const _widen = widenPhaseRouteWithActiveFamiliesFn(
-            phaseRoute,
-            mainProtocolPhases,
-            new Set(_activeCapabilitySet.activePhaseFamilies),
-          );
-          phaseRoute = _widen.phaseIds;
-          if (_widen.addedPhases.length > 0) {
-            routeRationale.push(`[COMPOSITION] Active-capability union added ${_widen.addedPhases.length} producer phase(s): ${_widen.addedPhases.join(", ")} (families: ${_activeCapabilitySet.activePhaseFamilies.join(", ")}; route ${_beforeLen}→${phaseRoute.length})`);
-          } else {
-            routeRationale.push(`[COMPOSITION] Active-capability set is composite (${_activeCapabilitySet.activeRouteFamilies.join(", ")}) but all producer phases already present — no additions`);
-          }
-        }
       }
 
       if (runUserSession && !isAdminSession) {
@@ -16027,8 +15963,19 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
           source: "session_creation_plan_seal",
           capturedAt: _collectivePlanSeal.sealedAt,
         });
+        const _boundActiveCapabilitySet = _activeCapabilitySet
+          ? {
+              ..._activeCapabilitySet,
+              compositionBinding: {
+                version: "active-capability-projection-v1" as const,
+                planId: _collectivePlanSeal.planId,
+                phaseIdsSha256: _collectivePlanSeal.phaseIdsSha256,
+                routeExecutionGeneration: 0,
+              },
+            }
+          : null;
         const _initialAdaptiveIntelligence: AdaptiveIntelligenceShape = {
-          activeCapabilitySet: (_activeCapabilitySet ?? null) as unknown as Record<string, unknown> | null,
+          activeCapabilitySet: _boundActiveCapabilitySet as unknown as Record<string, unknown> | null,
           collectivePhasePlan: _collectivePlan as unknown as Record<string, unknown>,
           collectivePlanId: _collectivePlanSeal.planId,
           collectivePlanSeal: _collectivePlanSeal as unknown as Record<string, unknown>,
@@ -17411,9 +17358,10 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
                 domainFamily: govDomainFamily,
                 lowDepthEntry: _collectivePlan?.isExpress === true || (detected.routeMutationLog as RouteMutationLog | null)?.lowDepthEntry === true,
                 complexityTier: detected.complexityTier,
-                activePhaseFamilies: _governorCompositionOptions?.activePhaseFamilies,
-                isComposite: _governorCompositionOptions?.isComposite,
+                activePhaseFamilies: undefined,
+                isComposite: undefined,
                 collectivePlanApplied: _governorCompositionOptions?.collectivePlanApplied,
+                authoritativeCollectivePlanPhaseIds: _governorCompositionOptions?.authoritativeCollectivePlanPhaseIds,
                 budgetAllocationRef: async () => {
                   // Re-fetch from DB: executionPlan is written by the governor during
                   // phase execution and is absent from the startup session snapshot.
@@ -18119,8 +18067,15 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
         compRouteRationale.push(`[DOMAIN] Ethics overlay merged with collective comparison spine: +${phaseRoute.length - compBeforeMerge} phase(s), total=${phaseRoute.length}`);
       }
 
+      let _compCollectivePlanSeal: import("./lib/runtime/collective-plan-authority").CollectivePlanSeal;
+      let _compInitialCollectivePlanExecution: import("./lib/runtime/collective-plan-authority").CollectivePlanExecutionSnapshot;
+      let _compBoundActiveCapabilitySet: Record<string, unknown>;
       {
-        const { reconcilePhaseRouteToCollectivePlan } = await import("./lib/runtime/collective-plan-authority");
+        const {
+          createCollectivePlanSeal,
+          deriveCollectivePlanExecutionSnapshot,
+          reconcilePhaseRouteToCollectivePlan,
+        } = await import("./lib/runtime/collective-plan-authority");
         const compReconciliation = reconcilePhaseRouteToCollectivePlan(phaseRoute, compCollectivePlan!);
         phaseRoute = compReconciliation.phaseIds;
         if (compReconciliation.drifted) {
@@ -18129,6 +18084,26 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
             `removed=[${compReconciliation.removedByAuthority.join(",")}]`,
           );
         }
+        _compCollectivePlanSeal = createCollectivePlanSeal(compCollectivePlan, "session_creation");
+        _compInitialCollectivePlanExecution = deriveCollectivePlanExecutionSnapshot({
+          plan: compCollectivePlan,
+          completedPhaseIds: [],
+          degradedPhaseIds: [],
+          failedPhaseIds: [],
+          rawPhasePassedEventCount: 0,
+          rerunCount: 0,
+          source: "comparison_session_creation_plan_seal",
+          capturedAt: _compCollectivePlanSeal.sealedAt,
+        });
+        _compBoundActiveCapabilitySet = {
+          ...compCollectivePlan.activeCapabilities,
+          compositionBinding: {
+            version: "active-capability-projection-v1",
+            planId: _compCollectivePlanSeal.planId,
+            phaseIdsSha256: _compCollectivePlanSeal.phaseIdsSha256,
+            routeExecutionGeneration: 0,
+          },
+        };
       }
 
       if (runToken && !isAdminSession) {
@@ -18231,14 +18206,19 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
         });
         sessionIds.push(session.id);
 
-        storage.updateSessionAdaptiveIntelligence(session.id, {
+        await storage.updateSessionAdaptiveIntelligence(session.id, {
           ...buildDRAMetaComp(compDRA),
-          activeCapabilitySet: compCollectivePlan!.activeCapabilities as unknown as Record<string, unknown>,
+          activeCapabilitySet: _compBoundActiveCapabilitySet,
           collectivePhasePlan: compCollectivePlan as unknown as Record<string, unknown>,
+          collectivePlanId: _compCollectivePlanSeal.planId,
+          collectivePlanSeal: _compCollectivePlanSeal as unknown as Record<string, unknown>,
+          collectivePlanRequired: true,
+          collectivePlanRecovered: false,
+          collectivePlanRecoveredFrom: null,
+          collectivePlanExecution: _compInitialCollectivePlanExecution as unknown as Record<string, unknown>,
+          collectivePlanExecutionStatus: _compInitialCollectivePlanExecution.status,
           lockedRouteFamily: compCollectivePlan!.primaryRouteFamily,
-        }).catch(err =>
-          console.error(`[DECISION-ROUTE-AUTHORITY] Failed to persist collective plan for comparison session ${session.id}:`, err)
-        );
+        });
         logDRAComp(session.id, compDRA.decisionRouteAuth).catch(err =>
           console.error(`[DECISION-ROUTE-AUTHORITY] Failed to log for comparison session ${session.id}:`, err)
         );
@@ -18450,8 +18430,12 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
             // ethics-hardlock preservation as the public IIFE and sequential paths.
             const { runSessionToCompletion: _compRun } = await import("./lib/runtime/phase-controller");
             const _compIsEthics = compActivePhaseRoute.some((id: string) => id.startsWith("ethics_phase_"));
-            const _compInitAI = ((await storage.getSession(currentSid))?.adaptiveIntelligence as Record<string, unknown> | null) ?? null;
-            const _compActiveSet = readActiveCompositionView(_compInitAI);
+            const _compInitSession = await storage.getSession(currentSid);
+            const _compInitAI = ( _compInitSession?.adaptiveIntelligence as Record<string, unknown> | null) ?? null;
+            const _compActiveSet = readActiveCompositionView(
+              _compInitAI,
+              _compInitSession?.routeExecutionGeneration ?? 0,
+            );
             const _compCollectivePlan = _compInitAI?.collectivePhasePlan as
               | { isExpress?: boolean }
               | null
@@ -18468,8 +18452,12 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
                 domainFamily: govDomainFamily,
                 lowDepthEntry: (detected.routeMutationLog as RouteMutationLog | null)?.lowDepthEntry === true,
                 complexityTier: detected.complexityTier,
-                activePhaseFamilies: _compActiveSet ? new Set(_compActiveSet.activePhaseFamilies) : undefined,
-                isComposite: _compActiveSet?.isComposite,
+                activePhaseFamilies: _compActiveSet.kind === "valid"
+                  ? new Set(_compActiveSet.view.activePhaseFamilies)
+                  : undefined,
+                isComposite: _compActiveSet.kind === "valid"
+                  ? _compActiveSet.view.isComposite
+                  : undefined,
                 collectivePlanApplied: !!_compCollectivePlan && _compCollectivePlan.isExpress !== true,
                 budgetAllocationRef: async () => {
                   const _compLiveSess = await storage.getSession(currentSid);
@@ -19279,6 +19267,14 @@ Be specific about content differences, not process details. Do not mention inter
           : (status === "completed" && (hasActualOutput || hasSynthesizedOutput) && (derivedOutputStatus === "delivered" || (hasSynthesizedOutput && !hasActualOutput)));
       const synthesisInProgress = synthPhaseExec?.status === "executing";
       const synthesisPassed = synthPhaseExec?.status === "passed";
+      const synthesisStatus = typeof aiDataForGuard.synthesisStatus === "string"
+        ? aiDataForGuard.synthesisStatus
+        : null;
+      const synthesisAttempted = synthesisStatus === "running"
+        || synthesisStatus === "completed"
+        || synthesisStatus === "succeeded"
+        || synthesisStatus === "failed"
+        || synthesisPassed === true;
 
       const tokenSummary = logs.reduce((acc, log) => {
         const d = log.details;
@@ -19443,6 +19439,7 @@ Be specific about content differences, not process details. Do not mention inter
         protocolComplete,
         synthesisInProgress,
         synthesisPassed,
+        synthesisAttempted,
         hardlockReason,
         knowledgeGapDetected,
         outputStatus: derivedOutputStatus,
@@ -20145,6 +20142,16 @@ Be specific about content differences, not process details. Do not mention inter
             "You can rephrase or add context and try again.",
           publicOutcome: withheldOutcome,
           public_outcome: publicOutcomeToExportBlock(withheldOutcome),
+        });
+      }
+      // A failed run is terminal, but never has a public answer. Ownership and
+      // privacy were verified above; return only its safe terminal envelope so
+      // clients do not keep polling an already-finished session.
+      if (session.status === "failed" || explicitPublicationState === "failed") {
+        return res.status(409).json({
+          message: "This session ended before a public answer could be released.",
+          status: "failed",
+          publicationState: "failed",
         });
       }
       if (explicitPublicationState !== "certified" && explicitPublicationState !== "advisory") {

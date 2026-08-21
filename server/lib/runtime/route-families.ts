@@ -1008,7 +1008,7 @@ export function classifyRouteFamily(
  * byte-for-byte. Locked by active-capability-set.test.ts.
  */
 export const CAPABILITY_PHASE_FAMILIES: Record<RouteFamilyId, readonly PhaseFamily[]> = {
-  decision_ethics_tradeoff: ["decision", "literal_observation", "symbolic_interpretation", "media_analysis", "content_object", "packaging", "psychological"],
+  decision_ethics_tradeoff: ["decision", "packaging"],
   research_analysis_evidence: ["decision", "literal_observation"],
   diagnostic_software_architecture: ["decision", "content_object"],
   symbolic_creative_platform: ["symbolic_interpretation", "media_analysis", "literal_observation"],
@@ -1050,6 +1050,19 @@ export const CANONICAL_PHASE_FAMILY_ORDER: readonly PhaseFamily[] = [
   "psychological",
 ];
 
+/** Canonical, duplicate-free capability projection. This never selects phases. */
+export function deriveActivePhaseFamilies(
+  activeRouteFamilies: readonly RouteFamilyId[],
+): PhaseFamily[] {
+  const selected = new Set<PhaseFamily>();
+  for (const family of activeRouteFamilies) {
+    for (const phaseFamily of CAPABILITY_PHASE_FAMILIES[family]) {
+      selected.add(phaseFamily);
+    }
+  }
+  return CANONICAL_PHASE_FAMILY_ORDER.filter((family) => selected.has(family));
+}
+
 /** Threshold a non-primary family must clear to count as a materially-relevant capability. */
 export const CAPABILITY_MATERIAL_RELEVANCE_THRESHOLD = ROUTE_FAMILY_CONFIDENCE_THRESHOLD;
 
@@ -1071,6 +1084,17 @@ export interface ActiveCapabilitySet {
   /** True when more than one capability is active (composition is meaningful). */
   isComposite: boolean;
   rationale: string;
+  /**
+   * Persisted projections are bound to one exact sealed plan and execution
+   * generation. The unbound value computed during route construction is not
+   * authoritative until this binding is attached at session creation.
+   */
+  compositionBinding?: {
+    version: "active-capability-projection-v1";
+    planId: string;
+    phaseIdsSha256: string;
+    routeExecutionGeneration: number;
+  };
 }
 
 /**
@@ -1119,11 +1143,7 @@ export function computeActiveCapabilitySet(
 
   const activeRouteFamilies = capabilities.map((c) => c.routeFamily);
 
-  const phaseFamilySet = new Set<PhaseFamily>();
-  for (const fid of activeRouteFamilies) {
-    for (const pf of CAPABILITY_PHASE_FAMILIES[fid]) phaseFamilySet.add(pf);
-  }
-  const activePhaseFamilies = CANONICAL_PHASE_FAMILY_ORDER.filter((pf) => phaseFamilySet.has(pf));
+  const activePhaseFamilies = deriveActivePhaseFamilies(activeRouteFamilies);
 
   const isComposite = activeRouteFamilies.length > 1;
   const rationale = isComposite

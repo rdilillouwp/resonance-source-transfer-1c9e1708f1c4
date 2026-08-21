@@ -185,6 +185,9 @@ const SESSION_STATUS_ALLOWED_KEYS = new Set([
   "standardError",
   "protocolComplete",
   "synthesisInProgress",
+  // Whether the synthesis stage actually began. This distinguishes an
+  // interrupted run from a synthesis failure without exposing internal data.
+  "synthesisAttempted",
   "estimatedCostUsd",
   "estimatedWaterMl",
   "remainingPhaseIds",

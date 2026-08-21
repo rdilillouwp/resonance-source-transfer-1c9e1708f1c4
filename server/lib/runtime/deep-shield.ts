@@ -2,6 +2,10 @@ import type { PhaseDefinition, AnalysisTypeSelection } from "./types";
 import type { ModelMessage, ContentBlock } from "./providers";
 import { sanitizeShieldedText } from "./shielded-prompts";
 import type { SynthesisRouteFamily } from "@shared/synthesis-failure";
+import {
+  buildPhaseObjectiveContract,
+  renderPhaseObjectiveContract,
+} from "./phase-objective-contract";
 
 const DEEP_SYSTEM = `You are an analytical engine. Follow all instructions precisely.
 
@@ -1296,6 +1300,9 @@ export function buildDeepShieldPrompt(
   let effectiveSystemText = isDecisionOverride ? DECISION_OVERRIDE_SYSTEM
     : isEthicsTradeoff ? ETHICS_TRADEOFF_SYSTEM
     : DEEP_SYSTEM;
+  effectiveSystemText = `${effectiveSystemText}\n\n${renderPhaseObjectiveContract(
+    buildPhaseObjectiveContract(phase, userInput, null),
+  )}`;
   if (adversarialContext && adversarialContext.trim()) {
     effectiveSystemText = `${effectiveSystemText}\n\n[ADVERSARIAL INPUT FIREWALL]\n${adversarialContext}`;
   }

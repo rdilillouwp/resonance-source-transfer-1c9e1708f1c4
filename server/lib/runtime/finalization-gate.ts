@@ -91,7 +91,6 @@ import {
   repairNakedEstimates,
 } from "./output/banned-language-filter";
 import { containsNonDeliverableArtifact, detectRefusal, detectSilentlyOmittedHighSeverityTensions } from "./final-answer-resolver";
-import { resolveMergedCapabilityDocumentForSynthesis } from "./merged-capability-document";
 import type { MergedCapabilityDocument } from "./merged-capability-document";
 import { sanitizePublicOutput } from "../../../shared/sanitize-public-output";
 import {
@@ -4795,8 +4794,11 @@ export async function computeFinalizationGate(sessionId: number, _gateOpts?: { a
   // not an accounted-for exclusion). Flag OFF ⇒ null ⇒ loop byte-identical;
   // lone-family sessions are a no-op (active families never appear in their own
   // DOMAIN_HARD_EXCLUSIONS list).
-  const _finalizeGateActiveView = featureFlags.additiveCapabilityCompositionV1
-    ? readActiveCompositionView(ai as unknown as Record<string, unknown>)
+  const _finalizeGateComposition = featureFlags.additiveCapabilityCompositionV1
+    ? readActiveCompositionView(ai as unknown as Record<string, unknown>, session.routeExecutionGeneration ?? 0)
+    : { kind: "absent" } as const;
+  const _finalizeGateActiveView = _finalizeGateComposition.kind === "valid"
+    ? _finalizeGateComposition.view
     : null;
   const _hardExcludedRoutePhases = new Set<string>();
   if (_sessionDomainFamilyForExclusion) {
@@ -5082,11 +5084,29 @@ export async function computeFinalizationGate(sessionId: number, _gateOpts?: { a
   // _compositionOmissionWithhold stays false and gate inputs are byte-identical.
   let _compositionOmissionWithhold = false;
   if (featureFlags.additiveCapabilityCompositionV1) {
-    const _mergedDoc2216 = resolveMergedCapabilityDocumentForSynthesis(
-      { mergedCapabilityDocument: session.mergedCapabilityDocument, adaptiveIntelligence: ai },
-      [],
+    const _compositionState2216 = readActiveCompositionView(
+      ai as unknown as Record<string, unknown>,
+      session.routeExecutionGeneration ?? 0,
     );
-    if (_mergedDoc2216 && _mergedDoc2216.activeSet.isComposite) {
+    if (_compositionState2216.kind === "invalid") {
+      _compositionOmissionWithhold = true;
+      console.error(
+        `[finalization-gate] composition state rejected session=${sessionId} code=${_compositionState2216.code}`,
+      );
+    } else if (_compositionState2216.kind === "valid" && _compositionState2216.view.isComposite) {
+      const { validateMergedCapabilityDocument: _validateMerged2216 } =
+        await import("./composition-integrity");
+      const _mergedValidation2216 = _validateMerged2216(
+        session.mergedCapabilityDocument,
+        _compositionState2216.view,
+      );
+      if (!_mergedValidation2216.valid) {
+        _compositionOmissionWithhold = true;
+        console.error(
+          `[finalization-gate] merged document rejected session=${sessionId} code=${_mergedValidation2216.code}`,
+        );
+      } else {
+        const _mergedDoc2216 = _mergedValidation2216.document;
       const _bodyForOmission2216 = primaryCandidate ?? "";
       const _omitted2216 = detectSilentlyOmittedHighSeverityTensions(_bodyForOmission2216, _mergedDoc2216);
       if (_omitted2216.length > 0) {
@@ -5098,6 +5118,7 @@ export async function computeFinalizationGate(sessionId: number, _gateOpts?: { a
             `primary=${_mergedDoc2216.activeSet.primary} omitted=${_omitted2216.length} ` +
             `axes=${_omitted2216.map(t => t.axis).join(",")}`,
         );
+      }
       }
     }
   }

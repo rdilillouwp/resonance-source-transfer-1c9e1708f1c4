@@ -152,7 +152,21 @@ export interface AdaptiveIntelligenceShape {
   artifactGraph?: unknown;
   quantitativeArtifactIds?: string[] | null;
   verifiedPhaseArtifactIds?: string[] | null;
-  activeCapabilitySet?: Record<string, unknown> | null;
+  activeCapabilitySet?: {
+    primary?: string;
+    capabilities?: Array<Record<string, unknown>>;
+    activeRouteFamilies?: string[];
+    activePhaseFamilies?: string[];
+    isComposite?: boolean;
+    rationale?: string;
+    compositionBinding?: {
+      version: "active-capability-projection-v1";
+      planId: string;
+      phaseIdsSha256: string;
+      routeExecutionGeneration: number;
+    };
+    [key: string]: unknown;
+  } | null;
   /** Exact deterministic phase-membership decision used for this session. */
   collectivePhasePlan?: Record<string, unknown> | null;
   /** Stable identifier for the exact ordered collective plan. */

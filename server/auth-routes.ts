@@ -841,12 +841,24 @@ export async function registerAuthRoutes(app: Express): Promise<void> {
       }
 
       const existingSessionToken = getCookies(req).resonance_session;
+      // This marker is display-only and never authorizes admin APIs; those
+      // continue to check account.role server-side. It must nevertheless
+      // reflect the canonical account role so an administrator is not rendered
+      // as a standard invite user by the public application.
+      const isAdmin = account.role === "admin";
       if (existingSessionToken) {
         const existingSession = await storage.getUserSessionByToken(existingSessionToken);
         if (existingSession) {
+          if (existingSession.isAdmin !== isAdmin) {
+            await db.execute(sql`
+              UPDATE user_sessions
+              SET is_admin = ${isAdmin}
+              WHERE id = ${existingSession.id}
+            `);
+          }
           return res.json({
             token: existingSessionToken,
-            isAdmin: false,
+            isAdmin,
           });
         }
       }
@@ -869,7 +881,7 @@ export async function registerAuthRoutes(app: Express): Promise<void> {
       const token = randomUUID();
       await db.execute(
         sql`INSERT INTO user_sessions (invite_code_id, account_id, session_token, terms_accepted_at, is_admin)
-            VALUES (${inviteCodeId}, ${account.id}, ${token}, NOW(), false)`
+            VALUES (${inviteCodeId}, ${account.id}, ${token}, NOW(), ${isAdmin})`
       );
 
       const RESONANCE_COOKIE_OPTIONS = {
@@ -883,7 +895,7 @@ export async function registerAuthRoutes(app: Express): Promise<void> {
 
       return res.json({
         token,
-        isAdmin: false,
+        isAdmin,
       });
     } catch (err: any) {
       console.error("[auth] session-token error:", err);

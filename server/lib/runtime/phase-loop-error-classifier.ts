@@ -42,20 +42,16 @@
  *     have everything they need to fix it.
  *
  * The route allow-list below is therefore deliberately narrow. To opt a
- * new error into the route bucket, add it to `ROUTE_CLASS_NAMES` or
- * `ROUTE_MESSAGE_PATTERNS` here — never broaden the rule by removing
- * markers from the infra default.
+ * new error into the route bucket, throw it with one of the approved
+ * structured `routeFailureClass` tags — never infer route semantics from an
+ * exception name or message.
  *
- * Three matching rules (any one promotes to "route"):
+ * Only one rule promotes an error to "route":
  *
- *   1. Error class name matches a known route exception class anywhere on
- *      the cause chain.
- *   2. Error message matches a known route-exception marker anywhere on
- *      the cause chain.
- *   3. The error carries an explicit `routeFailureClass` tag (set by
- *      callers that already classified it themselves).
+ *   1. The error carries an approved explicit `routeFailureClass` tag (set
+ *      by a structured validator).
  *
- * If neither rule fires the error is classified "infra".
+ * Every other error is classified "infra".
  *
  * The `infraFailureClass` explicit tag (rule 3 of the legacy classifier)
  * is still honored for the infra branch — see `getInfraFailureTag`.
@@ -63,55 +59,24 @@
 
 export type PhaseLoopErrorClass = "route" | "infra";
 
-/**
- * Allow-list of error class names that are KNOWN to originate inside the
- * phase graph as route exceptions. These map to a canonical hard_withhold
- * envelope. Keep this list narrow and explicit; the bias is to fall
- * through to "infra".
- */
-const ROUTE_CLASS_NAMES: readonly string[] = [
-  // Decision/recovery validation thrown from decision-ethics + downstream
-  // recovery-stage handlers when the candidate set fails the route's
-  // validation rules. This is a route exception — the gate is designed
-  // to convert it into hard_withhold.
-  "DecisionRecoveryValidationError",
-  // Phase handoff: a downstream phase declared a required input that the
-  // upstream phase didn't produce. Route-shaped; gate converts to withhold.
-  "PhaseHandoffPackError",
-  // Terminal truth snapshot detected a forbidden state in the chosen
-  // candidate. Route-shaped; gate converts to withhold.
-  "ForbiddenStateError",
-  // Pipeline-invariant violation that was thrown after candidate shaping —
-  // the canonical layer's own contract assertion. Route-shaped.
-  "PipelineInvariantViolationError",
-  // Protocol leakage / instruction echo detected in candidate text.
-  "ProtocolLeakageError",
-  // Validation suite contract failure (e.g. attempted mutation of a
-  // locked suite). Route-shaped because it is bounded by the prompt set.
-  "SuiteImmutabilityError",
-];
+const STRUCTURED_VALIDATOR_ROUTE_FAILURES = new Set([
+  "COMPOSITION_INTEGRITY_FAILURE",
+  "REQUIRED_PHASE_CONTRACT_VALIDATION",
+]);
 
-/**
- * Allow-list of message-pattern markers that identify route exceptions
- * regardless of the outer Error class. Used so a generic Error wrapped
- * around a known route fault is still routed to the withhold envelope.
- */
-const ROUTE_MESSAGE_PATTERNS: readonly RegExp[] = [
-  // Candidate-set failures from synthesis / decision phases.
-  /\bsynthesis (?:returned|produced) (?:undefined|null|empty)\b/i,
-  /\bcandidate selection returned \[\]/i,
-  /\bno (?:viable|valid) candidate(?:s)?\b/i,
-  /\bcandidate set is empty\b/i,
-  // Hard-withhold signaling from inside the route.
-  /\bhard.?withhold\b/i,
-  /\bwithhold(?:ing)? (?:reason|envelope)\b/i,
-  // Truth-integrity / forbidden-state route exceptions.
-  /\bforbidden state\b/i,
-  /\btruth integrity (?:violation|breach)\b/i,
-  /\bMIN_SIGNAL_MATCH_COUNT\b/, // route-locked invariant
-  // Decision-ethics narrow guard markers (Task #1226 Fix #1).
-  /\bdecision-ethics (?:guard|null|missing)\b/i,
-];
+/** A required phase failed its semantic contract, not the runtime itself. */
+export class RequiredPhaseContractValidationError extends Error {
+  readonly routeFailureClass = "REQUIRED_PHASE_CONTRACT_VALIDATION" as const;
+
+  constructor(
+    readonly phaseId: string,
+    readonly semanticVerdict: string,
+    readonly reason: string,
+  ) {
+    super(`Required phase ${phaseId} failed semantic contract: ${semanticVerdict}; ${reason}`);
+    this.name = "RequiredPhaseContractValidationError";
+  }
+}
 
 function isString(v: unknown): v is string {
   return typeof v === "string";
@@ -201,44 +166,13 @@ export function classifyPhaseLoopError(err: unknown): PhaseLoopErrorClassificati
   // Rule 1: explicit route tag.
   for (const node of walkCauseChain(err)) {
     const tag = getRouteFailureTag(node);
-    if (tag) {
+    if (tag && STRUCTURED_VALIDATOR_ROUTE_FAILURES.has(tag)) {
       return {
         class: "route",
         matchedMarker: `explicit_routeFailureClass=${tag}`,
         errorClassName: className,
         errorMessage: message,
       };
-    }
-  }
-
-  // Rule 2: error class name on any link of the cause chain matches a
-  // known route exception class.
-  for (const node of walkCauseChain(err)) {
-    const name = getErrorName(node);
-    if (name && ROUTE_CLASS_NAMES.includes(name)) {
-      return {
-        class: "route",
-        matchedMarker: `route_class_name=${name}`,
-        errorClassName: className,
-        errorMessage: message,
-      };
-    }
-  }
-
-  // Rule 3: error message pattern on any link of the cause chain matches
-  // a known route-exception marker.
-  for (const node of walkCauseChain(err)) {
-    const msg = getErrorMessage(node);
-    if (!msg) continue;
-    for (const pat of ROUTE_MESSAGE_PATTERNS) {
-      if (pat.test(msg)) {
-        return {
-          class: "route",
-          matchedMarker: `route_message_pattern=${pat.source}`,
-          errorClassName: className,
-          errorMessage: message,
-        };
-      }
     }
   }
 

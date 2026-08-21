@@ -10,7 +10,6 @@ import {
   type RouteFamilyId,
 } from "../../server/lib/runtime/route-families";
 import { featureFlags } from "../../server/lib/runtime/feature-flags";
-import { ALLOWED_FAMILIES_FOR_DECISION } from "../../server/lib/runtime/decision-route-authority";
 
 // A spread of prompts exercising single-capability, fallback, and composite
 // (multi-domain) inputs. Assertions are derived from the helper's documented
@@ -105,11 +104,14 @@ describe("computeActiveCapabilitySet", () => {
     }
   });
 
-  it("INVARIANT: a lone decision_ethics_tradeoff capability maps to exactly ALLOWED_FAMILIES_FOR_DECISION", () => {
-    // The mapping itself.
-    expect(new Set(CAPABILITY_PHASE_FAMILIES.decision_ethics_tradeoff)).toEqual(
-      new Set(ALLOWED_FAMILIES_FOR_DECISION),
-    );
+  it("INVARIANT: a lone decision_ethics_tradeoff capability contributes only its specialist layers", () => {
+    // Capability composition is not phase-plan authority. A decision route can
+    // retain shared planned phases without turning those shared layers into
+    // specialist capabilities or composite state.
+    expect(CAPABILITY_PHASE_FAMILIES.decision_ethics_tradeoff).toEqual([
+      "decision",
+      "packaging",
+    ]);
 
     // And when realized through the helper as the only active capability: a
     // signal-free input scores nothing, so only the injected primary is active.
@@ -127,6 +129,6 @@ describe("computeActiveCapabilitySet", () => {
     });
     expect(res.activeRouteFamilies).toEqual(["decision_ethics_tradeoff"]);
     expect(res.isComposite).toBe(false);
-    expect(new Set(res.activePhaseFamilies)).toEqual(new Set(ALLOWED_FAMILIES_FOR_DECISION));
+    expect(res.activePhaseFamilies).toEqual(["decision", "packaging"]);
   });
 });

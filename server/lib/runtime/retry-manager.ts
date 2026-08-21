@@ -40,6 +40,11 @@ import {
   type FastPathResult,
 } from "./validator-fastpath";
 import { isCanonicalTerminalLockAbort } from "./session-execution-abort";
+import {
+  PHASE_APPLICABILITY_STRUCTURED_OUTPUT_SCHEMA,
+  parsePhaseApplicabilityEnvelope,
+  type PhaseCognitiveAssessment,
+} from "./phase-applicability-contract";
 
 // Task #2219 — the per-call ceiling is the SSOT base of the timeout hierarchy
 // (provider call < phase budget < coalescer eviction < watchdog). Derive it so
@@ -780,6 +785,9 @@ export async function executeWithRetry(
 
   let lastOutput = "";
   let lastValidation = null;
+  // Internal phase metadata only; persistence and synthesis use it as
+  // canonical cognitive state, never as public-answer bytes.
+  let cognitiveAssessment: PhaseCognitiveAssessment | null = null;
   let retries = 0;
   let externalConstraintRetries = 0;
   let infrastructureRetries = 0;
@@ -882,6 +890,7 @@ export async function executeWithRetry(
           promptTokens: 0,
           completionTokens: 0,
           providerReceipts: [],
+          cognitiveAssessment,
         },
         hardlocked: false,
       };
@@ -1093,6 +1102,15 @@ export async function executeWithRetry(
           governorTier: ctx.governorTier,
           // Task #2268 — per-run paid opt-in override for o3 escalation.
           reasoningEscalationOptIn: ctx.reasoningEscalationOptIn,
+          // Only the primary phase generation owns this structured envelope.
+          // Continuations remain text fragments and are parsed after joining.
+          structuredOutputSchema: attempt === 0
+            ? PHASE_APPLICABILITY_STRUCTURED_OUTPUT_SCHEMA as unknown as {
+                name: string;
+                description: string;
+                schema: Record<string, unknown>;
+              }
+            : undefined,
         }),
         PHASE_CALL_TIMEOUT_MS,
         phase.id,
@@ -1304,6 +1322,7 @@ export async function executeWithRetry(
             completionTokens: 0,
             providerReceipts: [...providerReceipts],
             providerReceiptBodies: { ...providerReceiptBodies },
+            cognitiveAssessment,
           },
           hardlocked: true,
           hardlockReason: reason,
@@ -1411,6 +1430,7 @@ export async function executeWithRetry(
             providerReceipts: [...providerReceipts],
             providerReceiptBodies: { ...providerReceiptBodies },
             callError: lastCallError,
+            cognitiveAssessment,
           },
           hardlocked: false,
         };
@@ -1508,6 +1528,23 @@ export async function executeWithRetry(
       finishReasonForValidation = "stop";
     }
 
+    // The primary model response is a phase envelope. Parse only after any
+    // continuations have been concatenated; parsing a continuation fragment
+    // would convert a normal truncation recovery into a false provider error.
+    // Contract defects stay on the existing semantic repair path.
+    let cognitiveContractFailure: string | null = null;
+    if (!bypassModelCall && !callError) {
+      const parsedEnvelope = parsePhaseApplicabilityEnvelope(output);
+      if (parsedEnvelope.ok) {
+        output = parsedEnvelope.envelope.phaseOutput;
+        cognitiveAssessment = parsedEnvelope.envelope.cognitiveAssessment;
+      } else {
+        cognitiveAssessment = null;
+        cognitiveContractFailure =
+          `Return the complete phase response as the required phase applicability envelope: ${parsedEnvelope.message}.`;
+      }
+    }
+
     // Strip known Section 0 phrase patterns before validation (deterministic safety net)
     output = stripForbiddenPhrases(output, phase.id);
 
@@ -1593,6 +1630,7 @@ export async function executeWithRetry(
             completionTokens,
             providerReceipts: [...providerReceipts],
             providerReceiptBodies: { ...providerReceiptBodies },
+            cognitiveAssessment,
           },
           hardlocked: false,
         };
@@ -1640,7 +1678,23 @@ export async function executeWithRetry(
     }
 
     let validation: ReturnType<typeof validatePhaseOutput>;
-    if (fastPathResult.fired) {
+    if (cognitiveContractFailure) {
+      validation = {
+        phaseId: phase.id,
+        passed: false,
+        hardlocked: false,
+        rules: [{
+          ruleId: "phase_cognitive_assessment_contract",
+          ruleName: "Phase cognitive assessment contract",
+          passed: false,
+          severity: "repass",
+          message: cognitiveContractFailure,
+          evidence: "provider response did not parse as a valid phase applicability envelope",
+        }],
+        summary: "Phase response did not satisfy the required cognitive assessment envelope.",
+        corrections: [cognitiveContractFailure],
+      };
+    } else if (fastPathResult.fired) {
       // Explicit per-recovery routing. The retry-manager has three existing
       // recovery paths and each fast-path kind maps to exactly one; the
       // synthesized ValidationResult message is shaped to match what each
@@ -1760,6 +1814,7 @@ export async function executeWithRetry(
           // through the hardlock return so the audit row records the
           // upstream class/message that preceded the hardlock decision.
           callError: lastCallError,
+            cognitiveAssessment,
         },
         hardlocked: true,
         hardlockReason: hardlockCheck.reason,
@@ -1805,6 +1860,7 @@ export async function executeWithRetry(
           // accepted a `[MODEL ERROR]: ...` placeholder produced by the
           // catch block in this same iteration.
           callError: lastCallError,
+            cognitiveAssessment,
         },
         hardlocked: false,
       };
@@ -1867,6 +1923,7 @@ export async function executeWithRetry(
           // Task #1072 — surface the most recent provider failure, if any,
           // through to the audit row even on the best-available accept path.
           callError: lastCallError,
+            cognitiveAssessment,
         },
         hardlocked: false,
       };
@@ -1937,6 +1994,7 @@ export async function executeWithRetry(
       providerReceipts: [...providerReceipts],
       providerReceiptBodies: { ...providerReceiptBodies },
       callError: lastCallError,
+      cognitiveAssessment,
     },
     hardlocked: false,
   };

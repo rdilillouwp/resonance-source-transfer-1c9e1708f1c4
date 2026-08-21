@@ -797,6 +797,7 @@ export function evaluateRouteAdaptation(
     /** @deprecated Output-contract metadata; never consulted for phase membership. */
     lockedRouteFamily?: string | null;
     collectivePlanApplied?: boolean;
+    authoritativeCollectivePlanPhaseIds?: ReadonlySet<string>;
   },
 ): RouteAdaptation {
   const result: RouteAdaptation = { added: [], removed: [], reasons: [] };
@@ -804,7 +805,10 @@ export function evaluateRouteAdaptation(
   const current = new Set(currentRoute);
   const originalInput = options?.originalInput ?? "";
   const combinedEvidence = `${originalInput}\n\nRUNTIME PHASE ${completedPhaseId} FINDINGS:\n${spineOutput}`.trim();
-  const isExpressRoute = initialTier === "express" || options?.lowDepthEntry === true || currentRoute.length <= 3;
+  const isExpressRoute =
+    initialTier === "express" ||
+    options?.lowDepthEntry === true ||
+    (!options?.authoritativeCollectivePlanPhaseIds && currentRoute.length <= 3);
 
   // A collective plan is a material-value decision. Runtime adaptation may add a
   // newly-discovered perspective, but it may not delete a perspective that was

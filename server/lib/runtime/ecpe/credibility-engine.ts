@@ -502,9 +502,11 @@ export async function scoreEvidence(evidenceId: number): Promise<CredibilityRepo
   let activeView: ActiveCompositionView | null = null;
   if (featureFlags.additiveCapabilityCompositionV1 && evidence.sessionId) {
     const scoringSession = await storage.getSession(evidence.sessionId);
-    activeView = readActiveCompositionView(
+    const activeResult = readActiveCompositionView(
       (scoringSession?.adaptiveIntelligence as unknown as Record<string, unknown> | undefined) ?? null,
+      scoringSession?.routeExecutionGeneration ?? 0,
     );
+    activeView = activeResult.kind === "valid" ? activeResult.view : null;
   }
 
   let crossEvidenceClaims: IndependentClaim[] = [...localClaimScores];

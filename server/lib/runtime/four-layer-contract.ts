@@ -595,19 +595,29 @@ export async function writeCanonicalTerminalStatus(params: {
           // Cannot verify composite deep coverage → fail closed.
           _blockCompositeCert2216 = true;
         } else {
-          const { resolveMergedCapabilityDocumentForSynthesis: _resolve2216 } = await import(
-            "./merged-capability-document"
+          const { readActiveCompositionView: _readComposition2216 } = await import(
+            "./decision-route-authority"
           );
-          const _doc2216 = _resolve2216(
-            {
-              mergedCapabilityDocument: _sess2216.mergedCapabilityDocument,
-              adaptiveIntelligence: (_sess2216.adaptiveIntelligence ?? {}) as Record<string, unknown>,
-            },
-            [],
+          const _composition2216 = _readComposition2216(
+            (_sess2216.adaptiveIntelligence ?? {}) as Record<string, unknown>,
+            _sess2216.routeExecutionGeneration ?? 0,
           );
-          // _doc2216 === null ⇒ definitively non-composite ⇒ no block.
-          if (_doc2216 && compositeDeepContentBlocksCertification(_doc2216)) {
+          if (_composition2216.kind === "invalid") {
             _blockCompositeCert2216 = true;
+          } else if (_composition2216.kind === "valid" && _composition2216.view.isComposite) {
+            const { validateMergedCapabilityDocument: _validateMerged2216 } = await import(
+              "./composition-integrity"
+            );
+            const _document2216 = _validateMerged2216(
+              _sess2216.mergedCapabilityDocument,
+              _composition2216.view,
+            );
+            if (
+              !_document2216.valid ||
+              compositeDeepContentBlocksCertification(_document2216.document)
+            ) {
+              _blockCompositeCert2216 = true;
+            }
           }
         }
       } catch (_compErr2216) {

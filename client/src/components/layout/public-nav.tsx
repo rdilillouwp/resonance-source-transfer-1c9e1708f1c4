@@ -1,6 +1,6 @@
 import { Link, useLocation } from "wouter";
 import { useAuth } from "@/lib/auth";
-import { Menu, X, User } from "lucide-react";
+import { Menu, X, User, ShieldCheck } from "lucide-react";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 
@@ -43,9 +43,16 @@ export function PublicNav() {
 
         <div className="hidden md:flex items-center gap-4">
           {user ? (
-            <Link href="/profile" className="flex items-center gap-2 text-sm text-[#A9B0B8] hover:text-[#F5F6F7] transition-colors">
-              <User className="w-4 h-4" /> Account
-            </Link>
+            <>
+              {user.role === "admin" && (
+                <Link href="/admin" className="flex items-center gap-2 text-sm text-[#2DD4D8] hover:text-[#F5F6F7] transition-colors">
+                  <ShieldCheck className="w-4 h-4" /> Control panel
+                </Link>
+              )}
+              <Link href="/profile" className="flex items-center gap-2 text-sm text-[#A9B0B8] hover:text-[#F5F6F7] transition-colors">
+                <User className="w-4 h-4" /> Account
+              </Link>
+            </>
           ) : (
             <>
               <Link href="/login" className="text-sm text-[#A9B0B8] hover:text-[#F5F6F7] transition-colors">Sign in</Link>
@@ -73,9 +80,16 @@ export function PublicNav() {
           </nav>
           <div className="pt-4 border-t border-white/5 flex flex-col gap-4">
             {user ? (
-              <Link href="/profile" onClick={() => setMobileMenuOpen(false)} className="flex items-center gap-2 text-base font-medium text-[#A9B0B8]">
-                <User className="w-4 h-4" /> Account
-              </Link>
+              <>
+                {user.role === "admin" && (
+                  <Link href="/admin" onClick={() => setMobileMenuOpen(false)} className="flex items-center gap-2 text-base font-medium text-[#2DD4D8]">
+                    <ShieldCheck className="w-4 h-4" /> Control panel
+                  </Link>
+                )}
+                <Link href="/profile" onClick={() => setMobileMenuOpen(false)} className="flex items-center gap-2 text-base font-medium text-[#A9B0B8]">
+                  <User className="w-4 h-4" /> Account
+                </Link>
+              </>
             ) : (
               <>
                 <Link href="/login" onClick={() => setMobileMenuOpen(false)} className="text-base font-medium text-[#A9B0B8]">Sign in</Link>

@@ -457,6 +457,8 @@ export default function PublicHome() {
             try { localStorage.setItem("resonance_terms_accepted", "true"); } catch {}
             setTermsAccepted(true);
             setAccessToken(data.token);
+            isAdminRef.current = data.isAdmin === true;
+            setIsAdmin(data.isAdmin === true);
           }
         }
       } catch (err) {

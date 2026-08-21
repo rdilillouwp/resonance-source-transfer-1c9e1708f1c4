@@ -964,6 +964,12 @@ export interface IStorage {
     sessionId: number,
     document: MergedCapabilityDocument,
   ): Promise<void>;
+  /** Writes a composition document only when the execution generation still matches. */
+  compareAndSetSessionMergedCapabilityDocument(
+    sessionId: number,
+    expectedRouteExecutionGeneration: number,
+    document: MergedCapabilityDocument,
+  ): Promise<boolean>;
   /**
    * Task #1048 — V2 atomic terminal-truth writer. Performs every write
    * required to land a TerminalOutcome (publication-state columns,
@@ -6601,6 +6607,24 @@ export class DatabaseStorage implements IStorage {
         mergedCapabilityDocument: document as unknown as Record<string, unknown>,
       })
       .where(eq(sessions.id, sessionId));
+  }
+
+  async compareAndSetSessionMergedCapabilityDocument(
+    sessionId: number,
+    expectedRouteExecutionGeneration: number,
+    document: MergedCapabilityDocument,
+  ): Promise<boolean> {
+    const updated = await db.update(sessions)
+      .set({
+        mergedCapabilityDocument: document as unknown as Record<string, unknown>,
+      })
+      .where(and(
+        eq(sessions.id, sessionId),
+        eq(sessions.routeExecutionGeneration, expectedRouteExecutionGeneration),
+        isNull(sessions.mergedCapabilityDocument),
+      ))
+      .returning({ id: sessions.id });
+    return updated.length === 1;
   }
 
   // ── Task #1048 — V2 atomic terminal-truth writer ─────────────────────

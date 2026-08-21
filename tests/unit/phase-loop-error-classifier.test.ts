@@ -13,103 +13,33 @@ import { describe, it, expect } from "vitest";
 import {
   classifyPhaseLoopError,
   EnrichedInfraFailure,
+  RequiredPhaseContractValidationError,
 } from "../../server/lib/runtime/phase-loop-error-classifier";
 
-describe("classifyPhaseLoopError — route exception branch (allow-list only)", () => {
-  it("classifies DecisionRecoveryValidationError as 'route'", () => {
-    class DecisionRecoveryValidationError extends Error {
-      constructor(msg: string) {
-        super(msg);
-        this.name = "DecisionRecoveryValidationError";
-      }
-    }
-    const c = classifyPhaseLoopError(
-      new DecisionRecoveryValidationError("decision failed validation: missing rationale"),
-    );
-    expect(c.class).toBe("route");
-    expect(c.matchedMarker).toBe("route_class_name=DecisionRecoveryValidationError");
-  });
-
-  it("classifies PhaseHandoffPackError as 'route'", () => {
-    class PhaseHandoffPackError extends Error {
-      constructor(msg: string) {
-        super(msg);
-        this.name = "PhaseHandoffPackError";
-      }
-    }
-    const c = classifyPhaseLoopError(new PhaseHandoffPackError("missing field: candidates"));
-    expect(c.class).toBe("route");
-    expect(c.matchedMarker).toBe("route_class_name=PhaseHandoffPackError");
-  });
-
-  it("classifies ForbiddenStateError as 'route'", () => {
-    class ForbiddenStateError extends Error {
-      constructor(msg: string) {
-        super(msg);
-        this.name = "ForbiddenStateError";
-      }
-    }
-    const c = classifyPhaseLoopError(new ForbiddenStateError("forbidden state in candidate"));
-    expect(c.class).toBe("route");
-  });
-
-  it("classifies a synthesis-empty message as 'route' even on a generic Error", () => {
-    const c = classifyPhaseLoopError(new Error("synthesis returned undefined for candidate idx 0"));
-    expect(c.class).toBe("route");
-    expect(c.matchedMarker).toMatch(/^route_message_pattern=/);
-  });
-
-  it("classifies 'candidate selection returned []' as 'route'", () => {
-    const c = classifyPhaseLoopError(new Error("candidate selection returned [] in decision-ethics"));
-    expect(c.class).toBe("route");
-  });
-
-  it("classifies 'no viable candidates' as 'route'", () => {
-    const c = classifyPhaseLoopError(new Error("no viable candidates after gate"));
-    expect(c.class).toBe("route");
-  });
-
-  it("classifies 'forbidden state' message as 'route' on generic Error", () => {
-    const c = classifyPhaseLoopError(new Error("Forbidden state in synthesis output"));
-    expect(c.class).toBe("route");
-  });
-
-  it("classifies 'truth integrity violation' as 'route'", () => {
-    const c = classifyPhaseLoopError(new Error("truth integrity violation: candidate exceeds gate"));
-    expect(c.class).toBe("route");
-  });
-
-  it("classifies 'decision-ethics guard' marker as 'route' (Task #1226 Fix #1)", () => {
-    const c = classifyPhaseLoopError(new Error("decision-ethics guard: missing top candidate"));
-    expect(c.class).toBe("route");
-    expect(c.matchedMarker).toMatch(/^route_message_pattern=/);
-  });
-
-  it("respects an explicit routeFailureClass tag", () => {
+describe("classifyPhaseLoopError — structured validator route failures only", () => {
+  it("accepts only an approved structured routeFailureClass tag", () => {
     const e = new Error("route-tagged failure");
-    (e as Error & { routeFailureClass?: string }).routeFailureClass = "MANUAL_TAG";
+    (e as Error & { routeFailureClass?: string }).routeFailureClass = "COMPOSITION_INTEGRITY_FAILURE";
     const c = classifyPhaseLoopError(e);
     expect(c.class).toBe("route");
-    expect(c.matchedMarker).toBe("explicit_routeFailureClass=MANUAL_TAG");
+    expect(c.matchedMarker).toBe("explicit_routeFailureClass=COMPOSITION_INTEGRITY_FAILURE");
   });
 
-  it("recognizes a wrapped route exception via the cause chain", () => {
-    class ForbiddenStateError extends Error {
-      constructor(msg: string) {
-        super(msg);
-        this.name = "ForbiddenStateError";
-      }
-    }
-    const inner = new ForbiddenStateError("violation in candidate");
+  it("recognizes an approved structured route failure through the cause chain", () => {
+    const inner = new RequiredPhaseContractValidationError(
+      "phase_7",
+      "major_failure",
+      "semantic validator rejected the candidate",
+    );
     const outer = new Error("phase 7 storage write failed");
     (outer as Error & { cause?: unknown }).cause = inner;
     const c = classifyPhaseLoopError(outer);
     expect(c.class).toBe("route");
-    expect(c.matchedMarker).toBe("route_class_name=ForbiddenStateError");
+    expect(c.matchedMarker).toBe("explicit_routeFailureClass=REQUIRED_PHASE_CONTRACT_VALIDATION");
   });
 });
 
-describe("classifyPhaseLoopError — infra default branch (everything not on route allow-list)", () => {
+describe("classifyPhaseLoopError — infra default branch (every unstructured failure)", () => {
   it("classifies a vanilla Error with no markers as 'infra' (DEFAULT)", () => {
     const c = classifyPhaseLoopError(new Error("something unexpected went wrong"));
     expect(c.class).toBe("infra");
@@ -138,6 +68,16 @@ describe("classifyPhaseLoopError — infra default branch (everything not on rou
   it("classifies a non-Error throw (string) as 'infra'", () => {
     const c = classifyPhaseLoopError("synth_call_returned_unparseable_json");
     expect(c.class).toBe("infra");
+  });
+
+  it("does not promote a legacy route-like class name or message to route", () => {
+    class ForbiddenStateError extends Error {
+      constructor() {
+        super("hard withhold: forbidden state in synthesis output");
+        this.name = "ForbiddenStateError";
+      }
+    }
+    expect(classifyPhaseLoopError(new ForbiddenStateError()).class).toBe("infra");
   });
 
   it("classifies a DatabaseError as 'infra' (default; no route marker)", () => {

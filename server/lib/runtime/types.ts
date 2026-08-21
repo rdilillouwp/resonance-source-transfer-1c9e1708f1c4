@@ -206,6 +206,8 @@ export interface PhaseExecutionResult {
    * phase_9b audit log: "ECRE_TIMEOUT" | "ECRE_ABORTED" | "ECRE_UNAVAILABLE".
    */
   ecreStatus?: string;
+  /** Validated phase-only applicability result; never part of public output. */
+  cognitiveAssessment?: import("./phase-applicability-contract").PhaseCognitiveAssessment | null;
 }
 
 export interface HardlockEvent {

@@ -1631,14 +1631,9 @@ export async function buildSnapshotFromSession(
   let effectiveAllowedPhaseFamilies = input.allowedPhaseFamilies;
   if (featureFlags.additiveCapabilityCompositionV1) {
     const compositionView = readActiveCompositionView(ai as unknown as Record<string, unknown>);
-    if (compositionView && compositionView.isComposite) {
-      activePhaseFamilies = compositionView.activePhaseFamilies;
-      primaryPhaseFamilies = compositionView.primaryPhaseFamilies;
-      if (input.allowedPhaseFamilies) {
-        const union = new Set<PhaseFamily>(input.allowedPhaseFamilies);
-        for (const pf of compositionView.activePhaseFamilies) union.add(pf);
-        effectiveAllowedPhaseFamilies = union;
-      }
+    if (compositionView.kind === "valid" && compositionView.view.isComposite) {
+      activePhaseFamilies = compositionView.view.activePhaseFamilies;
+      primaryPhaseFamilies = compositionView.view.primaryPhaseFamilies;
     }
   }
 

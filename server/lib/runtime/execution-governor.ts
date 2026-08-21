@@ -1190,6 +1190,8 @@ export interface GovernorCompositionOptions {
    * route-local content skip over the already-reviewed plan.
    */
   collectivePlanApplied?: boolean;
+  /** Exact sealed-plan membership; unlike route length, this is authoritative. */
+  authoritativeCollectivePlanPhaseIds?: ReadonlySet<string>;
 }
 
 /**
@@ -1241,7 +1243,11 @@ export function shouldSkipPhase(
     };
   }
 
-  if (composition?.collectivePlanApplied || (phaseRoute.length > 2 && phaseRoute.includes(phaseId))) {
+  if (
+    composition?.collectivePlanApplied ||
+    composition?.authoritativeCollectivePlanPhaseIds?.has(phaseId) ||
+    (phaseRoute.length > 2 && phaseRoute.includes(phaseId))
+  ) {
     return {
       phaseId,
       skip: false,
@@ -1403,6 +1409,7 @@ export function governorDetectRoute(
     // membership. Even [phase_1, phase_24] must be protected from classifier-
     // driven pruning; prompt-time expansion remains a separate runtime concern.
     collectivePlanApplied: true,
+    authoritativeCollectivePlanPhaseIds: new Set(_plan.phaseIds),
   };
 
   const classification = classifyInput(input);
@@ -1634,13 +1641,14 @@ export function governorAdaptRoute(
   currentRoute: string[],
   completedPhaseIds: Set<string>,
   initialTier?: ComplexityTier,
-  options?: { lowDepthEntry?: boolean; originalInput?: string; isDecisionSession?: boolean; domainFamily?: string | null; activePhaseFamilies?: Set<PhaseFamily>; isComposite?: boolean; collectivePlanApplied?: boolean },
+  options?: { lowDepthEntry?: boolean; originalInput?: string; isDecisionSession?: boolean; domainFamily?: string | null; activePhaseFamilies?: Set<PhaseFamily>; isComposite?: boolean; collectivePlanApplied?: boolean; authoritativeCollectivePlanPhaseIds?: ReadonlySet<string> },
 ): { adaptation: RouteAdaptation; approved: boolean; newRoute: string[] | null; reason: string; authority: "governor"; preSkipRecords: Array<{ phaseId: string; classification: string; reason: string; trustImpact: string }>; midRunEscalation: { fired: true; triggerPhase: string; reason: string; escalatedRouteLabel: string } | null } {
   // Domain/route family remains available in options for output-contract
   // attribution, but it is deliberately not forwarded as phase authority.
   const adaptation = evaluateRouteAdaptation(completedPhaseId, spineOutput, currentRoute, completedPhaseIds, initialTier, {
     ...options,
     collectivePlanApplied: options?.collectivePlanApplied,
+    authoritativeCollectivePlanPhaseIds: options?.authoritativeCollectivePlanPhaseIds,
   });
 
   // --- TASK T002: Adaptive Routing Enhancement ---

@@ -339,6 +339,8 @@ export interface PublicStatus {
   protocolOutput: string | null; protocolComplete: boolean;
   finalPublicAnswerSource?: string | null;
   synthesisInProgress?: boolean;
+  /** True only after synthesis actually began; false/absent means it was never attempted. */
+  synthesisAttempted?: boolean;
   hardlockReason: string | null;
   knowledgeGapDetected?: boolean;
   phaseTimeline?: PhaseTimelineEntry[];

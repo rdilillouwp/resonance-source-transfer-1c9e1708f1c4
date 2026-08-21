@@ -1,21 +1,22 @@
 import { describe, expect, it } from "vitest";
-import { readActiveCompositionView } from "../../../server/lib/runtime/decision-route-authority";
+import { reconcilePhaseRouteToCollectivePlan } from "../../../server/lib/runtime/collective-plan-authority";
 
-describe("active composition view reads the exact collective plan", () => {
-  it("derives represented families from collective phase IDs, including ethics and psychology", () => {
-    const view = readActiveCompositionView({
-      collectivePhasePlan: {
-        primaryRouteFamily: "personal_advisory_reflection",
-        phaseIds: ["phase_1", "phase_12", "ethics_phase_1", "psych_1", "phase_19", "phase_24"],
-      },
-    });
+describe("sealed collective plan route authority", () => {
+  it("restores the exact sealed membership and ordering instead of adding specialist phases", () => {
+    const plan = {
+      phaseIds: ["phase_1", "phase_12", "ethics_phase_1", "psych_1", "phase_19", "phase_24"],
+      decisions: [],
+    } as never;
+    const reconciled = reconcilePhaseRouteToCollectivePlan(
+      ["phase_1", "phase_12", "ethics_phase_1", "phase_19", "phase_24", "psych_2"],
+      plan,
+    );
 
-    expect(view).not.toBeNull();
-    expect(view?.primary).toBe("personal_advisory_reflection");
-    expect(view?.activePhaseFamilies.has("decision")).toBe(true);
-    expect(view?.activePhaseFamilies.has("symbolic_interpretation")).toBe(true);
-    expect(view?.activePhaseFamilies.has("psychological")).toBe(true);
-    expect(view?.activePhaseFamilies.has("packaging")).toBe(true);
-    expect(view?.isComposite).toBe(true);
+    expect(reconciled.phaseIds).toEqual([
+      "phase_1", "phase_12", "ethics_phase_1", "psych_1", "phase_19", "phase_24",
+    ]);
+    expect(reconciled.addedByAuthority).toEqual(["psych_1"]);
+    expect(reconciled.removedByAuthority).toEqual(["psych_2"]);
+    expect(reconciled.drifted).toBe(true);
   });
 });

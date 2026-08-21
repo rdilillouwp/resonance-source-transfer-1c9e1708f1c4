@@ -1248,7 +1248,8 @@ export function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, 
               // Determine the specific failure state for clear provenance labeling.
               const phasesCompleted = completedCount;
               const totalPhases = routePhaseCount;
-              const synthFailed = status?.synthesisPassed === false;
+              const synthFailed =
+                status?.synthesisAttempted === true && status?.synthesisPassed === false;
               const baselineAvailable = !!status?.standardOutput;
               const emergencyOutput = status?.emergencyFallbackOutput;
               const emergencyLabel = status?.emergencyFallbackLabel ?? "Fallback Output";
@@ -1270,7 +1271,7 @@ export function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, 
                 : synthFailed && phasesCompleted > 0
                 ? `Synthesis failed after ${phasesCompleted} of ${totalPhases} phases`
                 : phasesCompleted > 0
-                ? `Run interrupted at phase ${phasesCompleted} of ${totalPhases}`
+                ? `Run stopped before synthesis was attempted, after phase ${phasesCompleted} of ${totalPhases}`
                 : "Run failed before any phases completed";
 
               const baselineNote = baselineAvailable

@@ -27,12 +27,19 @@ import { LOCKED_FAILURE_RESPONSE, validateLockedFormat, validatePublicOutputClea
 import {
   computeActiveCapabilitySet,
   CAPABILITY_PHASE_FAMILIES,
+  CANONICAL_CAPABILITY_ORDER,
   CANONICAL_PHASE_FAMILY_ORDER,
+  deriveActivePhaseFamilies,
   type ActiveCapability,
   type ActiveCapabilitySet,
   type RouteFamilyId,
   type RouteFamilyClassification,
 } from "./route-families";
+import {
+  readCollectivePhasePlan,
+  readCollectivePlanSeal,
+  verifyCollectivePlanSeal,
+} from "./collective-plan-authority";
 
 export type PhaseFamily =
   | "decision"
@@ -771,7 +778,7 @@ export async function logRouteAuthorityFailure(
 // ═══════════════════════════════════════════════════════════════════════════
 
 /** Maximum capabilities that may be simultaneously active: primary + top-2 non-primary. */
-export const MAX_ACTIVE_CAPABILITIES = 5;
+export const MAX_ACTIVE_CAPABILITIES = 3;
 
 /**
  * Computes the active-capability set, then caps it to MAX_ACTIVE_CAPABILITIES
@@ -789,29 +796,40 @@ export function computeCappedActiveCapabilitySet(
   analysisType?: { categoryId?: string; typeId?: string } | null,
   primaryClassification?: RouteFamilyClassification | null,
 ): ActiveCapabilitySet {
-  // Compatibility name retained. No materially relevant capability is dropped:
-  // there are five canonical families and MAX_ACTIVE_CAPABILITIES is five.
   const raw = computeActiveCapabilitySet(input, analysisType ?? undefined, primaryClassification ?? undefined);
+  const primary = raw.capabilities.find((capability) => capability.isPrimary);
+  if (!primary) {
+    throw new Error("active capability set is missing its primary capability");
+  }
+  const canonicalIndex = new Map(
+    CANONICAL_CAPABILITY_ORDER.map((family, index) => [family, index]),
+  );
+  const retainedSecondaries = raw.capabilities
+    .filter((capability) => !capability.isPrimary)
+    .sort((a, b) =>
+      b.score - a.score ||
+      (canonicalIndex.get(a.routeFamily)! - canonicalIndex.get(b.routeFamily)!),
+    )
+    .slice(0, MAX_ACTIVE_CAPABILITIES - 1);
+  const retained = [primary, ...retainedSecondaries].sort(
+    (a, b) => canonicalIndex.get(a.routeFamily)! - canonicalIndex.get(b.routeFamily)!,
+  );
+  const activeRouteFamilies = retained.map((capability) => capability.routeFamily);
+  const activePhaseFamilies = deriveActivePhaseFamilies(activeRouteFamilies);
+  const omitted = raw.capabilities
+    .filter((capability) => !retained.some((entry) => entry.routeFamily === capability.routeFamily))
+    .map((capability) => capability.routeFamily);
+  const isComposite = activeRouteFamilies.length > 1;
   return {
-    ...raw,
-    rationale: raw.isComposite
-      ? `collective capabilities [${raw.activeRouteFamilies.join(", ")}] (primary=${raw.primary}); no material capability capped; phase families [${raw.activePhaseFamilies.join(", ")}]`
-      : `single capability ${raw.primary}; no material capability capped; phase families [${raw.activePhaseFamilies.join(", ")}]`,
+    primary: primary.routeFamily,
+    capabilities: retained,
+    activeRouteFamilies,
+    activePhaseFamilies,
+    isComposite,
+    rationale: isComposite
+      ? `active capabilities [${activeRouteFamilies.join(", ")}] (primary=${primary.routeFamily}); omitted=[${omitted.join(", ")}]; phase families [${activePhaseFamilies.join(", ")}]`
+      : `single capability ${primary.routeFamily}; omitted=[${omitted.join(", ")}]; phase families [${activePhaseFamilies.join(", ")}]`,
   };
-}
-
-/**
- * Derives the widened allowed-family set for decision-route enforcement under
- * composition: ALLOWED_FAMILIES_FOR_DECISION (all canonical families) UNION the
- * exact collective plan's represented phase families. Decision authority is additive: it validates the shared spine and specialist overlays without deleting a material perspective.
- *
- * INVARIANT (load-bearing): for a lone decision capability,
- * the returned set remains the canonical all-family set and enforcement is a no-op.
- */
-export function activeFamiliesAllowedSet(set: ActiveCapabilitySet): Set<PhaseFamily> {
-  const allowed = new Set<PhaseFamily>(ALLOWED_FAMILIES_FOR_DECISION);
-  for (const pf of set.activePhaseFamilies) allowed.add(pf);
-  return allowed;
 }
 
 /**
@@ -828,6 +846,138 @@ export interface ActiveCompositionView {
   primaryPhaseFamilies: Set<PhaseFamily>;
   /** True when more than one route-family capability is active. */
   isComposite: boolean;
+  activeRouteFamilies: readonly RouteFamilyId[];
+  compositionBinding: {
+    version: "active-capability-projection-v1";
+    planId: string;
+    phaseIdsSha256: string;
+    routeExecutionGeneration: number;
+  };
+}
+
+export type ActiveCompositionInvalidCode =
+  | "ACTIVE_CAPABILITY_SET_INVALID"
+  | "ACTIVE_CAPABILITY_PLAN_INCONSISTENT"
+  | "ACTIVE_CAPABILITY_BINDING_INVALID";
+
+export type ActiveCompositionReadResult =
+  | { kind: "absent" }
+  | { kind: "valid"; view: ActiveCompositionView }
+  | { kind: "invalid"; code: ActiveCompositionInvalidCode; detail: string };
+
+const isRouteFamilyId = (value: unknown): value is RouteFamilyId =>
+  typeof value === "string" &&
+  Object.prototype.hasOwnProperty.call(CAPABILITY_PHASE_FAMILIES, value);
+
+function equalOrdered<T>(left: readonly T[], right: readonly T[]): boolean {
+  return left.length === right.length && left.every((value, index) => value === right[index]);
+}
+
+/**
+ * Validates persisted additive-composition metadata only. Collective plan data
+ * proves the binding; it never contributes a capability or phase family.
+ */
+export function validateActiveCapabilityProjection(
+  ai: Record<string, unknown> | null | undefined,
+  routeExecutionGeneration = 0,
+): ActiveCompositionReadResult {
+  if (!ai) return { kind: "absent" };
+  const raw = ai.activeCapabilitySet;
+  const hasSet = raw !== null && raw !== undefined;
+  const rawRecord = hasSet && typeof raw === "object" && !Array.isArray(raw)
+    ? raw as Record<string, unknown>
+    : null;
+  const hasBindingOutsideSet = ai.activeCapabilityBinding !== null && ai.activeCapabilityBinding !== undefined;
+  if (!hasSet && !hasBindingOutsideSet) return { kind: "absent" };
+  if (!rawRecord) {
+    return { kind: "invalid", code: "ACTIVE_CAPABILITY_SET_INVALID", detail: "active capability set is malformed" };
+  }
+
+  const binding = rawRecord.compositionBinding;
+  if (!binding || typeof binding !== "object" || Array.isArray(binding)) {
+    return { kind: "invalid", code: "ACTIVE_CAPABILITY_BINDING_INVALID", detail: "composition binding is missing" };
+  }
+  const b = binding as Record<string, unknown>;
+  if (
+    b.version !== "active-capability-projection-v1" ||
+    typeof b.planId !== "string" ||
+    typeof b.phaseIdsSha256 !== "string" ||
+    typeof b.routeExecutionGeneration !== "number"
+  ) {
+    return { kind: "invalid", code: "ACTIVE_CAPABILITY_BINDING_INVALID", detail: "composition binding has an invalid shape" };
+  }
+
+  const plan = readCollectivePhasePlan(ai);
+  const seal = readCollectivePlanSeal(ai);
+  const sealVerification = verifyCollectivePlanSeal(plan, seal);
+  if (
+    !sealVerification.valid ||
+    typeof ai.collectivePlanId !== "string" ||
+    ai.collectivePlanId !== b.planId ||
+    !seal ||
+    b.planId !== seal.planId ||
+    b.phaseIdsSha256 !== seal.phaseIdsSha256 ||
+    b.routeExecutionGeneration !== routeExecutionGeneration
+  ) {
+    return { kind: "invalid", code: "ACTIVE_CAPABILITY_BINDING_INVALID", detail: "composition binding does not match the sealed plan or execution generation" };
+  }
+
+  const primary = rawRecord.primary;
+  const capabilitiesRaw = rawRecord.capabilities;
+  const routesRaw = rawRecord.activeRouteFamilies;
+  const phaseFamiliesRaw = rawRecord.activePhaseFamilies;
+  if (
+    !isRouteFamilyId(primary) ||
+    !Array.isArray(capabilitiesRaw) ||
+    !Array.isArray(routesRaw) ||
+    !Array.isArray(phaseFamiliesRaw) ||
+    typeof rawRecord.isComposite !== "boolean"
+  ) {
+    return { kind: "invalid", code: "ACTIVE_CAPABILITY_SET_INVALID", detail: "active capability projection is incomplete" };
+  }
+  const capabilities = capabilitiesRaw.map((value) =>
+    value && typeof value === "object" && !Array.isArray(value)
+      ? value as Record<string, unknown>
+      : null,
+  );
+  if (capabilities.some((value) => !value || !isRouteFamilyId(value.routeFamily) || typeof value.isPrimary !== "boolean")) {
+    return { kind: "invalid", code: "ACTIVE_CAPABILITY_SET_INVALID", detail: "capabilities contain an invalid entry" };
+  }
+  const capabilityRoutes = capabilities.map((capability) => capability!.routeFamily as RouteFamilyId);
+  const canonicalRoutes = CANONICAL_CAPABILITY_ORDER.filter((family) => capabilityRoutes.includes(family));
+  const declaredRoutes = routesRaw as unknown[];
+  if (
+    capabilityRoutes.length === 0 ||
+    new Set(capabilityRoutes).size !== capabilityRoutes.length ||
+    !equalOrdered(capabilityRoutes, canonicalRoutes) ||
+    !declaredRoutes.every(isRouteFamilyId) ||
+    new Set(declaredRoutes).size !== declaredRoutes.length ||
+    !equalOrdered(declaredRoutes as RouteFamilyId[], capabilityRoutes) ||
+    capabilities.filter((capability) => capability!.isPrimary === true).length !== 1 ||
+    !capabilities.some((capability) => capability!.routeFamily === primary && capability!.isPrimary === true)
+  ) {
+    return { kind: "invalid", code: "ACTIVE_CAPABILITY_SET_INVALID", detail: "capability membership or primary marker is inconsistent" };
+  }
+  const expectedPhaseFamilies = deriveActivePhaseFamilies(capabilityRoutes);
+  if (
+    !phaseFamiliesRaw.every((value) => typeof value === "string" && isValidPhaseFamily(value)) ||
+    new Set(phaseFamiliesRaw).size !== phaseFamiliesRaw.length ||
+    !equalOrdered(phaseFamiliesRaw as PhaseFamily[], expectedPhaseFamilies) ||
+    rawRecord.isComposite !== (capabilityRoutes.length > 1)
+  ) {
+    return { kind: "invalid", code: "ACTIVE_CAPABILITY_SET_INVALID", detail: "phase-family projection is inconsistent" };
+  }
+  return {
+    kind: "valid",
+    view: {
+      primary,
+      activeRouteFamilies: capabilityRoutes,
+      activePhaseFamilies: new Set(expectedPhaseFamilies),
+      primaryPhaseFamilies: new Set(CAPABILITY_PHASE_FAMILIES[primary]),
+      isComposite: capabilityRoutes.length > 1,
+      compositionBinding: b as ActiveCompositionView["compositionBinding"],
+    },
+  };
 }
 
 /**
@@ -837,147 +987,11 @@ export interface ActiveCompositionView {
  */
 export function readActiveCompositionView(
   ai: Record<string, unknown> | null | undefined,
-): ActiveCompositionView | null {
-  if (!ai) return null;
-
-  const raw = ai.activeCapabilitySet;
-  const obj = raw && typeof raw === "object" ? raw as Record<string, unknown> : null;
-  const planRaw = ai.collectivePhasePlan;
-  const plan = planRaw && typeof planRaw === "object" ? planRaw as Record<string, unknown> : null;
-
-  const primaryRaw = typeof obj?.primary === "string"
-    ? obj.primary
-    : typeof plan?.primaryRouteFamily === "string"
-      ? plan.primaryRouteFamily
-      : null;
-  if (!primaryRaw || !(primaryRaw in CAPABILITY_PHASE_FAMILIES)) return null;
-
-  const activePhaseFamilies = new Set<PhaseFamily>();
-  const addFamily = (value: unknown): void => {
-    if (typeof value === "string" && isValidPhaseFamily(value)) activePhaseFamilies.add(value);
-  };
-
-  const activeSetFamilies = obj?.activePhaseFamilies;
-  if (Array.isArray(activeSetFamilies)) {
-    for (const family of activeSetFamilies) addFamily(family);
-  }
-
-  // The exact execution plan is the final authority for what may legitimately
-  // co-exist. Prefer its explicit family projection; derive from phaseIds for
-  // backward compatibility with early collective-plan records.
-  const planFamilies = plan?.activePhaseFamilies;
-  if (Array.isArray(planFamilies)) {
-    for (const family of planFamilies) addFamily(family);
-  }
-  const planPhaseIds = plan?.phaseIds;
-  if (Array.isArray(planPhaseIds)) {
-    for (const phaseId of planPhaseIds) {
-      if (typeof phaseId !== "string") continue;
-      const family = resolvePhaseFamily(phaseId);
-      if (family) activePhaseFamilies.add(family);
-    }
-  }
-
-  if (activePhaseFamilies.size === 0) return null;
-
-  const primaryFamilies = CAPABILITY_PHASE_FAMILIES[primaryRaw as RouteFamilyId];
-  const primaryPhaseFamilies = new Set<PhaseFamily>(primaryFamilies);
-  const hasSecondaryPlannedFamily = [...activePhaseFamilies].some(
-    (family) => !primaryPhaseFamilies.has(family),
-  );
-
-  return {
-    primary: primaryRaw as RouteFamilyId,
-    activePhaseFamilies,
-    primaryPhaseFamilies,
-    isComposite: obj?.isComposite === true || hasSecondaryPlannedFamily,
-  };
+  routeExecutionGeneration = 0,
+): ActiveCompositionReadResult {
+  return validateActiveCapabilityProjection(ai, routeExecutionGeneration);
 }
 
-/**
- * Task #2214 (Slice 2): build the widened decision allowed-families set from an
- * {@link ActiveCompositionView} (the execution-loop projection of the persisted
- * active set). Equivalent to {@link activeFamiliesAllowedSet} but keyed off the
- * narrowed view the runtime loops carry, rather than the full
- * {@link ActiveCapabilitySet}. Returns
- * `ALLOWED_FAMILIES_FOR_DECISION ∪ view.activePhaseFamilies`; for a lone decision
- * capability this reduces to `ALLOWED_FAMILIES_FOR_DECISION` (the load-bearing
- * invariant). PURE — no I/O, no mutation; never mutates the shared constant set.
- */
-export function activeFamiliesAllowedSetFromView(view: ActiveCompositionView): Set<PhaseFamily> {
-  const allowed = new Set<PhaseFamily>(ALLOWED_FAMILIES_FOR_DECISION);
-  for (const pf of view.activePhaseFamilies) allowed.add(pf);
-  return allowed;
-}
-
-/**
- * Terminal/closing phase IDs. These are NEVER added by the composition union and
- * mark the insertion boundary (producer additions go strictly BEFORE the first
- * one present in the route). phase_17–22 are the `packaging` family; phase_23 and
- * phase_24 are `decision`-family closing phases (output authority + final
- * packaging) per PHASE_FAMILY_REGISTRY — so a family-only boundary check is not
- * sufficient and this explicit set is load-bearing.
- */
-export const TERMINAL_CLOSING_PHASE_IDS: ReadonlySet<string> = new Set<string>([
-  "phase_17", "phase_18", "phase_19", "phase_20", "phase_21", "phase_22", "phase_23", "phase_24",
-]);
-
-/**
- * Task #2214 (Slice 2): widen a constructed phaseRoute with the producer phases
- * of the active-capability set's phase families. PURE + deterministic.
- *
- * Rules:
- *  - Additions = protocol phases whose resolved family ∈ `activePhaseFamilies`,
- *    EXCLUDING the `packaging` family (producers only) and EXCLUDING any
- *    TERMINAL_CLOSING_PHASE_IDS, and not already present in the route.
- *  - Additions follow canonical protocol order (the order of `protocolPhases`).
- *  - Insertion boundary = index of the first route phase that is a
- *    terminal/closing phase (id in TERMINAL_CLOSING_PHASE_IDS, or family
- *    `packaging`); additions are spliced in just before it so producers always
- *    run ahead of the closing/packaging suffix. If no such boundary exists,
- *    additions are appended.
- *  - When there are no additions, the input array reference is returned
- *    unchanged (callers rely on this for a no-op fast path).
- *
- * This NEVER strips an existing phase and NEVER adds a terminal/packaging phase,
- * so decision/ethics terminal protection is preserved. Foreign families not
- * present in `activePhaseFamilies` are never added.
- */
-export function widenPhaseRouteWithActiveFamilies(
-  currentPhaseIds: string[],
-  protocolPhases: ReadonlyArray<{ id: string; phaseFamily?: string }>,
-  activePhaseFamilies: ReadonlySet<PhaseFamily>,
-): { phaseIds: string[]; addedPhases: string[] } {
-  const present = new Set(currentPhaseIds);
-  const additions: string[] = [];
-  for (const p of protocolPhases) {
-    if (present.has(p.id)) continue;
-    if (TERMINAL_CLOSING_PHASE_IDS.has(p.id)) continue;
-    const family = resolvePhaseFamily(p.id, p);
-    if (family === null || family === "packaging") continue;
-    if (!activePhaseFamilies.has(family)) continue;
-    additions.push(p.id);
-  }
-  if (additions.length === 0) {
-    return { phaseIds: currentPhaseIds, addedPhases: [] };
-  }
-
-  let boundary = currentPhaseIds.length;
-  for (let i = 0; i < currentPhaseIds.length; i++) {
-    const id = currentPhaseIds[i];
-    if (TERMINAL_CLOSING_PHASE_IDS.has(id) || resolvePhaseFamily(id) === "packaging") {
-      boundary = i;
-      break;
-    }
-  }
-
-  const phaseIds = [
-    ...currentPhaseIds.slice(0, boundary),
-    ...additions,
-    ...currentPhaseIds.slice(boundary),
-  ];
-  return { phaseIds, addedPhases: additions };
-}
 // current reconciliation 1
 // current reconciliation 2
 // current reconciliation 3

@@ -417,6 +417,17 @@ describe("serializeSessionStatusForPublic — publicationState survives the live
       expect(out.publicationState).toBe(state);
     }
   });
+
+  it("preserves synthesisAttempted so failure UI can distinguish a failed attempt from an interruption", () => {
+    const out = serializeSessionStatusForPublic({
+      sessionId: 1,
+      status: "failed",
+      synthesisAttempted: true,
+      internalFailureTrace: "must not leak",
+    });
+    expect(out.synthesisAttempted).toBe(true);
+    expect(out.internalFailureTrace).toBeUndefined();
+  });
 });
 
 // ═══════════════════════════════════════════════════════════════════════════

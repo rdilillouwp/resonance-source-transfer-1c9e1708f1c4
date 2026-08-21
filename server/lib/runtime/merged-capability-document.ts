@@ -104,6 +104,11 @@ export interface MergedCapabilityActiveSet {
   activeRouteFamilies: RouteFamilyId[];
   activePhaseFamilies: PhaseFamily[];
   isComposite: boolean;
+  compositionBinding?: {
+    planId: string;
+    phaseIdsSha256: string;
+    routeExecutionGeneration: number;
+  };
 }
 
 export interface MergedCapabilityDocument {
@@ -117,12 +122,33 @@ export interface MergedCapabilityDocument {
   phaseOutputCount: number;
   /** sha256 over the document with this field omitted; deterministic. */
   contentHash: string;
+  /** Binding and seam proof are mandatory for newly persisted composite documents. */
+  compositionBinding?: {
+    planId: string;
+    phaseIdsSha256: string;
+    routeExecutionGeneration: number;
+  };
+  seamHash?: string;
+  seamOutputCount?: number;
 }
 
 /** Seam phase output: { phaseId, output }. Extra fields are ignored. */
 export interface SeamPhaseOutput {
   phaseId: string;
   output: string;
+  status?: string;
+}
+
+export function hashSeamEquivalentOutputs(
+  phaseOutputs: ReadonlyArray<SeamPhaseOutput>,
+): string {
+  return hashStructuredData({
+    outputs: phaseOutputs.map((entry) => ({
+      phaseId: entry.phaseId,
+      status: typeof entry.status === "string" ? entry.status : "passed",
+      outputHash: hashStructuredData({ output: entry.output }),
+    })),
+  } as unknown as Record<string, unknown>);
 }
 
 // ─── Tension axis lookup (deterministic, symmetric) ─────────────────────────
@@ -259,6 +285,8 @@ export function buildMergedCapabilityDocument(
   };
 
   const phaseOutputCount = phaseOutputs.length;
+  const compositionBinding = activeCapabilitySet.compositionBinding;
+  const seamHash = hashSeamEquivalentOutputs(phaseOutputs);
 
   const withoutHash = {
     version: MERGED_CAPABILITY_DOCUMENT_VERSION,
@@ -267,6 +295,7 @@ export function buildMergedCapabilityDocument(
     shared,
     tensions,
     phaseOutputCount,
+    ...(compositionBinding ? { compositionBinding, seamHash, seamOutputCount: phaseOutputs.length } : {}),
   };
 
   const contentHash = hashStructuredData(withoutHash as unknown as Record<string, unknown>);
@@ -334,17 +363,7 @@ export function resolveMergedCapabilityDocumentForSynthesis(
   if (!session) return null;
 
   const persisted = session.mergedCapabilityDocument;
-  if (persisted && typeof persisted === "object") {
-    const ch = (persisted as Record<string, unknown>).contentHash;
-    if (typeof ch === "string" && ch.length > 0) {
-      return persisted as MergedCapabilityDocument;
-    }
-  }
-
-  const activeSet = readActiveSetForMerge(
-    (session.adaptiveIntelligence as unknown as Record<string, unknown> | null | undefined) ?? null,
-  );
-  if (!activeSet || !activeSet.isComposite) return null;
-  if (seamEquivalentOutputs.length === 0) return null;
-  return buildMergedCapabilityDocument(seamEquivalentOutputs, activeSet);
+  return persisted && typeof persisted === "object"
+    ? persisted as MergedCapabilityDocument
+    : null;
 }

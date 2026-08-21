@@ -1647,8 +1647,13 @@ export async function finalizeSession(
   // be mis-counted as a contamination skip. Flag OFF ⇒ _finalizeActiveView null
   // ⇒ the loop below is byte-identical. Lone-family sessions are a no-op because
   // their active families never appear in their own DOMAIN_HARD_EXCLUSIONS list.
-  const _finalizeActiveView = featureFlags.additiveCapabilityCompositionV1
-    ? readActiveCompositionView(_finalizeAdaptive as unknown as Record<string, unknown>)
+  const _finalizeActiveComposition = featureFlags.additiveCapabilityCompositionV1
+    ? readActiveCompositionView(
+        _finalizeAdaptive as unknown as Record<string, unknown>,
+      )
+    : { kind: "absent" } as const;
+  const _finalizeActiveView = _finalizeActiveComposition.kind === "valid"
+    ? _finalizeActiveComposition.view
     : null;
   let _finalizeIneligibleCount = 0;
   if (_finalizeAdaptive.collectivePlanRequired !== true && _finalizeDomainFamily) {
@@ -3986,9 +3991,13 @@ Return ONLY the question text, nothing else.`,
     let _synthCompositionContext: import("./phase-artifact-validity").SynthesisCompositionContext | undefined;
     let _synthCompositePrimary: string | undefined;
     if (featureFlags.additiveCapabilityCompositionV1) {
-      const _synthActiveView = readActiveCompositionView(
+      const _synthActiveComposition = readActiveCompositionView(
         (synthSession?.adaptiveIntelligence as unknown as Record<string, unknown> | null) ?? null,
+        synthSession?.routeExecutionGeneration ?? 0,
       );
+      const _synthActiveView = _synthActiveComposition.kind === "valid"
+        ? _synthActiveComposition.view
+        : null;
       if (_synthActiveView && _synthActiveView.isComposite) {
         _synthCompositePrimary = _synthActiveView.primary;
         _synthCompositionContext = {
@@ -5522,39 +5531,71 @@ Return ONLY the question text, nothing else.`,
           );
         }
 
-        // ─── Task #2215 (Slice 3/4) — Additive Capability Composition ──────────
-        // Build the merged capability document from the EXACT synthesis seam
-        // (synthPhaseOutputsWithDiscard) and the persisted active set, then
-        // persist it ONCE here. This is the effective finalization seam — the
-        // only place the seam and the active set co-exist. Gated on the flag AND
-        // composite sessions: flag OFF, or a lone-capability session, leaves the
-        // column NULL and keeps every downstream proof/cert path byte-identical.
-        // The document is also CARRIED on the synthesis input below (carrier
-        // only; the synthesizer does not consume it in this slice). The
-        // canned-envelope retry reuses the same local. An already-persisted
-        // document is never rebuilt or overwritten (re-advance idempotency).
+        // Composition is assembled only at this exact seam.  The sealed plan
+        // owns phase membership; the capability set only proves how the already
+        // selected outputs are composed for synthesis.
         let _mergedCapDoc2215: import("./merged-capability-document").MergedCapabilityDocument | null = null;
         if (featureFlags.additiveCapabilityCompositionV1) {
-          try {
-            const { readActiveSetForMerge: _readActiveSet2215, buildMergedCapabilityDocument: _buildMergedDoc2215 } =
-              await import("./merged-capability-document");
-            const _activeSet2215 = _readActiveSet2215(synthCurrentAI as unknown as Record<string, unknown>);
-            if (_activeSet2215 && _activeSet2215.isComposite) {
-              const _persistedDoc2215 = synthSession?.mergedCapabilityDocument;
-              if (_persistedDoc2215 && typeof _persistedDoc2215 === "object") {
-                _mergedCapDoc2215 = _persistedDoc2215 as import("./merged-capability-document").MergedCapabilityDocument;
-              } else {
-                const _builtDoc2215 = _buildMergedDoc2215(synthPhaseOutputsWithDiscard, _activeSet2215);
-                await storage.updateSessionMergedCapabilityDocument(sessionId, _builtDoc2215);
+          const {
+            CompositionIntegrityFailure: _CompositionIntegrityFailure2215,
+            buildValidatedMergedCapabilityDocument: _buildValidated2215,
+            validateActiveCompositionState: _validateActive2215,
+            validateMergedCapabilityDocument: _validateMerged2215,
+          } = await import("./composition-integrity");
+          const _activeResult2215 = _validateActive2215(
+            synthCurrentAI as unknown as Record<string, unknown>,
+            synthSession?.routeExecutionGeneration ?? 0,
+          );
+          if (_activeResult2215.kind === "invalid") {
+            throw new _CompositionIntegrityFailure2215(
+              "ACTIVE_CAPABILITY_BINDING_INVALID",
+              "synthesis_seam",
+              undefined,
+            );
+          }
+          if (_activeResult2215.kind === "valid" && _activeResult2215.view.isComposite) {
+            const _persistedResult2215 = _validateMerged2215(
+              synthSession?.mergedCapabilityDocument,
+              _activeResult2215.view,
+              synthPhaseOutputsWithDiscard,
+            );
+            if (_persistedResult2215.valid) {
+              _mergedCapDoc2215 = _persistedResult2215.document;
+            } else if (_persistedResult2215.code !== "MERGED_CAPABILITY_DOCUMENT_MISSING") {
+              throw new _CompositionIntegrityFailure2215(
+                _persistedResult2215.code,
+                "synthesis_seam",
+                _activeResult2215.view.primary,
+              );
+            } else {
+              const _builtDoc2215 = _buildValidated2215(
+                synthPhaseOutputsWithDiscard,
+                _activeResult2215.view,
+              );
+              const _written2215 = await storage.compareAndSetSessionMergedCapabilityDocument(
+                sessionId,
+                _activeResult2215.view.compositionBinding.routeExecutionGeneration,
+                _builtDoc2215,
+              );
+              if (_written2215) {
                 _mergedCapDoc2215 = _builtDoc2215;
+              } else {
+                const _reread2215 = await storage.getSession(sessionId);
+                const _rereadResult2215 = _validateMerged2215(
+                  _reread2215?.mergedCapabilityDocument,
+                  _activeResult2215.view,
+                  synthPhaseOutputsWithDiscard,
+                );
+                if (!_rereadResult2215.valid) {
+                  throw new _CompositionIntegrityFailure2215(
+                    _rereadResult2215.code,
+                    "synthesis_seam_cas_reread",
+                    _activeResult2215.view.primary,
+                  );
+                }
+                _mergedCapDoc2215 = _rereadResult2215.document;
               }
             }
-          } catch (_mcdErr2215: unknown) {
-            console.warn(
-              `[MERGED-CAP-DOC][2215] session=${sessionId}: build/persist failed (non-fatal): `,
-              _mcdErr2215 instanceof Error ? _mcdErr2215.message : String(_mcdErr2215),
-            );
-            _mergedCapDoc2215 = null;
           }
         }
 
@@ -15945,9 +15986,14 @@ async function advanceSessionInner(
     }
   }
 
-  const _collectiveCompositionAtDispatch = readActiveCompositionView(
+  const _collectiveCompositionResultAtDispatch = readActiveCompositionView(
     sessionAI as unknown as Record<string, unknown>,
+    session.routeExecutionGeneration ?? 0,
   );
+  const _collectiveCompositionAtDispatch =
+    _collectiveCompositionResultAtDispatch.kind === "valid"
+      ? _collectiveCompositionResultAtDispatch.view
+      : null;
   const _collectivePlanAtDispatch = sessionAI.collectivePhasePlan as
     | { isExpress?: boolean; phaseIds?: unknown[] }
     | null
@@ -15964,6 +16010,9 @@ async function advanceSessionInner(
       isComposite: _collectiveCompositionAtDispatch?.isComposite,
       collectivePlanApplied:
         !!_collectivePlanAtDispatch && _collectivePlanAtDispatch.isExpress !== true,
+      authoritativeCollectivePlanPhaseIds: new Set(
+        (_collectivePlanAtDispatch?.phaseIds ?? []).filter((phaseId): phaseId is string => typeof phaseId === "string"),
+      ),
     },
   );
 
@@ -16636,9 +16685,13 @@ async function advanceSessionInner(
   // NOT domain contamination — such a phase must not be runtime-blocked. Read
   // once here from the in-memory session AI. Flag OFF ⇒ null ⇒ the runtime hard
   // block below is byte-identical.
-  const _activeCompositionView = readActiveCompositionView(
+  const _activeCompositionResult = readActiveCompositionView(
     sessionAIForDomain as unknown as Record<string, unknown>,
+    session.routeExecutionGeneration ?? 0,
   );
+  const _activeCompositionView = _activeCompositionResult.kind === "valid"
+    ? _activeCompositionResult.view
+    : null;
   const _collectivePlanForDomain = sessionAIForDomain.collectivePhasePlan as
     | { isExpress?: boolean; phaseIds?: unknown[] }
     | null
@@ -18199,6 +18252,10 @@ async function advanceSessionInner(
       // Task #1957: hoisted before try so catch/finally blocks can access
       // PAR-aware phase classification and the generation-fenced audit writer.
       let _semCanonicalAuth: CanonicalRouteAuthority | null = null;
+      // Deferred until the settlement barrier's finally block has run. This
+      // keeps a required semantic failure on the structured route-withhold
+      // path rather than letting the local verifier catch recast it as infra.
+      let _requiredSemanticContractFailure: Error | null = null;
       const _logSemanticExecutionEvent = (
         action: string,
         details: Record<string, unknown>,
@@ -18518,6 +18575,12 @@ async function advanceSessionInner(
           console.error(`[SEMANTIC-VERIFY-GATE] Session ${sessionId} phase ${currentPhase.id}: MERGE_SKIPPED — verdict=${semanticResult.verdict}, coherence=${semanticResult.coherenceScore}/10. Required phase semantic validation did not pass.`);
           await logSessionEvent(sessionId, "semantic_enforcement_gate_failed",
             buildSemanticEnforcementFailPayload(currentPhase.id, semanticResult.verdict, semanticResult.coherenceScore));
+          const { RequiredPhaseContractValidationError } = await import("./phase-loop-error-classifier");
+          _requiredSemanticContractFailure = new RequiredPhaseContractValidationError(
+            currentPhase.id,
+            semanticResult.verdict,
+            semanticResult.reason,
+          );
         } else if (enforcementVerdict === "fail" && !isRequiredPhaseForRoute(currentPhase.id, _semCanonicalAuth) && PAR_OPTIONAL_SYNTHESIS_PHASES.has(currentPhase.id)) {
           // Task #1984: PAR optional synthesis phase major_failure → DEGRADED, not terminal-failed.
           // Phase output proceeds to normal merge path → phase_passed written → eligible for synthesis.
@@ -18638,6 +18701,9 @@ async function advanceSessionInner(
           _settlementBarrierResolve();
           clearParSynthSettlementBarrier(sessionId);
         }
+      }
+      if (_requiredSemanticContractFailure) {
+        throw _requiredSemanticContractFailure;
       }
     }
 

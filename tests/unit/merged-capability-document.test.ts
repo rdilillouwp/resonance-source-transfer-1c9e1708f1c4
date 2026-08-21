@@ -309,7 +309,7 @@ describe("resolveMergedCapabilityDocumentForSynthesis", () => {
     expect(out?.contentHash).toBe(persisted.contentHash);
   });
 
-  it("rebuilds from the seam-equivalent collector when nothing is persisted (composite only)", () => {
+  it("never rebuilds outside the synthesis seam when nothing is persisted", () => {
     const out = resolveMergedCapabilityDocumentForSynthesis(
       {
         adaptiveIntelligence: {
@@ -323,9 +323,7 @@ describe("resolveMergedCapabilityDocumentForSynthesis", () => {
       },
       SEAM,
     );
-    expect(out).not.toBeNull();
-    expect(out?.contentHash).toMatch(/^[0-9a-f]{64}$/);
-    expect(out?.activeSet.isComposite).toBe(true);
+    expect(out).toBeNull();
   });
 
   it("returns null when the active set is absent or non-composite (never fabricates a divergent doc)", () => {

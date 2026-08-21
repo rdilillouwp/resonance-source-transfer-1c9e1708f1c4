@@ -1,5 +1,10 @@
 import type { AnalysisTypeSelection } from "./types";
 
+// Specialist instructions are method guidance. The phase objective contract
+// renders this alongside every specialized prompt before dispatch.
+export const SPECIALIST_METHOD_OBJECTIVE_RULE =
+  "Specialist instructions are method guidance only; the original user request remains the objective.";
+
 const ANALYSIS_CONSTRAINTS_HEADER = `ANALYSIS CONSTRAINTS - ABSOLUTE:
 - You have NO memory. You have never seen this person before.
 - You have NO identity model for the submitter. Do not infer who they are from metadata.
