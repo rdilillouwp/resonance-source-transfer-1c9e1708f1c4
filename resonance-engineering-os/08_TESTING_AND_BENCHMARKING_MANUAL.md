@@ -65,6 +65,28 @@ Agents may NOT run benchmarks:
 - After a fix to confirm it worked
 - Autonomously for any reason
 
+### Release Evidence: One Pass, One Receipt
+
+`control-v1` is the frozen causal-cognition stress suite. It is a regression
+instrument for mechanism-specific failures, not a generic helpfulness
+leaderboard and not proof of ordinary-user quality. Do not edit its prompts in
+place. `naturalistic-v1` is separately versioned work and must not be authored
+or collected as part of control release validation.
+
+For a release, operators run deterministic preflight once, then the one
+authorized `benchmark:control:official` collection. Its existing nine-fixture
+canary includes the `fac-dev-03` structural witness and emits one immutable
+official benchmark receipt. The receipt is the only pre-release live evidence
+the release gate accepts. A skipped, resumed, cached, stale, dirty, incomplete,
+limited, provenance-mismatched, non-publishable, or cleanup-incomplete receipt
+is blocked—not "ready with limitations."
+
+Rerun only after source, configuration, fixture/input, credentials, or test
+implementation changes. Never rerun merely for reassurance. After deployment,
+run `deployment:confirm` once with the sealed receipt and its `fac-dev-03`
+witness session. This is deployment confirmation only; it cannot create or
+extend a release approval and it does not rerun the benchmark.
+
 ### HARD STOP Rules (non-negotiable)
 
 **Rule 1 — First fixture all-failed:** If the first complete fixture returns `pub=failed`, providers are down. STOP. Tell user. Do not retry.

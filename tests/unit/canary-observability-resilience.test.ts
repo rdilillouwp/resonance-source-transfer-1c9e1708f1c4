@@ -28,7 +28,7 @@
 
 import { describe, it, expect } from "vitest";
 
-// ── Shapes mirrors from run-current-head-canary.ts ──────────────────────────
+// ── Shapes mirrored by official collector evidence ───────────────────────────
 
 interface FetchResult<T> {
   status: number;
@@ -51,7 +51,7 @@ function makeFetchResult<T>(status: number, body: T | null): FetchResult<T> {
 }
 
 // ── Mirror of the canary's required-gate predicate ──────────────────────────
-// If you change the gate in run-current-head-canary.ts, change this too.
+// If you change the official collector gate, change this too.
 function requiredObservabilityFailed(
   audit: FetchResult<AuditTraceJson>,
   outputProvenance: FetchResult<unknown>,

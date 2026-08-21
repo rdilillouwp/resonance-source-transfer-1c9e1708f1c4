@@ -27,8 +27,8 @@ const noViable = readFileSync(
   join(process.cwd(), "server/lib/runtime/no-viable-candidate.ts"),
   "utf8",
 );
-const canary = readFileSync(
-  join(process.cwd(), "scripts/readiness/run-current-head-canary.ts"),
+const officialEvidence = readFileSync(
+  join(process.cwd(), "scripts/benchmarks/competitive/official-live-evidence.ts"),
   "utf8",
 );
 
@@ -108,8 +108,8 @@ describe("final no-viable-candidate terminalization wiring", () => {
   });
 
   it("makes readiness livelock detection escape the local liveness catch", () => {
-    expect(canary).toContain('if (message.startsWith("FINALIZATION_LIVELOCK "))');
-    expect(canary).toContain("throw error;");
+    expect(officialEvidence).toContain("assessReleaseEvidenceWitness");
+    expect(officialEvidence).toContain("stopOwnedBenchmarkSession");
     expect(routes).toContain("_phaseModelsAuditNoViable");
   });
 

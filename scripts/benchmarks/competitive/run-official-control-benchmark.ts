@@ -103,6 +103,14 @@ import {
   acquireRunLock as _acquireRunLock,
   releaseRunLock as _releaseRunLock,
 } from "./run-lock-helpers";
+import { getGitProvenance } from "../../readiness/common";
+import {
+  assessOfficialBenchmarkReceipt,
+  sealOfficialBenchmarkReceipt,
+  sha256OfficialEvidence,
+  type OfficialBenchmarkReceiptPayload,
+} from "./official-live-evidence";
+import { OFFICIAL_CANARY_FIXTURE_IDS } from "./benchmark-guards";
 
 // ── CLI args ───────────────────────────────────────────────────────────────
 
@@ -589,8 +597,11 @@ async function main(): Promise<void> {
   // ── Create or resume run context ────────────────────────────────────────
   let ctx: ControlRunContext;
 
-  // Resolve the run directory: explicit --run-dir > auto-detect > create new
-  const resolvedRunDir = RESUME_RUN_DIR ?? findMostRecentIncompleteRun();
+  // A release-authoritative benchmark must be a new run. Auto-resume remains
+  // available only to non-authoritative tooling; this official command never
+  // converts old canary evidence into a fresh receipt.
+  const resolvedRunDir = RESUME_RUN_DIR;
+  const isResumedRun = Boolean(resolvedRunDir);
 
   if (resolvedRunDir) {
     // Resume an existing run — load manifest to recover run ID
@@ -617,6 +628,8 @@ async function main(): Promise<void> {
   } else {
     ctx = createControlRunContext();
   }
+  const releaseProvenance = getGitProvenance(process.cwd());
+  if (releaseProvenance.dirty) throw new Error("Official receipt requires a clean source tree");
 
   // ── Durability setup ────────────────────────────────────────────────────
   // Must happen immediately after ctx is established so signal handlers have
@@ -893,6 +906,7 @@ async function main(): Promise<void> {
         "--base-url", BASE_URL,
         "--run-id", ctx.runId,
         "--canary-only",
+        "--expected-deployed-commit", releaseProvenance.head,
       ],
       { critical: true }
     );
@@ -1096,14 +1110,100 @@ async function main(): Promise<void> {
   );
   const publishable = finalManifest.publishability.publishable;
 
+  // The official receipt is the only live-evidence artifact a release gate may
+  // consume. It binds the existing nine-fixture canary and its designated
+  // deliverable witness to the complete, fresh benchmark run; it never creates
+  // a second canary or a generic usefulness claim.
+  const canaryReportPath = path.join(canaryOutputsDir, "canary-session-report.json");
+  let officialReceiptPath: string | null = null;
+  if (!SKIP_COLLECTION && !isResumedRun && allPassed && publishable && fs.existsSync(canaryReportPath)) {
+    try {
+      const canaryReport = JSON.parse(fs.readFileSync(canaryReportPath, "utf8")) as Record<string, unknown>;
+      const evidence = canaryReport.official_live_evidence as Record<string, unknown> | null;
+      const source = releaseProvenance;
+      const receiptPayload: OfficialBenchmarkReceiptPayload = {
+        schema_version: "official-benchmark-receipt/v1",
+        kind: "official_control_benchmark_receipt",
+        cohort: "control-v1",
+        fixture_version: finalManifest.fixture_schema_version,
+        evaluator_version: finalManifest.fixture_manifest_hashes.calibration,
+        evidence_role: "structural_release_evidence",
+        claim_scope: "structural release evidence only; not ordinary-user-quality proof",
+        run_id: ctx.runId,
+        started_at: finalManifest.started_at,
+        completed_at: new Date().toISOString(),
+        source_runtime_provenance: {
+          git_head: source.head,
+          git_tree: source.tree,
+          source_fingerprint: source.sourceFingerprint,
+          working_tree_dirty: source.dirty,
+          base_url: BASE_URL.replace(/\/$/, ""),
+          deployed_commit: source.head,
+        },
+        run_state: {
+          fresh: true,
+          resumed: false,
+          skipped_collection: false,
+          cached_artifacts: false,
+          complete: true,
+        },
+        canary: {
+          fixture_ids: Array.isArray(canaryReport.sessions)
+            ? canaryReport.sessions.map((row) => String((row as Record<string, unknown>).fixture))
+            : [],
+          required_fixture_ids: [...OFFICIAL_CANARY_FIXTURE_IDS],
+          passed: true,
+          report_sha256: sha256OfficialEvidence(fs.readFileSync(canaryReportPath, "utf8")),
+          release_evidence_witness: evidence?.release_evidence_witness as OfficialBenchmarkReceiptPayload["canary"]["release_evidence_witness"],
+        },
+        collection: {
+          status: "completed",
+          scoring_status: "completed",
+          publishable: true,
+          publishability_reason: finalManifest.publishability.reason,
+        },
+        cleanup: evidence?.cleanup as OfficialBenchmarkReceiptPayload["cleanup"],
+      };
+      const receipt = sealOfficialBenchmarkReceipt(receiptPayload);
+      const assessment = assessOfficialBenchmarkReceipt({
+        receipt,
+        expectedSource: receiptPayload.source_runtime_provenance,
+        nowMs: Date.now(),
+        maxAgeMs: Number(process.env.RESONANCE_RELEASE_BENCHMARK_MAX_AGE_MS ?? 6 * 60 * 60_000),
+      });
+      if (!assessment.valid) throw new Error(assessment.errors.join("; "));
+      officialReceiptPath = path.join(ctx.runDir, "official-benchmark-receipt.json");
+      fs.writeFileSync(officialReceiptPath, `${JSON.stringify(receipt, null, 2)}\n`, "utf8");
+      finalManifest.official_receipt = {
+        schema_version: receipt.schema_version,
+        path: officialReceiptPath,
+        sha256: receipt.receipt_sha256,
+        publishable: true,
+        reason: "Fresh complete control-v1 receipt sealed",
+      };
+      saveControlRunManifest(ctx.runDir, finalManifest);
+    } catch (error) {
+      updatePublishability(ctx.runDir, false, `Official receipt sealing failed: ${error instanceof Error ? error.message : String(error)}`);
+    }
+  } else {
+    updatePublishability(
+      ctx.runDir,
+      false,
+      "Official receipt requires a fresh, complete, non-resumed full collection with the nine-fixture witness",
+    );
+  }
+  const sealedManifest = loadControlRunManifest(ctx.runDir);
+  const sealedPublishable = sealedManifest.publishability.publishable && officialReceiptPath !== null;
+
   console.log(`\n${"═".repeat(60)}`);
   console.log(`Run complete: ${ctx.runId}`);
-  console.log(`Publishable: ${publishable ? "YES ✓" : "NO ✗"} — ${finalManifest.publishability.reason}`);
+  console.log(`Publishable: ${sealedPublishable ? "YES ✓" : "NO ✗"} — ${sealedManifest.publishability.reason}`);
+  console.log(`Official receipt: ${officialReceiptPath ?? "not sealed"}`);
   console.log(`All stages terminal: ${allPassed ? "YES ✓" : "NO ✗"}`);
   console.log(`Run dir: ${ctx.runDir}`);
   console.log(`${"═".repeat(60)}\n`);
 
-  if (!publishable) {
+  if (!sealedPublishable) {
     console.warn(`[RESULT] Run ${ctx.runId} completed but is NOT publishable.`);
     // Canonical terminal string required by Step 15
     console.log("CONTROL BENCHMARK RUN NOT PUBLISHABLE");

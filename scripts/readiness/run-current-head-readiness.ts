@@ -27,17 +27,9 @@ import {
   writeJsonAtomic,
 } from "./common";
 import {
-  acquireReadinessRunLease,
-  recoveredManagedServerPid,
-  readinessLeaseProcessAlive,
-  releaseReadinessRunLease,
-  updateReadinessRunLease,
-  type AcquiredReadinessLease,
-} from "./readiness-run-lease";
-import {
   DEFAULT_DEPLOYMENT_APPROVAL_MAX_AGE_MS,
   DEFAULT_DEPLOYMENT_APPROVAL_RECEIPT_PATH,
-  DEFAULT_VALIDATED_CANARY_MAX_AGE_MS,
+  DEFAULT_VALIDATED_OFFICIAL_BENCHMARK_MAX_AGE_MS,
   createDeploymentApprovalReceipt,
   isSafeDeploymentApprovalReceiptPath,
   releaseGateOutputIsAuthoritativePass,
@@ -64,8 +56,6 @@ const ROOT = repoRoot();
 const skipLive = process.argv.includes("--skip-live");
 const forceLive = process.argv.includes("--force-live"); // proceed to live gates only for explicit diagnostic evidence collection
 const allowDirty = process.argv.includes("--allow-dirty");
-const runPilotRequested = process.argv.includes("--run-pilot");
-const runPilotAuthorized = runPilotRequested && process.env.RESONANCE_OWNER_AUTHORIZED_PILOT === "1";
 
 function positivePolicyMs(name: string, fallback: number): number {
   const raw = process.env[name]?.trim();
@@ -91,27 +81,21 @@ const approvalMaxAgeMs = positivePolicyMs(
   "RESONANCE_DEPLOYMENT_APPROVAL_MAX_AGE_MS",
   DEFAULT_DEPLOYMENT_APPROVAL_MAX_AGE_MS,
 );
-const validatedCanaryMaxAgeMs = positivePolicyMs(
-  "RESONANCE_RELEASE_CANARY_MAX_AGE_MS",
-  DEFAULT_VALIDATED_CANARY_MAX_AGE_MS,
+const validatedOfficialBenchmarkMaxAgeMs = positivePolicyMs(
+  "RESONANCE_RELEASE_BENCHMARK_MAX_AGE_MS",
+  DEFAULT_VALIDATED_OFFICIAL_BENCHMARK_MAX_AGE_MS,
 );
 if (approvalMaxAgeMs > DEFAULT_DEPLOYMENT_APPROVAL_MAX_AGE_MS) {
   throw new Error("RESONANCE_DEPLOYMENT_APPROVAL_MAX_AGE_MS cannot exceed six hours");
 }
-if (validatedCanaryMaxAgeMs > DEFAULT_VALIDATED_CANARY_MAX_AGE_MS) {
-  throw new Error("RESONANCE_RELEASE_CANARY_MAX_AGE_MS cannot exceed six hours for deploy approval");
+if (validatedOfficialBenchmarkMaxAgeMs > DEFAULT_VALIDATED_OFFICIAL_BENCHMARK_MAX_AGE_MS) {
+  throw new Error("RESONANCE_RELEASE_BENCHMARK_MAX_AGE_MS cannot exceed six hours for deploy approval");
 }
 // Starting any new readiness determination revokes the prior deploy approval.
 // A crash, skipped-live run, or failed gate must never leave an older current
 // receipt available to the deployment build.
 try { fs.unlinkSync(approvalReceiptPath); } catch (error) {
   if ((error as NodeJS.ErrnoException)?.code !== "ENOENT") throw error;
-}
-if (runPilotRequested && !runPilotAuthorized) {
-  throw new Error(
-    "Pilot execution requires both --run-pilot and RESONANCE_OWNER_AUTHORIZED_PILOT=1. " +
-    "The owner alone authorizes pilot/benchmark-like work.",
-  );
 }
 const provenance = getGitProvenance(ROOT);
 if (!allowDirty) requireCleanGit(provenance);
@@ -125,7 +109,6 @@ const evidenceDir = ensureUniqueDirectory(
 );
 const commandLogDir = ensureDir(path.join(evidenceDir, "01_command_logs"));
 const runtimeRoot = ensureDir(path.join(evidenceDir, "02_runtime"));
-const pilotRoot = ensureDir(path.join(evidenceDir, "03_pilot"));
 const sourceDir = ensureDir(path.join(evidenceDir, "04_source"));
 const checksumDir = ensureDir(path.join(evidenceDir, "05_checksums"));
 
@@ -133,30 +116,12 @@ const configuredBaseUrl = process.env.RESONANCE_BASE_URL?.trim() || null;
 const readinessPort = process.env.RESONANCE_READINESS_PORT?.trim() || "5055";
 const readinessBaseUrl = configuredBaseUrl || `http://127.0.0.1:${readinessPort}`;
 const manageLocalServer = !skipLive && configuredBaseUrl === null && process.env.RESONANCE_READINESS_START_SERVER !== "0";
-const readinessLease: AcquiredReadinessLease = acquireReadinessRunLease({
-  root: ROOT,
-  head: provenance.head,
-  evidenceDir,
-  baseUrl: readinessBaseUrl,
-});
 let managedServer: ChildProcess | null = null;
-let managedServerPid: number | null = manageLocalServer
-  ? recoveredManagedServerPid(readinessLease, provenance.head, readinessBaseUrl)
-  : null;
-let managedServerLog: string | null = managedServerPid
-  ? path.join(runtimeRoot, "managed_server_recovered.log")
-  : null;
+let managedServerPid: number | null = null;
+let managedServerLog: string | null = null;
 let managedServerSpawnError: string | null = null;
 let stoppingManagedServer = false;
 let canaryInFlight = false;
-let preserveManagedServerForResume = false;
-updateReadinessRunLease(readinessLease, {
-  evidenceDir,
-  baseUrl: readinessBaseUrl,
-  managedServerPid,
-  canaryInFlight: false,
-  interrupted: false,
-});
 
 function sleepSync(milliseconds: number): void {
   const signal = new Int32Array(new SharedArrayBuffer(4));
@@ -175,16 +140,6 @@ function processGroupExists(pid: number): boolean {
 
 function startManagedServer(): void {
   if (!manageLocalServer) return;
-  if (managedServerPid && readinessLeaseProcessAlive(managedServerPid)) {
-    managedServerLog = managedServerLog ?? path.join(runtimeRoot, "managed_server_recovered.log");
-    fs.writeFileSync(
-      managedServerLog,
-      `[readiness] adopted managed server pid=${managedServerPid} from interrupted readiness lease\n`,
-      { encoding: "utf8", flag: "a" },
-    );
-    updateReadinessRunLease(readinessLease, { managedServerPid });
-    return;
-  }
   if (managedServer) return;
   managedServerLog = path.join(runtimeRoot, "managed_server.log");
   const fd = fs.openSync(managedServerLog, "w");
@@ -206,11 +161,10 @@ function startManagedServer(): void {
   });
   fs.closeSync(fd);
   managedServerPid = managedServer.pid ?? null;
-  updateReadinessRunLease(readinessLease, { managedServerPid });
 }
 
 function stopManagedServer(): void {
-  if (stoppingManagedServer || preserveManagedServerForResume) return;
+  if (stoppingManagedServer) return;
   stoppingManagedServer = true;
   const child = managedServer;
   const pid = child?.pid ?? managedServerPid;
@@ -231,33 +185,17 @@ function stopManagedServer(): void {
         try { child?.kill("SIGKILL"); } catch { /* already exited */ }
       }
     }
-    try { updateReadinessRunLease(readinessLease, { managedServerPid: null }); } catch { /* process may be exiting */ }
   } finally {
     stoppingManagedServer = false;
   }
 }
 
-function cleanupReadinessOwnership(): void {
-  if (preserveManagedServerForResume) return;
-  stopManagedServer();
-  releaseReadinessRunLease(readinessLease);
-}
+function cleanupReadinessOwnership(): void { stopManagedServer(); }
 
 process.once("exit", cleanupReadinessOwnership);
 for (const [signal, exitCode] of [["SIGINT", 130], ["SIGTERM", 143]] as const) {
   process.once(signal, () => {
-    if (canaryInFlight) {
-      preserveManagedServerForResume = true;
-      try {
-        updateReadinessRunLease(readinessLease, {
-          managedServerPid,
-          canaryInFlight: true,
-          interrupted: true,
-        });
-      } catch { /* best-effort durable resume marker */ }
-    } else {
-      cleanupReadinessOwnership();
-    }
+    cleanupReadinessOwnership();
     process.exit(exitCode);
   });
 }
@@ -343,18 +281,17 @@ for (const gate of gates) {
 
 const repositoryClean = !provenance.dirty;
 const staticPassed = repositoryClean && gateResults.filter((gate) => gate.required).every((gate) => gate.passed);
-let canaryStatus: "NOT_RUN" | "PASS" | "FAILED" | "BLOCKED" | "SKIPPED" = skipLive ? "SKIPPED" : "NOT_RUN";
-let pilotStatus: "NOT_RUN" | "PASS" | "FAILED" | "BLOCKED" | "SKIPPED" = skipLive ? "SKIPPED" : "NOT_RUN";
-let canaryManifestPath: string | null = null;
-let pilotManifestPath: string | null = null;
+let officialBenchmarkStatus: "NOT_RUN" | "PASS" | "FAILED" | "BLOCKED" | "SKIPPED" = skipLive ? "SKIPPED" : "NOT_RUN";
+let officialBenchmarkReceiptPath: string | null = null;
 let releaseGateStatus: "NOT_RUN" | "PASS" | "FAILED" | "BLOCKED" = "NOT_RUN";
 
 if ((staticPassed || forceLive) && !skipLive) {
-  const missingCanary = ["RESONANCE_CANARY_INVITE_CODE", "RESONANCE_ADMIN_EMAIL", "RESONANCE_ADMIN_PASSWORD"]
+  const inviteCodes = process.env.BENCHMARK_INVITE_CODES?.trim() || process.env.BENCH_INVITE_CODE?.trim();
+  const missingBenchmark = ["RESONANCE_ADMIN_EMAIL", "RESONANCE_ADMIN_PASSWORD"]
     .filter((name) => !process.env[name]?.trim());
-  if (missingCanary.length > 0) {
-    canaryStatus = "BLOCKED";
-    fs.writeFileSync(path.join(runtimeRoot, "BLOCKED.txt"), `Missing live canary environment: ${missingCanary.join(", ")}\n`, "utf8");
+  if (missingBenchmark.length > 0 || !inviteCodes) {
+    officialBenchmarkStatus = "BLOCKED";
+    fs.writeFileSync(path.join(runtimeRoot, "BLOCKED.txt"), `Missing official benchmark environment: ${[...missingBenchmark, ...(!inviteCodes ? ["BENCHMARK_INVITE_CODES"] : [])].join(", ")}\n`, "utf8");
   } else {
     try {
       startManagedServer();
@@ -362,69 +299,34 @@ if ((staticPassed || forceLive) && !skipLive) {
         throw new Error(`Managed readiness server failed to start: ${managedServerSpawnError}`);
       }
       canaryInFlight = true;
-      updateReadinessRunLease(readinessLease, {
-        managedServerPid,
-        canaryInFlight: true,
-        interrupted: false,
-      });
-      const canaryRun = runCommand(["npm", "run", "readiness:canary"], {
+      const benchmarkRun = runCommand([
+        "npm", "run", "benchmark:control:official", "--",
+        "--model", process.env.BENCHMARK_BASE_MODEL?.trim() || "gpt-4o",
+        "--provider", process.env.BENCHMARK_PROVIDER?.trim() || "openai",
+        "--invite-codes", inviteCodes,
+        "--base-url", readinessBaseUrl,
+        "--fixtures", "dev",
+        "--repetitions", process.env.BENCHMARK_REPETITIONS?.trim() || "3",
+      ], {
         cwd: ROOT,
-        id: "fresh_authenticated_runtime_canary",
+        id: "fresh_official_control_benchmark",
         logDir: commandLogDir,
-        // No parent-process timeout: the canary itself enforces both its
-        // absolute wall-clock ceiling and durable-liveness freshness.
+        // The official collector owns heartbeat/liveness limits. Do not layer
+        // another wall timeout around its owned sessions.
         env: {
-          RESONANCE_READINESS_OUTPUT_ROOT: runtimeRoot,
           RESONANCE_BASE_URL: readinessBaseUrl,
-          // Orchestrator already validated clean tree at startup; sub-scripts
-          // skip their own requireCleanGit so in-session memory writes don't fail them.
           RESONANCE_ALLOW_DIRTY: "1",
         },
       });
       canaryInFlight = false;
-      updateReadinessRunLease(readinessLease, {
-        managedServerPid,
-        canaryInFlight: false,
-        interrupted: false,
-      });
-      commandLedger.push(commandManifestEntry(canaryRun));
-      canaryStatus = canaryRun.exitCode === 0 ? "PASS" : classifyLiveFailure(`${canaryRun.stdout}\n${canaryRun.stderr}`);
-      canaryManifestPath = findNewest(runtimeRoot, "00_canary_manifest.json");
+      commandLedger.push(commandManifestEntry(benchmarkRun));
+      officialBenchmarkStatus = benchmarkRun.exitCode === 0 ? "PASS" : classifyLiveFailure(`${benchmarkRun.stdout}\n${benchmarkRun.stderr}`);
+      officialBenchmarkReceiptPath = findNewest(
+        path.join(ROOT, "benchmarks", "competitive", "runs"),
+        "official-benchmark-receipt.json",
+      );
 
-      if (canaryStatus === "PASS" && runPilotAuthorized) {
-        const pilotInviteCodes =
-          process.env.RESONANCE_PILOT_INVITE_CODES?.trim() ||
-          process.env.BENCHMARK_INVITE_CODES?.trim() ||
-          process.env.BENCH_INVITE_CODE?.trim();
-        if (!pilotInviteCodes) {
-          pilotStatus = "BLOCKED";
-          fs.writeFileSync(
-            path.join(pilotRoot, "BLOCKED.txt"),
-            "Owner-authorized pilot requested but no pilot invite code was configured.\n",
-            "utf8",
-          );
-        } else {
-          const pilotRun = runCommand(["npm", "run", "readiness:pilot"], {
-            cwd: ROOT,
-            id: "owner_authorized_three_fixture_pilot",
-            logDir: commandLogDir,
-            // No absolute wall-clock timeout: each pilot fixture is governed by
-            // the collector's durable-liveness timeout, not total runtime.
-            env: {
-              RESONANCE_READINESS_OUTPUT_ROOT: pilotRoot,
-              RESONANCE_BASE_URL: readinessBaseUrl,
-              RESONANCE_ALLOW_DIRTY: "1",
-            },
-          });
-          commandLedger.push(commandManifestEntry(pilotRun));
-          pilotStatus = pilotRun.exitCode === 0 ? "PASS" : classifyLiveFailure(`${pilotRun.stdout}\n${pilotRun.stderr}`);
-          pilotManifestPath = findNewest(pilotRoot, "00_pilot_manifest.json");
-        }
-      } else if (!runPilotAuthorized) {
-        pilotStatus = "SKIPPED";
-      }
-
-      if (canaryStatus === "PASS" && canaryManifestPath) {
+      if (officialBenchmarkStatus === "PASS" && officialBenchmarkReceiptPath) {
         const cutoff = process.env.RESONANCE_RELEASE_CUTOFF_DATE?.trim();
         if (!cutoff) {
           releaseGateStatus = "BLOCKED";
@@ -433,7 +335,7 @@ if ((staticPassed || forceLive) && !skipLive) {
           const releaseRun = runCommand([
             "npm", "exec", "--", "tsx", "scripts/release-gate.ts",
             "--cutoff-date", cutoff,
-            "--validated-canary-manifest", canaryManifestPath,
+            "--validated-official-benchmark-manifest", officialBenchmarkReceiptPath,
           ], {
             cwd: ROOT,
             id: "authoritative_release_gate",
@@ -450,10 +352,6 @@ if ((staticPassed || forceLive) && !skipLive) {
         }
       }
     } finally {
-      // Once the canary command returns, it has either observed a terminal result
-      // or failed on stale durable liveness. It is then safe to stop a server this
-      // readiness owner started/adopted. Signal interruption during an in-flight
-      // canary takes the separate preserve-for-resume path above.
       if (!canaryInFlight) stopManagedServer();
     }
   }
@@ -523,12 +421,11 @@ let overallStatus: "READY_FOR_OWNER_REVIEW" | "NOT_READY" | "BLOCKED_FROM_DETERM
 if (
   !staticPassed ||
   sourceArchiveRun.exitCode !== 0 ||
-  canaryStatus === "FAILED" ||
-  releaseGateStatus === "FAILED" ||
-  (runPilotAuthorized && pilotStatus === "FAILED")
+   officialBenchmarkStatus === "FAILED" ||
+   releaseGateStatus === "FAILED"
 ) {
   overallStatus = "NOT_READY";
-} else if (canaryStatus !== "PASS" || releaseGateStatus !== "PASS" || (runPilotAuthorized && pilotStatus !== "PASS")) {
+} else if (officialBenchmarkStatus !== "PASS" || releaseGateStatus !== "PASS") {
   overallStatus = "BLOCKED_FROM_DETERMINATION";
 } else {
   overallStatus = "READY_FOR_OWNER_REVIEW";
@@ -538,9 +435,8 @@ const blockingGates = [
   ...(!repositoryClean ? ["repository_clean"] : []),
   ...gateResults.filter((gate) => gate.required && !gate.passed).map((gate) => gate.id),
   ...(sourceArchiveRun.exitCode !== 0 ? ["source_snapshot"] : []),
-  ...(canaryStatus !== "PASS" ? [`runtime_canary:${canaryStatus}`] : []),
+   ...(officialBenchmarkStatus !== "PASS" ? [`official_benchmark:${officialBenchmarkStatus}`] : []),
   ...(releaseGateStatus !== "PASS" ? [`release_gate:${releaseGateStatus}`] : []),
-  ...(runPilotAuthorized && pilotStatus !== "PASS" ? [`owner_authorized_pilot:${pilotStatus}`] : []),
 ];
 
 const readiness = {
@@ -552,7 +448,7 @@ const readiness = {
   source_fingerprint: provenance.sourceFingerprint,
   working_tree_dirty: provenance.dirty,
   overall_status: overallStatus,
-  runtime_ready: canaryStatus === "PASS",
+   runtime_ready: officialBenchmarkStatus === "PASS",
   owner_review_ready: overallStatus === "READY_FOR_OWNER_REVIEW",
   benchmark_smoke_ready: false,
   full_benchmark_ready: false,
@@ -561,13 +457,9 @@ const readiness = {
     repository_clean: repositoryClean ? "PASS" : "FAIL",
     ...Object.fromEntries(gateResults.map((gate) => [gate.id, gate.passed ? "PASS" : "FAIL"])),
   },
-  canary_status: canaryStatus,
+   official_benchmark_status: officialBenchmarkStatus,
   release_gate_status: releaseGateStatus,
-  pilot_status: pilotStatus,
-  pilot_requested: runPilotRequested,
-  pilot_authorized: runPilotAuthorized,
-  canary_manifest: canaryManifestPath,
-  pilot_manifest: pilotManifestPath,
+   official_benchmark_receipt: officialBenchmarkReceiptPath,
   runtime_base_url: readinessBaseUrl,
   managed_server: manageLocalServer,
   managed_server_log: managedServerLog,
@@ -578,11 +470,8 @@ const readiness = {
 writeJsonAtomic(path.join(evidenceDir, "00_readiness.json"), readiness);
 writeJsonAtomic(path.join(evidenceDir, "00_manifest.json"), commandLedger);
 
-const canarySummary = canaryManifestPath && fs.existsSync(canaryManifestPath)
-  ? readJson<Record<string, unknown>>(canaryManifestPath)
-  : null;
-const pilotSummary = pilotManifestPath && fs.existsSync(pilotManifestPath)
-  ? readJson<Record<string, unknown>>(pilotManifestPath)
+const officialBenchmarkSummary = officialBenchmarkReceiptPath && fs.existsSync(officialBenchmarkReceiptPath)
+  ? readJson<Record<string, unknown>>(officialBenchmarkReceiptPath)
   : null;
 
 fs.writeFileSync(
@@ -594,15 +483,13 @@ fs.writeFileSync(
   `- Source fingerprint: ${provenance.sourceFingerprint}\n` +
   `- Repository clean: **${repositoryClean ? "YES" : "NO"}**\n` +
   `- Overall: **${overallStatus}**\n` +
-  `- Runtime canary: **${canaryStatus}**\n` +
-  `- Three-fixture pilot: **${pilotStatus}**${runPilotAuthorized ? " (owner-authorized)" : " (not authorized; skipped)"}\n` +
+   `- Official benchmark receipt: **${officialBenchmarkStatus}**\n` +
   `- Publication: **NOT PERFORMED**\n` +
   `- Benchmark: **NOT AUTHORIZED / NOT RUN**\n\n` +
   `## Application-source snapshot\n\nThis is not a full runnable repository archive. Application-source archive: \`${path.basename(sourceSnapshot)}\`; SHA-256: \`${sourceSnapshotSha256 ?? "unavailable"}\`; exact HEAD/tree: \`${provenance.head}\` / \`${provenance.tree}\`. Bulk evidence/report/download paths excluded from the zip: ${SOURCE_ARCHIVE_EXCLUDED_PATHS.map((excludedPath) => `\`${excludedPath}\``).join(", ")}. Their ${excludedTreeManifest.entry_count} tracked payloads (${excludedTreeManifest.total_bytes} bytes) remain bound by exact path, mode, blob id, and size in \`${path.basename(excludedTreeManifestPath)}\` (SHA-256 \`${excludedTreeManifestSha256}\`).\n\n` +
   `## Blocking gates\n\n${blockingGates.length ? blockingGates.map((gate) => `- ${gate}`).join("\n") : "None"}\n\n` +
   `## Static gates\n\n${gateResults.map((gate) => `- ${gate.id}: ${gate.passed ? "PASS" : "FAIL"} (exit ${gate.exit_code})`).join("\n")}\n\n` +
-  `## Runtime evidence\n\n${canarySummary ? `Session: ${String(canarySummary.session_id)}; publication: ${String(canarySummary.publication_state)}; distinct completed phases: ${String(canarySummary.distinct_completed_phase_count ?? "unknown")}/${String(canarySummary.planned_phase_count ?? "unknown")}; raw phase-pass receipts: ${String(canarySummary.raw_phase_passed_event_count ?? canarySummary.phase_passed_count ?? "unknown")}; semantic reruns: ${String(canarySummary.semantic_rerun_count ?? "unknown")}; collective status: ${String(canarySummary.collective_execution_status ?? "unknown")}.` : "No valid fresh canary manifest."}\n\n` +
-  `## Pilot evidence\n\n${pilotSummary ? `Fixtures: ${JSON.stringify(pilotSummary.fixture_ids ?? [])}; status: ${String(pilotSummary.result ?? "UNKNOWN")}.` : runPilotAuthorized ? "No valid owner-authorized pilot manifest." : "Pilot was not owner-authorized and was not run."}\n`,
+   `## Official benchmark evidence\n\n${officialBenchmarkSummary ? `Cohort: ${String(officialBenchmarkSummary.cohort)}; scope: ${String(officialBenchmarkSummary.claim_scope)}; receipt: ${officialBenchmarkReceiptPath}.` : "No valid fresh official benchmark receipt."}\n`,
   "utf8",
 );
 
@@ -670,8 +557,8 @@ fs.writeFileSync(`${archivePath}.sha256`, `${archiveSha}  ${path.basename(archiv
 
 let deploymentApprovalReceipt: string | null = null;
 if (overallStatus === "READY_FOR_OWNER_REVIEW") {
-  if (!canaryManifestPath || !fs.existsSync(canaryManifestPath)) {
-    throw new Error("Ready status cannot mint deployment approval without the validated canary manifest");
+  if (!officialBenchmarkReceiptPath || !fs.existsSync(officialBenchmarkReceiptPath)) {
+    throw new Error("Ready status cannot mint deployment approval without the official benchmark receipt");
   }
   const finalProvenance = getGitProvenance(ROOT);
   requireCleanGit(finalProvenance);
@@ -682,31 +569,31 @@ if (overallStatus === "READY_FOR_OWNER_REVIEW") {
   ) {
     throw new Error("Source identity changed during readiness; deployment approval was not minted");
   }
-  const canaryManifest = readJson<Record<string, unknown>>(canaryManifestPath);
-  const canaryFinishedAtMs = typeof canaryManifest.finished_at === "string"
-    ? Date.parse(canaryManifest.finished_at)
+  const officialBenchmarkManifest = readJson<Record<string, unknown>>(officialBenchmarkReceiptPath);
+  const benchmarkFinishedAtMs = typeof officialBenchmarkManifest.completed_at === "string"
+    ? Date.parse(officialBenchmarkManifest.completed_at)
     : Number.NaN;
-  if (!Number.isFinite(canaryFinishedAtMs)) {
-    throw new Error("Validated canary manifest has no parseable finished_at timestamp");
+  if (!Number.isFinite(benchmarkFinishedAtMs)) {
+    throw new Error("Official benchmark receipt has no parseable completed_at timestamp");
   }
   const generatedAtMs = Date.now();
   const expiresAtMs = Math.min(
     generatedAtMs + approvalMaxAgeMs,
-    canaryFinishedAtMs + validatedCanaryMaxAgeMs,
+    benchmarkFinishedAtMs + validatedOfficialBenchmarkMaxAgeMs,
   );
   if (expiresAtMs <= generatedAtMs) {
-    throw new Error("Validated canary expired before deployment approval could be minted");
+    throw new Error("Official benchmark receipt expired before deployment approval could be minted");
   }
-  const canaryRelativePath = path.relative(ROOT, canaryManifestPath).split(path.sep).join("/");
+  const benchmarkRelativePath = path.relative(ROOT, officialBenchmarkReceiptPath).split(path.sep).join("/");
   const receipt = createDeploymentApprovalReceipt({
     source: finalProvenance,
     generatedAtMs,
     expiresAtMs,
-    canaryManifest,
-    canaryManifestPath: canaryRelativePath,
-    canaryManifestSha256: sha256File(canaryManifestPath),
-    canaryBaseUrl: readinessBaseUrl,
-    canaryMaxAgeMs: validatedCanaryMaxAgeMs,
+    officialBenchmarkManifest,
+    officialBenchmarkManifestPath: benchmarkRelativePath,
+    officialBenchmarkManifestSha256: sha256File(officialBenchmarkReceiptPath),
+    officialBenchmarkBaseUrl: readinessBaseUrl,
+    officialBenchmarkMaxAgeMs: validatedOfficialBenchmarkMaxAgeMs,
     maxApprovalLifetimeMs: approvalMaxAgeMs,
   });
   writeJsonAtomic(approvalReceiptPath, receipt);

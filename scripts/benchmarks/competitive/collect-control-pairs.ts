@@ -86,6 +86,13 @@ import { assessBenchmarkPublicationAuthority } from "./publication-authority";
 import { classifyCollectorPollHttpResponse } from "./collector-poll-http";
 import { resolveCollectorConcurrency } from "./collector-concurrency";
 import { isCollectorRouteMissing } from "./collector-route-probe";
+import {
+  assessCleanupSummary,
+  assessReleaseEvidenceWitness,
+  stopOwnedBenchmarkSession,
+  type CleanupAttempt,
+  type ReleaseEvidenceWitness,
+} from "./official-live-evidence";
 
 const COLLECTION_PROTOCOL_VERSION = "1.0.0";
 
@@ -140,6 +147,7 @@ function getArg(flag: string): string | undefined {
   const idx = args.indexOf(flag);
   return idx !== -1 ? args[idx + 1] : undefined;
 }
+const EXPECTED_DEPLOYED_COMMIT = getArg("--expected-deployed-commit");
 function requireArg(flag: string): string {
   const val = getArg(flag);
   if (!val) {
@@ -412,6 +420,116 @@ function httpGet(url: string, cookieHeader: string, timeoutMs = 60_000): Promise
   });
 }
 
+function cookieValue(headers: Record<string, string | string[] | undefined>, name: string): string | null {
+  const values = headers["set-cookie"];
+  const cookies = Array.isArray(values) ? values : typeof values === "string" ? [values] : [];
+  return cookies.find((cookie) => cookie.startsWith(`${name}=`))?.split(";")[0] ?? null;
+}
+
+async function authenticateOfficialEvidenceAdmin(): Promise<string> {
+  const email = process.env.RESONANCE_ADMIN_EMAIL?.trim();
+  const password = process.env.RESONANCE_ADMIN_PASSWORD;
+  if (!email || !password) {
+    throw new Error("Official live evidence requires RESONANCE_ADMIN_EMAIL and RESONANCE_ADMIN_PASSWORD for audit-trace proof");
+  }
+  const csrf = await bootstrapCsrf(baseUrl);
+  const login = await httpPost(
+    `${baseUrl}/api/auth/login`,
+    { email, password, ...(process.env.RESONANCE_ADMIN_TOTP_CODE ? { totpCode: process.env.RESONANCE_ADMIN_TOTP_CODE } : {}) },
+    20_000,
+    csrf.cookieHeader,
+    csrf.token,
+  );
+  if (login.statusCode !== 200) throw new Error(`Official live evidence admin login failed: HTTP ${login.statusCode}`);
+  const body = JSON.parse(login.body) as Record<string, unknown>;
+  if (body.role !== "admin" || body.requires2FA === true) throw new Error("Official live evidence admin account is not a usable admin session");
+  const auth = cookieValue(login.headers, "resonance_auth");
+  if (!auth) throw new Error("Official live evidence admin login returned no resonance_auth cookie");
+  return `${csrf.cookieHeader}; ${auth}`;
+}
+
+function auditPhaseCounts(auditTrace: Record<string, unknown>): { phases: number; timing: number; attributed: number } {
+  const logs = Array.isArray(auditTrace.persistedAuditLogs) ? auditTrace.persistedAuditLogs : [];
+  const phases = logs.filter((entry) => {
+    const row = entry as Record<string, unknown>;
+    return row?.action === "phase_passed";
+  }) as Array<Record<string, unknown>>;
+  let timing = 0;
+  let attributed = 0;
+  for (const phase of phases) {
+    const details = phase.details as Record<string, unknown> | undefined;
+    const timingRecord = (details?.phaseTimings ?? details?.phase_timings) as Record<string, unknown> | undefined;
+    if (timingRecord && ["llm_duration_ms", "validation_duration_ms", "queue_wait_ms", "retry_backoff_ms", "total_phase_duration_ms"]
+      .every((key) => typeof timingRecord[key] === "number")) timing += 1;
+    if (typeof details?.actualModel === "string" && typeof details?.provider === "string") attributed += 1;
+  }
+  return { phases: phases.length, timing, attributed };
+}
+
+async function collectOfficialWitnessEvidence(
+  fixture: ControlBenchmarkFixture,
+  pair: ControlPairOutput,
+  ownerCookie: string,
+  adminCookie: string,
+): Promise<ReleaseEvidenceWitness> {
+  const controlled = pair.controlled_runs[0];
+  const sessionId = controlled?.resonance_session_id;
+  if (!controlled || !Number.isInteger(sessionId) || !sessionId || !controlled.output_provenance) {
+    throw new Error(`Release witness ${fixture.id} is missing controlled publication provenance`);
+  }
+  const [publicResponse, provenanceResponse, phaseModelsResponse, auditResponse] = await Promise.all([
+    httpGet(`${baseUrl}/api/sessions/${sessionId}/public-response`, ownerCookie, 20_000),
+    httpGet(`${baseUrl}/api/sessions/${sessionId}/output-provenance`, ownerCookie, 20_000),
+    httpGet(`${baseUrl}/api/sessions/${sessionId}/phase-models`, ownerCookie, 20_000),
+    httpGet(`${baseUrl}/api/admin/sessions/${sessionId}/audit-trace`, adminCookie, 20_000),
+  ]);
+  if ([publicResponse, provenanceResponse, phaseModelsResponse, auditResponse].some((response) => response.statusCode !== 200)) {
+    throw new Error(`Release witness ${fixture.id} required evidence endpoint failed: public=${publicResponse.statusCode} provenance=${provenanceResponse.statusCode} phase_models=${phaseModelsResponse.statusCode} audit=${auditResponse.statusCode}`);
+  }
+  const publicData = SessionPollResponseSchema.parse(JSON.parse(publicResponse.body));
+  const provenance = JSON.parse(provenanceResponse.body) as Record<string, unknown>;
+  const ledger = provenance.output_finalization_ledger as Record<string, unknown> | null;
+  const audit = JSON.parse(auditResponse.body) as Record<string, unknown>;
+  const counts = auditPhaseCounts(audit);
+  const answer = controlled.output;
+  const publicAnswerHash = createHash("sha256").update(answer, "utf8").digest("hex");
+  const publicationState = publicData.publicationState;
+  if (publicationState !== "certified" && publicationState !== "advisory") {
+    throw new Error(`Release witness ${fixture.id} ended non-deliverably: ${String(publicationState)}`);
+  }
+  const publicationId = publicData.publication?.publicationId == null ? null : String(publicData.publication.publicationId);
+  if (!ledger || !publicationId) throw new Error(`Release witness ${fixture.id} has no sealed publication ledger`);
+  return {
+    fixture_id: fixture.id,
+    session_id: sessionId,
+    endpoint_state: "published",
+    terminal_status: publicData.status ?? "unknown",
+    publication_state: publicationState,
+    public_answer_sha256: publicAnswerHash,
+    public_answer_length: answer.length,
+    frozen_publication_sha256: String(ledger.final_public_body_sha256 ?? ""),
+    frozen_publication_length: Number(ledger.final_public_body_len),
+    publication_id: publicationId,
+    finalization_ledger: {
+      publication_id: String(ledger.publication_id ?? ""),
+      final_public_body_sha256: String(ledger.final_public_body_sha256 ?? ""),
+      final_public_body_len: Number(ledger.final_public_body_len),
+      publication_state: ledger.publication_state === "certified" ? "certified" : "advisory",
+    },
+    observability: {
+      audit_trace: true,
+      output_provenance: true,
+      phase_models: true,
+      phase_timing: counts.timing === counts.phases && counts.phases > 0,
+      model_attribution: counts.attributed === counts.phases && counts.phases > 0,
+    },
+    phase_executor_passed_count: counts.phases,
+    attributed_phase_record_count: counts.attributed,
+    timing_record_count: counts.timing,
+    observed_at: new Date().toISOString(),
+  };
+}
+
 /** GET without a cookie header — used for preflight health check. */
 function httpGetNoCookie(url: string, timeoutMs = 15_000): Promise<HttpResponse> {
   return new Promise((resolve, reject) => {
@@ -526,6 +644,15 @@ async function preflightCheck(): Promise<void> {
         if (!hasCsrf) {
           lastError = `Server responded (HTTP ${resp.statusCode}) but no CSRF cookie yet — app may still be initializing`;
         } else {
+          if (EXPECTED_DEPLOYED_COMMIT) {
+            let health: Record<string, unknown> | null = null;
+            try { health = JSON.parse(resp.body) as Record<string, unknown>; } catch { /* fail below */ }
+            if (health?.deployedCommit !== EXPECTED_DEPLOYED_COMMIT) {
+              throw new Error(
+                `Target deployed commit mismatch: expected=${EXPECTED_DEPLOYED_COMMIT} actual=${String(health?.deployedCommit ?? "missing")}`,
+              );
+            }
+          }
           console.log(`[PREFLIGHT] ✓ Server is up and initialized (elapsed ${Math.round((Date.now() - started) / 1000)}s).`);
           return;
         }
@@ -2242,6 +2369,14 @@ async function main(): Promise<void> {
 
     const canarySessions: CanarySessionData[] = [];
     const canaryErrors: string[] = [];
+    const cleanupAttempts: CleanupAttempt[] = [];
+    const officialEvidenceMode = officialRunId !== null;
+    const witnessFixtures = canaryFixtures.filter((fixture) => fixture.releaseEvidenceWitness === true);
+    if (officialEvidenceMode && witnessFixtures.length !== 1) {
+      throw new Error(`Official canary requires exactly one releaseEvidenceWitness fixture; found ${witnessFixtures.length}`);
+    }
+    const adminCookie = officialEvidenceMode ? await authenticateOfficialEvidenceAdmin() : null;
+    let releaseEvidenceWitness: ReleaseEvidenceWitness | null = null;
 
     for (const fixture of canaryFixtures) {
       console.log(`\n[CANARY] Collecting fixture: ${fixture.id} (family=${fixture.failureFamily})`);
@@ -2276,6 +2411,18 @@ async function main(): Promise<void> {
         sessionData = await enrichCanarySessionData(sessionData, auth.cookieHeader);
 
         canarySessions.push(sessionData);
+        if (officialEvidenceMode && fixture.releaseEvidenceWitness) {
+          releaseEvidenceWitness = await collectOfficialWitnessEvidence(fixture, pairOutput, auth.cookieHeader, adminCookie!);
+        }
+        const controlled = pairOutput.controlled_runs[0];
+        if (controlled?.resonance_session_id && controlled.collector_state === "timed_out_pending") {
+          cleanupAttempts.push(await stopOwnedBenchmarkSession({
+            sessionId: controlled.resonance_session_id,
+            reason: `official benchmark canary interrupted: ${fixture.id}`,
+            baseUrl,
+            post: async (url, payload) => httpPost(url, payload, 20_000, auth.cookieHeader, auth.csrfToken),
+          }));
+        }
 
         console.log(
           `  [CANARY] ${fixture.id}: sessionId=${sessionData.sessionId ?? "null"} ` +
@@ -2330,17 +2477,34 @@ async function main(): Promise<void> {
 
     // Write the canary session report
     const canaryReportPath = path.join(outputDir, "canary-session-report.json");
+    const cleanup = {
+      status: cleanupAttempts.some((attempt) => attempt.result === "failed") ? "incomplete" : "complete",
+      attempts: cleanupAttempts,
+    } as const;
+    const officialLiveEvidence = officialEvidenceMode ? {
+      evidence_role: "structural_release_evidence",
+      release_evidence_witness: releaseEvidenceWitness,
+      cleanup,
+    } : null;
     atomicWriteJson(canaryReportPath, {
       canary_at_iso: new Date().toISOString(),
       fixture_count: canarySessions.length,
       sessions: canarySessions,
       collection_errors: canaryErrors,
+      official_live_evidence: officialLiveEvidence,
     });
     console.log(`\n[CANARY] Per-session data written to: ${canaryReportPath}`);
 
     // Assert the gate — throws if any condition fails
     try {
       assertCanaryReadyForFullCollection(canarySessions);
+      if (officialEvidenceMode) {
+        const witnessAssessment = assessReleaseEvidenceWitness(releaseEvidenceWitness);
+        const cleanupAssessment = assessCleanupSummary(cleanup);
+        if (!witnessAssessment.valid || !cleanupAssessment.valid) {
+          throw new Error(`[OFFICIAL LIVE EVIDENCE FAIL] ${[...witnessAssessment.errors, ...cleanupAssessment.errors].join("; ")}`);
+        }
+      }
       console.log(`\n[CANARY GATE PASS] All ${canarySessions.length} canary sessions passed all conditions.`);
       console.log(`[CANARY GATE PASS] Full collection is authorized. Proceed with the full 21-step launch.\n`);
     } catch (gateErr) {
@@ -2357,6 +2521,7 @@ async function main(): Promise<void> {
       completed_at_iso: new Date().toISOString(),
       collected_fixture_ids: canarySessions.map((session) => session.fixture),
       collected_fixture_count: canarySessions.length,
+      official_live_evidence: officialLiveEvidence,
     });
 
     return; // Canary-only mode complete — do not proceed to full collection

@@ -5,7 +5,7 @@ import * as path from "node:path";
 import {
   DEFAULT_DEPLOYMENT_APPROVAL_MAX_AGE_MS,
   DEFAULT_DEPLOYMENT_APPROVAL_RECEIPT_PATH,
-  DEFAULT_VALIDATED_CANARY_MAX_AGE_MS,
+  DEFAULT_VALIDATED_OFFICIAL_BENCHMARK_MAX_AGE_MS,
   assessDeploymentApprovalReceipt,
   isSafeDeploymentApprovalReceiptPath,
   isSafeRepoRelativeEvidencePath,
@@ -49,15 +49,15 @@ const approvalMaxAgeMs = positivePolicyMs(
   "RESONANCE_DEPLOYMENT_APPROVAL_MAX_AGE_MS",
   DEFAULT_DEPLOYMENT_APPROVAL_MAX_AGE_MS,
 );
-const canaryMaxAgeMs = positivePolicyMs(
-  "RESONANCE_RELEASE_CANARY_MAX_AGE_MS",
-  DEFAULT_VALIDATED_CANARY_MAX_AGE_MS,
+const benchmarkMaxAgeMs = positivePolicyMs(
+  "RESONANCE_RELEASE_BENCHMARK_MAX_AGE_MS",
+  DEFAULT_VALIDATED_OFFICIAL_BENCHMARK_MAX_AGE_MS,
 );
 if (approvalMaxAgeMs > DEFAULT_DEPLOYMENT_APPROVAL_MAX_AGE_MS) {
   throw new Error("RESONANCE_DEPLOYMENT_APPROVAL_MAX_AGE_MS cannot exceed six hours");
 }
-if (canaryMaxAgeMs > DEFAULT_VALIDATED_CANARY_MAX_AGE_MS) {
-  throw new Error("RESONANCE_RELEASE_CANARY_MAX_AGE_MS cannot exceed six hours for deploy approval");
+if (benchmarkMaxAgeMs > DEFAULT_VALIDATED_OFFICIAL_BENCHMARK_MAX_AGE_MS) {
+  throw new Error("RESONANCE_RELEASE_BENCHMARK_MAX_AGE_MS cannot exceed six hours for deploy approval");
 }
 
 if (!fs.existsSync(receiptPath)) {
@@ -68,27 +68,27 @@ if (!fs.existsSync(receiptPath)) {
 }
 
 const receipt = readJson<Record<string, unknown>>(receiptPath);
-const canary = receipt.validated_canary;
-const canaryRelative = canary !== null && typeof canary === "object" && !Array.isArray(canary)
-  ? (canary as Record<string, unknown>).manifest_path
+const benchmark = receipt.validated_official_benchmark;
+const benchmarkRelative = benchmark !== null && typeof benchmark === "object" && !Array.isArray(benchmark)
+  ? (benchmark as Record<string, unknown>).manifest_path
   : null;
-if (!isSafeRepoRelativeEvidencePath(canaryRelative)) {
-  throw new Error("[DEPLOYMENT_APPROVAL_INVALID] receipt has no safe validated canary manifest path");
+if (!isSafeRepoRelativeEvidencePath(benchmarkRelative)) {
+  throw new Error("[DEPLOYMENT_APPROVAL_INVALID] receipt has no safe validated official benchmark path");
 }
-const canaryPath = resolveInsideRepository(root, canaryRelative);
-const canaryExists = fs.existsSync(canaryPath) && fs.statSync(canaryPath).isFile();
-const canaryManifest = canaryExists ? readJson<unknown>(canaryPath) : null;
-const canaryManifestSha256 = canaryExists ? sha256File(canaryPath) : null;
+const benchmarkPath = resolveInsideRepository(root, benchmarkRelative);
+const benchmarkExists = fs.existsSync(benchmarkPath) && fs.statSync(benchmarkPath).isFile();
+const benchmarkManifest = benchmarkExists ? readJson<unknown>(benchmarkPath) : null;
+const benchmarkManifestSha256 = benchmarkExists ? sha256File(benchmarkPath) : null;
 const provenance = getGitProvenance(root);
 
 const assessment = assessDeploymentApprovalReceipt({
   receipt,
-  canaryManifest,
-  actualCanaryManifestSha256: canaryManifestSha256,
+    officialBenchmarkManifest: benchmarkManifest,
+    actualOfficialBenchmarkManifestSha256: benchmarkManifestSha256,
   currentSource: provenance,
   nowMs: Date.now(),
   maxApprovalLifetimeMs: approvalMaxAgeMs,
-  expectedCanaryMaxAgeMs: canaryMaxAgeMs,
+    expectedOfficialBenchmarkMaxAgeMs: benchmarkMaxAgeMs,
 });
 if (!assessment.valid) {
   throw new Error(`[DEPLOYMENT_APPROVAL_INVALID]\n- ${assessment.errors.join("\n- ")}`);
@@ -96,5 +96,5 @@ if (!assessment.valid) {
 
 process.stdout.write(
   `[DEPLOYMENT_APPROVAL_PASS] head=${provenance.head} tree=${provenance.tree} ` +
-  `receipt=${receiptRelative} canary=${canaryRelative}\n`,
+  `receipt=${receiptRelative} official_benchmark=${benchmarkRelative}\n`,
 );

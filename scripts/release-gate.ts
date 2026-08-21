@@ -47,7 +47,8 @@ import {
   EMPTY_BODY_SHA256,
   type ReleaseMigrationJournalEntry,
 } from "./release-gate-migration-contract";
-import { assessValidatedCanaryManifest } from "./release-gate-canary-contract";
+import { assessValidatedOfficialBenchmarkReceipt } from "./release-gate-canary-contract";
+import { getGitProvenance } from "./readiness/common";
 
 const execFileAsync = promisify(execFile);
 
@@ -85,9 +86,9 @@ const cutoffIdx = args.indexOf("--cutoff-date");
 const cutoffRaw = cutoffIdx !== -1 && args[cutoffIdx + 1] ? args[cutoffIdx + 1] : null;
 const skipCanaries = args.includes("--skip-canaries");
 const forceCanaries = args.includes("--force-canaries");
-const validatedCanaryManifestIdx = args.indexOf("--validated-canary-manifest");
-const validatedCanaryManifest = validatedCanaryManifestIdx !== -1
-  ? args[validatedCanaryManifestIdx + 1] ?? null
+const validatedOfficialBenchmarkManifestIdx = args.indexOf("--validated-official-benchmark-manifest");
+const validatedOfficialBenchmarkManifest = validatedOfficialBenchmarkManifestIdx !== -1
+  ? args[validatedOfficialBenchmarkManifestIdx + 1] ?? null
   : null;
 
 // CONFIG_ERROR guard — cutoff-date is required, no silent default
@@ -2399,54 +2400,47 @@ async function main() {
   let cacheHit = false;
   let phase2Skipped = skipCanaries;
 
-  if (phase1Pass && validatedCanaryManifest) {
+  if (phase1Pass && validatedOfficialBenchmarkManifest) {
     phase2Skipped = false;
     try {
-      const manifest = JSON.parse(readFileSync(resolve(validatedCanaryManifest), "utf8")) as unknown;
+      const receipt = JSON.parse(readFileSync(resolve(validatedOfficialBenchmarkManifest), "utf8")) as unknown;
+      const source = getGitProvenance(ROOT);
       const expectedHead = String(deployIdentity.gitSha ?? "");
-      const configuredMaxAge = Number(process.env.RESONANCE_RELEASE_CANARY_MAX_AGE_MS ?? 6 * 60 * 60_000);
+      const configuredMaxAge = Number(process.env.RESONANCE_RELEASE_BENCHMARK_MAX_AGE_MS ?? 6 * 60 * 60_000);
       if (!Number.isFinite(configuredMaxAge) || configuredMaxAge <= 0) {
         addBlocker(
-          "EXTERNAL_CANARY_MAX_AGE_INVALID",
-          `RESONANCE_RELEASE_CANARY_MAX_AGE_MS=${String(process.env.RESONANCE_RELEASE_CANARY_MAX_AGE_MS)}`,
+          "OFFICIAL_BENCHMARK_MAX_AGE_INVALID",
+          `RESONANCE_RELEASE_BENCHMARK_MAX_AGE_MS=${String(process.env.RESONANCE_RELEASE_BENCHMARK_MAX_AGE_MS)}`,
         );
       } else {
-        const assessment = assessValidatedCanaryManifest({
-          manifest,
+        const assessment = assessValidatedOfficialBenchmarkReceipt({
+          receipt,
           expectedHead,
-          expectedTree: LOCAL_GIT_TREE,
-          expectedSourceFingerprint: LOCAL_CLEAN_SOURCE_FINGERPRINT,
+          expectedTree: source.tree,
+          expectedSourceFingerprint: source.sourceFingerprint,
           expectedBaseUrl: BASE_URL,
           nowMs: Date.now(),
           maxAgeMs: configuredMaxAge,
         });
         if (!assessment.valid) {
-          addBlocker("EXTERNAL_CANARY_INVALID", assessment.errors.join("; "));
+          addBlocker("OFFICIAL_BENCHMARK_RECEIPT_INVALID", assessment.errors.join("; "));
         } else {
-          logSection(`Phase 2 satisfied by exact-current validated canary manifest: ${resolve(validatedCanaryManifest)}`);
+          logSection(`Phase 2 satisfied by exact-current official benchmark receipt: ${resolve(validatedOfficialBenchmarkManifest)}`);
         }
       }
     } catch (error) {
-      addBlocker("EXTERNAL_CANARY_UNREADABLE", error instanceof Error ? error.message : String(error));
+      addBlocker("OFFICIAL_BENCHMARK_RECEIPT_UNREADABLE", error instanceof Error ? error.message : String(error));
     }
   } else if (phase1Pass && !skipCanaries) {
-    if (!csrfToken) {
-      // Attempt to extract CSRF for canaries
-      csrfToken = await extractCsrfToken();
-    }
-    if (!csrfToken) {
-      addBlocker("QA_CSRF_EXTRACTION_FAILED", "Cannot run canaries — CSRF token not available");
-      phase1Pass = false;
-    } else {
-      const p2 = await runPhase2(csrfToken);
-      canaries = p2.canaries;
-      cacheHit = p2.cacheHit;
-      if (!p2.pass) phase1Pass = false;
-    }
+    phase2Skipped = true;
+    addBlocker(
+      "OFFICIAL_BENCHMARK_RECEIPT_REQUIRED",
+      "Production approval never launches a duplicate release canary; provide --validated-official-benchmark-manifest.",
+    );
   } else if (skipCanaries) {
     console.log(`\n${YELLOW}[Phase 2 SKIPPED]${RESET} --skip-canaries passed. Canaries not run.`);
     logSection("\n## Phase 2: SKIPPED (--skip-canaries)");
-    addBlocker("CANARIES_SKIPPED", "Phase 2 canaries skipped (--skip-canaries). A release verdict cannot pass without validated current-HEAD canaries.");
+    addBlocker("OFFICIAL_BENCHMARK_RECEIPT_REQUIRED", "Diagnostic skip cannot emit approval without a fresh official benchmark receipt.");
   } else {
     console.log(`\n${RED}[Phase 2 BLOCKED]${RESET} Phase 1 failed — Phase 2 not started (no LLM spend on broken gate).`);
     logSection("\n## Phase 2: BLOCKED (Phase 1 failed)");

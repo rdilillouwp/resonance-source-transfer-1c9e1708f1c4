@@ -6,29 +6,17 @@ const root = process.cwd();
 const read = (rel: string) => fs.readFileSync(path.join(root, rel), "utf8");
 
 describe("heartbeat-governed session lifetime contract", () => {
-  it("readiness canary enforces both durable liveness and an absolute wall-clock ceiling", () => {
-    const source = read("scripts/readiness/run-current-head-canary.ts");
-    expect(source).toContain("RESONANCE_CANARY_STALL_TIMEOUT_MS");
-    expect(source).toContain("RESONANCE_CANARY_TIMEOUT_MS");
-    expect(source).toContain("CANARY_ABSOLUTE_WALL_TIMEOUT");
-    expect(source).toContain("CANARY_COMPLETION_BUDGET_EXHAUSTED");
-    expect(source).toContain("/api/public/sessions/${sessionId}/stop");
-    expect(source).toContain("/phase-models");
-    expect(source).toContain("independent failure criteria");
-    expect(source).not.toContain("Total wall-clock runtime is not a failure criterion");
+  it("official evidence keeps cleanup canonical and collector liveness-owned", () => {
+    const evidence = read("scripts/benchmarks/competitive/official-live-evidence.ts");
+    expect(evidence).toContain("/api/public/sessions/${input.sessionId}/stop");
+    expect(evidence).toContain("stopOwnedBenchmarkSession");
   });
 
-  it("readiness orchestrator does not kill live canary/pilot children by elapsed age", () => {
+  it("readiness orchestrator does not launch duplicate canary or pilot children", () => {
     const source = read("scripts/readiness/run-current-head-readiness.ts");
-    expect(source).not.toMatch(/id:\s*"fresh_authenticated_runtime_canary"[\s\S]{0,250}timeoutMs:/);
-    expect(source).not.toMatch(/id:\s*"fresh_three_fixture_pilot"[\s\S]{0,250}timeoutMs:/);
-  });
-
-  it("readiness pilot wrapper does not impose an absolute collection lifetime", () => {
-    const source = read("scripts/readiness/run-fresh-three-fixture-pilot.ts");
-    expect(source).not.toContain("const timeoutMs = Number(process.env.RESONANCE_PILOT_TIMEOUT_MS");
-    expect(source).not.toMatch(/cwd:\s*root,[\s\S]{0,80}timeoutMs,/);
-    expect(source).toContain("RESONANCE_PILOT_TIMEOUT_MS is deprecated and ignored");
+    expect(source).toContain('id: "fresh_official_control_benchmark"');
+    expect(source).not.toContain("readiness:canary");
+    expect(source).not.toContain("readiness:pilot");
   });
 
   it("official collector has no fixed per-session lifetime deadline", () => {

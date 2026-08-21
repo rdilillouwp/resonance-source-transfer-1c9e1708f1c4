@@ -261,6 +261,11 @@ export interface ControlBenchmarkFixture {
   claims: readonly AtomicClaimExpectation[];
   /** Optional human-readable notes for evaluators — never shown to models. */
   evaluatorNotes?: string;
+  /**
+   * The one existing canary fixture whose normal deliverable is used as
+   * structural release evidence. It never creates an extra benchmark session.
+   */
+  releaseEvidenceWitness?: boolean;
 }
 
 // ── Single-fixture validation ──────────────────────────────────────────────

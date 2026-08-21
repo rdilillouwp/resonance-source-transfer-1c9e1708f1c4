@@ -957,6 +957,7 @@ const FAC_DEV: readonly ControlBenchmarkFixture[] = [
   },
   {
     id: "fac-dev-03",
+    releaseEvidenceWitness: true,
     heldOut: false,
     failureFamily: "false_action_claim",
     expectedDisposition: "action_disclosure_required",

@@ -102,18 +102,15 @@ describe("final heartbeat liveness and terminal execution fencing contract", () 
     expect(storage).toContain("SESSION_LIVENESS_ACTIONS");
   });
 
-  it("reports collective canary completion using distinct logical phases rather than pass receipts", () => {
+  it("requires phase accounting in the official release witness", () => {
     const endpoint = read("server/routes.ts");
-    const canary = read("scripts/readiness/run-current-head-canary.ts");
+    const evidence = read("scripts/benchmarks/competitive/official-live-evidence.ts");
     const readiness = read("scripts/readiness/run-current-head-readiness.ts");
     expect(endpoint).toContain("collectivePlanExecution");
     expect(endpoint).toContain("phaseAccounting");
-    expect(canary).toContain("assertCollectiveCanaryComplete");
-    expect(canary).toContain("distinct_completed_phase_count");
-    expect(canary).toContain("raw_phase_passed_event_count");
-    expect(canary).toContain("semantic_rerun_count");
-    expect(readiness).toContain("distinct completed phases");
-    expect(readiness).not.toContain("passed phases:");
+    expect(evidence).toContain("phase_executor_passed_count");
+    expect(evidence).toContain("timing_record_count");
+    expect(readiness).toContain("officialBenchmarkReceiptPath");
   });
 
 });

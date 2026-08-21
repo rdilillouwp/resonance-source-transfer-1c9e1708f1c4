@@ -94,6 +94,14 @@ export interface ControlRunManifest {
     publishable: boolean;
     reason: string;
   };
+  /** Versioned receipt is written only for a complete fresh official run. */
+  official_receipt?: {
+    schema_version: string;
+    path: string;
+    sha256: string;
+    publishable: boolean;
+    reason: string;
+  };
   /**
    * ISO timestamp of the most recent orchestrator heartbeat.
    * Written every 30 s. Absent on runs that pre-date this field.

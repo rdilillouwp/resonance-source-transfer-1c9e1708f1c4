@@ -129,12 +129,12 @@ describe("readiness evidence archive", () => {
       join(process.cwd(), "scripts", "readiness", "run-current-head-readiness.ts"),
       "utf8",
     );
-    const canary = readFileSync(
-      join(process.cwd(), "scripts", "readiness", "run-current-head-canary.ts"),
+    const receipt = readFileSync(
+      join(process.cwd(), "scripts", "benchmarks", "competitive", "official-live-evidence.ts"),
       "utf8",
     );
 
     expect(orchestrator).toContain('process.env.RESONANCE_READINESS_OUTPUT_ROOT ?? ".local/readiness"');
-    expect(canary).toContain('process.env.RESONANCE_READINESS_OUTPUT_ROOT ?? ".local/readiness"');
+    expect(receipt).toContain("OFFICIAL_BENCHMARK_RECEIPT_SCHEMA_VERSION");
   });
 });
