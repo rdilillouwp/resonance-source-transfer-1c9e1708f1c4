@@ -4,9 +4,16 @@ import {
   startExecutionHeartbeat,
   type ExecutionHeartbeatAuditEntry,
 } from "../../server/lib/runtime/execution-heartbeat";
+import {
+  _resetForTests,
+  abortSessionExecution,
+  clearSessionAbortController,
+  registerSessionAbortController,
+} from "../../server/lib/runtime/session-execution-abort";
 
 afterEach(() => {
   vi.useRealTimers();
+  _resetForTests();
 });
 
 describe("startExecutionHeartbeat", () => {
@@ -113,6 +120,29 @@ describe("startExecutionHeartbeat", () => {
     expect(onLeaseLost).toHaveBeenCalledTimes(1);
     expect(handle.isStopped()).toBe(true);
     vi.useRealTimers();
+  });
+
+  it("stops a registered pre-phase heartbeat immediately after watchdog terminalization", async () => {
+    vi.useFakeTimers();
+    const sessionId = 3107;
+    const writer = vi.fn(async () => ({ written: true }));
+    const heartbeat = await startExecutionHeartbeat(sessionId, writer, {
+      intervalMs: 30_000,
+    });
+    const controller = new AbortController();
+    controller.signal.addEventListener("abort", () => heartbeat.stop(), { once: true });
+    registerSessionAbortController(sessionId, controller);
+
+    expect(writer).toHaveBeenCalledTimes(1);
+    expect(abortSessionExecution(sessionId, {
+      code: "stuck_session_watchdog_escalation",
+      source: "test_no_phase_progress_recovery",
+    })).toBe(1);
+    expect(heartbeat.isStopped()).toBe(true);
+
+    await vi.advanceTimersByTimeAsync(90_000);
+    expect(writer).toHaveBeenCalledTimes(1);
+    clearSessionAbortController(sessionId, controller);
   });
 
 });

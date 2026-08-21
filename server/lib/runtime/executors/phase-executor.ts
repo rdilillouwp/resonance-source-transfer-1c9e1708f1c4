@@ -603,7 +603,7 @@ export async function executePhase(
     attemptOrdinal: 1,
     supersededByAttemptId: null,
     terminalAttemptStatus: null,
-  });
+  }, ctx.capturedGeneration);
 
   let result: PhaseExecutionResult;
   let finalStatus: string;

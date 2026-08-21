@@ -3,6 +3,7 @@ import {
   shouldReclassifyCompletedAsGhost,
   classifyGhostInProgress,
   classifyMidRunStalled,
+  shouldRecoverNoPhaseProgress,
   computeHeartbeatAgeMs,
   type HeartbeatLogEntry,
 } from "../../server/lib/runtime/session-state-guards";
@@ -109,6 +110,46 @@ describe("Ghost-watchdog reclassification (Task #764 critical path)", () => {
         sessionAgeMs: 600_000,
       });
       expect(r).toBeNull();
+    });
+  });
+
+  describe("phase-0 recovery authority", () => {
+    it("recovers a phase-0 run with fresh timer heartbeats but no durable phase attempt", () => {
+      // Regression: a repeating pre-phase heartbeat used to indefinitely mask
+      // a session that never created a phase_executions row.
+      expect(
+        shouldRecoverNoPhaseProgress({
+          currentPhaseIndex: 0,
+          sessionAgeMs: 10 * 60_000 + 1,
+          timeoutMs: 10 * 60_000,
+          hasFreshLiveness: true,
+          hasDurablePhaseAttempt: false,
+        }),
+      ).toBe(true);
+    });
+
+    it("preserves a long-running durable phase attempt when its heartbeat is fresh", () => {
+      expect(
+        shouldRecoverNoPhaseProgress({
+          currentPhaseIndex: 0,
+          sessionAgeMs: 45 * 60_000,
+          timeoutMs: 10 * 60_000,
+          hasFreshLiveness: true,
+          hasDurablePhaseAttempt: true,
+        }),
+      ).toBe(false);
+    });
+
+    it("recovers a durable phase attempt with stale liveness", () => {
+      expect(
+        shouldRecoverNoPhaseProgress({
+          currentPhaseIndex: 0,
+          sessionAgeMs: 10 * 60_000 + 1,
+          timeoutMs: 10 * 60_000,
+          hasFreshLiveness: false,
+          hasDurablePhaseAttempt: true,
+        }),
+      ).toBe(true);
     });
   });
 

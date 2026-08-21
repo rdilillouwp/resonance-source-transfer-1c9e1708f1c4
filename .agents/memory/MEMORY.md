@@ -1,5 +1,6 @@
 <!-- Rule: any entry that documents a bug MUST be rewritten as a FIXED invariant the moment the fix merges. Never leave bug-report-style entries in place after the fix ships. Pattern: rename title from "X bug" to "X — FIXED invariant"; replace the bug description with the rule to maintain going forward. -->
 - [Server-ready gate before canary](server-restart-before-canary.md) — confirm `serving on port 5000` in logs BEFORE starting any canary, readiness run, or integration test after a restart
+- [Pre-phase heartbeat evidence](prephase-heartbeat-evidence.md) — a fresh root heartbeat is not started-work proof; atomically verify durable phase evidence before recovery
 - [Model cascade transient-failure global promotion](model-cascade-transient-global-promotion.md) — FIXED: transient must be in isGlobalModelFailure() + TTL=90s or waterfall retries every broken model on every phase
 - [Collective Cognition Routing patch reconciliation](collective-cognition-reconciliation.md) — 5 edits required to apply this patch; circular init, JSONB casts, family expansion, PAR DG budget, inline ternary
 - [PAR override confidence must use ROUTE_LLM_CONFIDENCE_THRESHOLD](route-llm-vs-family-threshold.md) — override blocks must floor bestScore at ROUTE_LLM_CONFIDENCE_THRESHOLD+0.01 (0.66), not ROUTE_FAMILY_CONFIDENCE_THRESHOLD+0.01 (0.26)

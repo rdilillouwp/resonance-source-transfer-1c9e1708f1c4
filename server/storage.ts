@@ -595,6 +595,14 @@ export interface IStorage {
     freshAfter: Date;
     source: string;
   }): Promise<{ claimed: boolean; invalidatedGeneration: number | null }>;
+  /** Atomically claims a phase-0 session only when no active phase attempt exists. */
+  tryClaimNoPhaseProgressSessionForTerminalization(params: {
+    sessionId: number;
+    claimerId: string;
+    expectedGeneration: number;
+    noProgressBefore: Date;
+    source: string;
+  }): Promise<{ claimed: boolean; invalidatedGeneration: number | null }>;
   /**
    * BUG-006 watchdog: Reclaim a stale finalization claim for a session whose
    * prior claimer crashed or was killed. ONLY for watchdog/recovery paths —
@@ -702,7 +710,10 @@ export interface IStorage {
   // Task #1611: batch-repair null publication_state on terminal sessions.
   repairNullPublicationStates(repairs: Array<{ id: number; targetPublicationState: string }>): Promise<number>;
 
-  createPhaseExecution(execution: Omit<PhaseExecution, "id" | "createdAt" | "updatedAt">): Promise<PhaseExecution>;
+  createPhaseExecution(
+    execution: Omit<PhaseExecution, "id" | "createdAt" | "updatedAt">,
+    capturedGeneration?: number,
+  ): Promise<PhaseExecution>;
   updatePhaseExecution(id: number, status: string, retries: number, externalConstraintRetries?: number, stepHash?: string, stepHashTimestamp?: string, phaseInputHash?: string, phaseOutputHash?: string, proofVersion?: number, providerUsed?: string, infrastructureRetries?: number, coherenceScore?: number, semanticVerdict?: string, terminalAttemptStatus?: "canonical" | "superseded" | null, capturedGeneration?: number): Promise<PhaseExecution>;
   getPhaseExecutions(sessionId: number): Promise<PhaseExecution[]>;
   persistPhaseDisposition(params: PersistPhaseDispositionParams): Promise<PersistPhaseDispositionResult>;
@@ -2729,6 +2740,94 @@ export class DatabaseStorage implements IStorage {
       : { claimed: true, invalidatedGeneration: result };
   }
 
+  async tryClaimNoPhaseProgressSessionForTerminalization(params: {
+    sessionId: number;
+    claimerId: string;
+    expectedGeneration: number;
+    noProgressBefore: Date;
+    source: string;
+  }): Promise<{ claimed: boolean; invalidatedGeneration: number | null }> {
+    const result = await db.transaction(async (tx) => {
+      const lockedResult = await tx.execute(sql`
+        SELECT id, status, current_phase_index, route_execution_generation,
+               finalization_claimed_at, created_at
+          FROM sessions
+         WHERE id = ${params.sessionId}
+         FOR UPDATE
+      `);
+      const locked = lockedResult.rows?.[0] as {
+        status?: string;
+        current_phase_index?: number | null;
+        route_execution_generation?: number;
+        finalization_claimed_at?: Date | string | null;
+        created_at?: Date | string;
+      } | undefined;
+      if (
+        !locked ||
+        locked.status !== "in_progress" ||
+        Number(locked.current_phase_index ?? 0) !== 0 ||
+        Number(locked.route_execution_generation ?? -1) !== params.expectedGeneration ||
+        locked.finalization_claimed_at != null ||
+        !locked.created_at ||
+        new Date(locked.created_at).getTime() > params.noProgressBefore.getTime()
+      ) return null;
+
+      const activeAttempt = await tx.select({ id: phaseExecutions.id })
+        .from(phaseExecutions)
+        .where(and(
+          eq(phaseExecutions.sessionId, params.sessionId),
+          inArray(phaseExecutions.status, ["executing", "retrying", "running"]),
+        ))
+        .limit(1);
+      if (activeAttempt.length > 0) return null;
+
+      const claimedAt = new Date();
+      const invalidatedGeneration = params.expectedGeneration + 1;
+      const claimReceipt = JSON.stringify({
+        claimId: params.claimerId,
+        source: params.source,
+        claimedAt: claimedAt.toISOString(),
+        noProgressBefore: params.noProgressBefore.toISOString(),
+        executionGeneration: params.expectedGeneration,
+        invalidatedGeneration,
+      });
+      const rows = await tx.update(sessions).set({
+        finalizationClaimedAt: claimedAt,
+        finalizationClaimedBy: params.claimerId,
+        routeExecutionGeneration: invalidatedGeneration,
+        adaptiveIntelligence: sql`jsonb_set(
+          jsonb_set(COALESCE(CAST(${sessions.adaptiveIntelligence} AS jsonb), '{}'::jsonb),
+            '{routeExecutionGeneration}', to_jsonb(${invalidatedGeneration}::int), true),
+          '{watchdogExecutionClaim}', ${claimReceipt}::jsonb, true
+        )`,
+        updatedAt: claimedAt,
+      }).where(and(
+        eq(sessions.id, params.sessionId),
+        eq(sessions.status, "in_progress"),
+        eq(sessions.routeExecutionGeneration, params.expectedGeneration),
+        isNull(sessions.finalizationClaimedAt),
+      )).returning({ generation: sessions.routeExecutionGeneration });
+      if (rows.length === 0) return null;
+
+      await tx.insert(auditLogs).values({
+        sessionId: params.sessionId,
+        action: "watchdog_no_phase_progress_claim_acquired",
+        details: {
+          claimerId: params.claimerId,
+          source: params.source,
+          noProgressBefore: params.noProgressBefore.toISOString(),
+          expectedGeneration: params.expectedGeneration,
+          invalidatedGeneration: rows[0].generation,
+          claimedAt: claimedAt.toISOString(),
+        },
+      });
+      return rows[0].generation;
+    });
+    return result === null
+      ? { claimed: false, invalidatedGeneration: null }
+      : { claimed: true, invalidatedGeneration: result };
+  }
+
   // BUG-006 watchdog path: Reclaim a finalization claim that has gone stale.
   // ONLY for watchdog/recovery use — NOT for the regular finalization flow.
   // A stale claim means the prior claimer crashed or was killed; a watchdog can
@@ -3596,7 +3695,47 @@ export class DatabaseStorage implements IStorage {
     }
     return 0;
   }
-  async createPhaseExecution(execution: Omit<PhaseExecution, "id" | "createdAt" | "updatedAt">): Promise<PhaseExecution> {
+  async createPhaseExecution(
+    execution: Omit<PhaseExecution, "id" | "createdAt" | "updatedAt">,
+    capturedGeneration?: number,
+  ): Promise<PhaseExecution> {
+    if (capturedGeneration !== undefined) {
+      return db.transaction(async (tx: TransactionDB) => {
+        const fence = await tx.execute(sql`
+          SELECT id FROM sessions
+           WHERE id = ${execution.sessionId}
+             AND route_execution_generation = ${capturedGeneration}
+             AND status IN ('in_progress', 'running')
+           FOR SHARE
+        `);
+        if ((fence.rows?.length ?? 0) === 0) {
+          throw new SessionExecutionFenceLostError(
+            execution.sessionId,
+            capturedGeneration,
+            "storage.createPhaseExecution",
+          );
+        }
+        const [created] = await tx.insert(phaseExecutions).values({
+          ...execution,
+          updatedAt: new Date(),
+        }).onConflictDoUpdate({
+          target: [phaseExecutions.sessionId, phaseExecutions.phaseId],
+          set: {
+            status: execution.status, retries: execution.retries,
+            externalConstraintRetries: execution.externalConstraintRetries,
+            infrastructureRetries: execution.infrastructureRetries,
+            stepHash: execution.stepHash, stepHashTimestamp: execution.stepHashTimestamp,
+            phaseInputHash: execution.phaseInputHash, phaseOutputHash: execution.phaseOutputHash,
+            proofVersion: execution.proofVersion, providerUsed: execution.providerUsed,
+            executionUnitId: execution.executionUnitId, executionMode: execution.executionMode,
+            phaseAttemptId: execution.phaseAttemptId, executionRunId: execution.executionRunId,
+            attemptOrdinal: execution.attemptOrdinal, supersededByAttemptId: execution.supersededByAttemptId,
+            terminalAttemptStatus: execution.terminalAttemptStatus, updatedAt: new Date(),
+          },
+        }).returning();
+        return created;
+      });
+    }
     const [created] = await db.insert(phaseExecutions).values({
       ...execution,
       updatedAt: new Date(),

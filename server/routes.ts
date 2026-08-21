@@ -83,7 +83,12 @@ import {
 } from "./lib/runtime/terminal-outcome/canonical-publication-decision";
 import { ensureCanonicalTerminalClosure } from "./lib/runtime/terminal-closure";
 import { getConcurrencyStats, runWithPartialBatchReservation, WorkloadClass, QueueTimeoutError, forceReleaseSessionSlots } from "./lib/runtime/concurrency-throttle";
-import { classifyGhostInProgress, classifyMidRunStalled, computeHeartbeatAgeMs } from "./lib/runtime/session-state-guards";
+import {
+  classifyGhostInProgress,
+  classifyMidRunStalled,
+  computeHeartbeatAgeMs,
+  shouldRecoverNoPhaseProgress,
+} from "./lib/runtime/session-state-guards";
 import { getHardWithholdState } from "./lib/runtime/hard-withhold-utils";
 import { resolveFinalPublicAnswer as resolveFinalPublicAnswerV2, detectRefusal, detectScaffoldLeak } from "./lib/runtime/final-answer-resolver";
 import { extractInvariantStructure, getStructureBlocks, lockAllBlocks, scheduleCleanup, setInteractionSignal, getInteractionSignal } from "./lib/runtime/structure-stream";
@@ -1028,6 +1033,40 @@ async function ensureStaleWatchdogTerminalClosure(input: {
         error instanceof Error ? error.message : String(error),
       );
     });
+  }
+}
+
+async function ensureNoPhaseProgressWatchdogTerminalClosure(input: {
+  session: Session;
+  noProgressAfterMs: number;
+  source: string;
+}): Promise<{ claimed: boolean; terminalized: boolean }> {
+  const expectedGeneration = input.session.routeExecutionGeneration ?? 0;
+  const claimId = `watchdog-no-phase-progress:${process.pid}:${randomUUID()}`;
+  const claim = await storage.tryClaimNoPhaseProgressSessionForTerminalization({
+    sessionId: input.session.id,
+    claimerId: claimId,
+    expectedGeneration,
+    noProgressBefore: new Date(Date.now() - input.noProgressAfterMs),
+    source: input.source,
+  });
+  if (!claim.claimed) return { claimed: false, terminalized: false };
+
+  abortSessionExecution(input.session.id, {
+    code: "stuck_session_watchdog_escalation",
+    source: input.source,
+  });
+  try {
+    const closure = await ensureCanonicalTerminalClosure({
+      sessionId: input.session.id,
+      reason: "early_phase_stall",
+      source: input.source,
+      phaseIndex: 0,
+      watchdogClaimId: claimId,
+    });
+    return { claimed: true, terminalized: closure.persisted === true };
+  } finally {
+    await storage.clearFinalizationClaim(input.session.id, claimId).catch(() => {});
   }
 }
 
@@ -5408,11 +5447,17 @@ export async function registerRoutes(
 
           if (s.status !== "in_progress") continue;
 
-          // (C) in_progress, phase=0, no fresh durable liveness for >10 min.
-          // Total age and lastPhaseCompletedAt are not sufficient: a legitimate
-          // pre-phase or long first-phase worker emits execution/phase heartbeats
-          // before any phase completion exists. Re-read immediately before
-          // recovery so a heartbeat that arrived after the batch query wins.
+          // (C) in_progress, phase=0, with no real phase worker after >10 min.
+          //
+          // A fresh execution heartbeat remains a valid lease for a real phase
+          // worker, including a long-running provider call. It is not, however,
+          // proof that a worker ever began: the pre-phase timer can continue to
+          // write while the dispatcher is stranded before it creates a
+          // phase_executions row. The in-memory session tracker is deliberately
+          // NOT sufficient here: it spans controller setup before executePhase()
+          // creates its durable attempt record. Recover when fresh liveness is
+          // the sole signal; a durable executing/retrying/running phase record
+          // continues to protect the session.
           if ((s.currentPhaseIndex ?? 0) === 0 && ageMs > NO_PROGRESS_TIMEOUT_MS) {
             const _freshC = await storage.getSession(s.id);
             if (!_freshC || _freshC.status !== "in_progress" || (_freshC.currentPhaseIndex ?? 0) !== 0) {
@@ -5423,7 +5468,38 @@ export async function registerRoutes(
               NO_PROGRESS_TIMEOUT_MS,
               Date.now(),
             );
-            if (!_livenessC.shouldTerminate) {
+            // A durable phase-execution row is the cross-process proof that a
+            // phase attempt has genuinely started. If this read fails, preserve
+            // rather than guessing that a worker is absent.
+            const _phaseExecutionsC = await storage.getPhaseExecutions(s.id).catch(() => null);
+            if (_phaseExecutionsC === null) {
+              await storage.createAuditLog({
+                sessionId: s.id,
+                action: "watchdog_no_phase_progress_worker_check_unavailable",
+                details: {
+                  sessionAgeMs: ageMs,
+                  latestLivenessAction: _livenessC.latest?.action ?? null,
+                  latestLivenessAgeMs: _livenessC.latest?.ageMs ?? null,
+                },
+              }).catch(() => {});
+              continue;
+            }
+            const _durableActivePhaseExecutions = _phaseExecutionsC.filter(
+              (execution) =>
+                execution.status === "executing" ||
+                execution.status === "retrying" ||
+                execution.status === "running",
+            );
+            const _hasDurablePhaseAttempt = _durableActivePhaseExecutions.length > 0;
+            const _freshCAgeMs = Date.now() - new Date(_freshC.createdAt).getTime();
+            const _shouldRecoverC = shouldRecoverNoPhaseProgress({
+              currentPhaseIndex: _freshC.currentPhaseIndex,
+              sessionAgeMs: _freshCAgeMs,
+              timeoutMs: NO_PROGRESS_TIMEOUT_MS,
+              hasFreshLiveness: !_livenessC.shouldTerminate,
+              hasDurablePhaseAttempt: _hasDurablePhaseAttempt,
+            });
+            if (!_shouldRecoverC) {
               await storage.createAuditLog({
                 sessionId: s.id,
                 action: "watchdog_no_phase_progress_live_session_skipped",
@@ -5433,71 +5509,35 @@ export async function registerRoutes(
                   latestLivenessAction: _livenessC.latest?.action ?? null,
                   latestLivenessAt: _livenessC.latest?.at ?? null,
                   latestLivenessAgeMs: _livenessC.latest?.ageMs ?? null,
-                  sessionAgeMs: ageMs,
+                  sessionAgeMs: _freshCAgeMs,
+                  durableActivePhaseExecutionCount: _durableActivePhaseExecutions.length,
                 },
               }).catch(() => {});
               continue;
             }
-            const _phaseHeartbeatAge = _livenessC.latest?.ageMs ?? ageMs;
-            const _phaseHeartbeatTs = _livenessC.latest?.at
-              ? new Date(_livenessC.latest.at).getTime()
-              : new Date(_freshC.createdAt).getTime();
-            // Sessions stuck for > PERMANENT_ABANDON_MS with zero phase progress are
-            // pre-CPA-V1 dead sessions that will never have a canonicalPublicationDecisionId.
-            // The normal _markFR path hits an infinite CPA-V1 block → claim clear → retry loop.
-            // Break the loop by stamping the CPA compat flag then permanently abandoning.
-            if (_phaseHeartbeatAge > PERMANENT_ABANDON_MS) {
-              try {
-                const _abandonedAt = new Date().toISOString();
-                const _abandonReason =
-                  `Pre-CPA-V1 dead session — permanently abandoned after ` +
-                  `${Math.round(_phaseHeartbeatAge / 60000)} min with zero phase progress.`;
-                const _terminalReceiptConfirmed = await persistRouteFailureReceipt({
-                  sessionId: s.id,
-                  source: "startup_watchdog_ancient_session_abandonment",
-                  reason: _abandonReason,
-                  phaseIndex: 0,
-                });
-                if (!_terminalReceiptConfirmed) {
-                  throw new Error("terminal decision receipt was not confirmed");
-                }
-                await storage.createAuditLog({
-                  sessionId: s.id,
-                  action: "watchdog_ancient_session_permanently_abandoned",
-                  details: {
-                    condition: "no_phase_progress_ancient",
-                    heartbeatAgeMin: Math.round(_phaseHeartbeatAge / 60000),
-                    heartbeat_ts: new Date(_phaseHeartbeatTs).toISOString(),
-                    abandonedAt: _abandonedAt,
-                  },
-                });
-                console.warn(`[WATCHDOG-RECOVERY][C-ABANDON] session=${s.id} age=${Math.round(_phaseHeartbeatAge / 60000)}min — permanently abandoned (pre-CPA-V1 dead session)`);
-              } catch (e) {
-                console.error(`[WATCHDOG-RECOVERY][C-ABANDON] session=${s.id} error:`, e instanceof Error ? e.message : String(e));
-              }
-              continue;
-            }
-
             try {
-              const recoveryEvent = _buildRecoveryEvent("no_phase_progress", _phaseHeartbeatAge, 0, "failed_recoverable");
-              const _resultC = await _markFR(s.id, 0, "no_phase_progress_watchdog", {
-                errorClass: "NoPhaseProgress",
-                errorPhase: "0",
-                reason: `Session has been in_progress with currentPhaseIndex=0 for ${Math.round(_phaseHeartbeatAge / 60000)} min (heartbeat age) — phase 0 never completed.`,
-                userVisibleImpact: "Analysis stalled before the first step could complete. Please retry.",
+              const _claimC = await ensureNoPhaseProgressWatchdogTerminalClosure({
+                session: _freshC,
+                noProgressAfterMs: NO_PROGRESS_TIMEOUT_MS,
+                source: "stuck_session_watchdog_no_phase_progress",
               });
-              if (_resultC.skipped) {
-                console.warn(`[WATCHDOG-RECOVERY][C] session=${s.id} — terminal write skipped (claim denied or locked incompatible); no recovery event emitted`);
-              } else if (_resultC.lockedIdempotent) {
-                console.log(`[WATCHDOG-RECOVERY][C] session=${s.id} — already in compatible terminal state (idempotent); no recovery event emitted`);
-              } else {
-                await storage.updateSessionAdaptiveIntelligence(s.id, { watchdogRecoveryEvent: { ...recoveryEvent, heartbeat_ts: new Date(_phaseHeartbeatTs).toISOString() } }).catch((err: unknown) => console.warn('[ROUTES] storage write failed (non-fatal):', err instanceof Error ? err.message : String(err)));
+              if (_claimC.terminalized) {
+                const recoveryEvent = _buildRecoveryEvent(
+                  "no_phase_progress",
+                  _freshCAgeMs,
+                  0,
+                  "failed_recoverable",
+                );
                 await storage.createAuditLog({
                   sessionId: s.id,
                   action: "watchdog_no_phase_progress_recovered",
-                  details: { ...recoveryEvent, heartbeat_ts: new Date(_phaseHeartbeatTs).toISOString() },
+                  details: {
+                    ...recoveryEvent,
+                    durableActivePhaseExecutionCount: _durableActivePhaseExecutions.length,
+                  },
                 });
-                console.warn(`[WATCHDOG-RECOVERY][C] session=${s.id} condition=no_phase_progress heartbeatAge=${Math.round(_phaseHeartbeatAge / 60000)}min → failed_recoverable`);
+              } else if (!_claimC.claimed) {
+                console.log(`[WATCHDOG-RECOVERY][C] session=${s.id} — phase work or liveness changed before atomic claim`);
               }
             } catch (e) {
               console.error(`[WATCHDOG-RECOVERY][C] session=${s.id} error:`, e instanceof Error ? e.message : String(e));

@@ -115,6 +115,29 @@ export function classifyGhostInProgress(opts: {
 }
 
 /**
+ * Determines whether the no-progress watchdog may recover a phase-0 session.
+ *
+ * A fresh heartbeat is only a renewable execution lease. It proves that an
+ * executor process can still write, but does not by itself prove a phase worker
+ * ever began. A durable executing/retrying/running phase record is the proof
+ * that a real phase attempt started, and fresh liveness continues to protect
+ * that provider work. A timer-only pre-phase lease must not preserve an
+ * abandoned session forever.
+ */
+export function shouldRecoverNoPhaseProgress(opts: {
+  currentPhaseIndex: number | null | undefined;
+  sessionAgeMs: number;
+  timeoutMs: number;
+  hasFreshLiveness: boolean;
+  hasDurablePhaseAttempt: boolean;
+}): boolean {
+  if ((opts.currentPhaseIndex ?? 0) !== 0) return false;
+  if (opts.sessionAgeMs <= opts.timeoutMs) return false;
+
+  return !opts.hasFreshLiveness || !opts.hasDurablePhaseAttempt;
+}
+
+/**
  * Ghost-watchdog reclassification predicate for mid-run stalls.
  *
  * A session is `mid_run_stalled` when ALL of these are true:

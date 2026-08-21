@@ -11750,6 +11750,16 @@ export async function runSessionToCompletion(
     }
     throw error;
   }
+  // The pre-phase lease is real liveness only while it remains abortable. Register
+  // it before the coordinator's long preflight work so a watchdog claim stops the
+  // timer immediately, even when advanceSession() has not yet created its own
+  // controller.
+  const prePhaseHeartbeatAbort = new AbortController();
+  const stopPrePhaseHeartbeat = () => executionHeartbeat.stop();
+  prePhaseHeartbeatAbort.signal.addEventListener("abort", stopPrePhaseHeartbeat, {
+    once: true,
+  });
+  registerSessionAbortController(sessionId, prePhaseHeartbeatAbort);
 
   // On a fresh process, wait once (while the execution heartbeat is already
   // active) for provider probes to populate the runtime health quarantine.
@@ -12019,6 +12029,8 @@ export async function runSessionToCompletion(
     // Idempotent: clears the interval on every pre-dispatch return/throw and is
     // already stopped once first group dispatch transfers liveness ownership.
     executionHeartbeat.stop();
+    prePhaseHeartbeatAbort.signal.removeEventListener("abort", stopPrePhaseHeartbeat);
+    clearSessionAbortController(sessionId, prePhaseHeartbeatAbort);
   }
 }
 
@@ -16923,7 +16935,7 @@ async function advanceSessionInner(
       attemptOrdinal: 1,
       supersededByAttemptId: null,
       terminalAttemptStatus: null,
-    });
+    }, _capturedRouteGeneration);
     const { executePhase9B } = await import("./executors/phase-9b-executor");
     try {
       const phase9bResult = await executePhase9B({ sessionId, signal });
@@ -17305,7 +17317,7 @@ async function advanceSessionInner(
       attemptOrdinal: 1,
       supersededByAttemptId: null,
       terminalAttemptStatus: null,
-    });
+    }, _capturedRouteGeneration);
     const { executePhase15B } = await import("./executors/phase-15b-executor");
     const symbolExtractions = await storage.getSymbolExtractionsBySession(sessionId);
     const symbols = symbolExtractions.flatMap(se => se.symbols).slice(0, 20);

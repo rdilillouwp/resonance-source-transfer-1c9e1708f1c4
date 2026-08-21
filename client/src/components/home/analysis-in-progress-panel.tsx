@@ -1,4 +1,4 @@
-import { useState, useMemo, useEffect, useRef, type CSSProperties } from "react";
+import React, { useState, useMemo, useEffect, useRef, type CSSProperties } from "react";
 import { CheckCircle2, ArrowRight, Circle, ChevronDown, ChevronUp, Clock, Shield, Mail } from "lucide-react";
 import type { RunState, PublicStatus, ExecutionTraceSignal, PhaseTimelineEntry } from "./types";
 import { DEFAULT_SECS_PER_PHASE } from "./types";
@@ -50,7 +50,7 @@ const RUN_UI_STATE_SUBHEADER: Record<RunUiState, string> = {
   synthesizing: "Pulling it all together",
   finalizing:   "Finishing up",
   completed:    "Here's what holds up — and what doesn't.",
-  failed:       "Something stopped it — output not available",
+  failed:       "Analysis stopped before a result was ready",
 };
 
 // Canonical mapping: RunUiState → activity feed active entry label
@@ -389,7 +389,13 @@ export function AnalysisInProgressPanel({
   );
   const badge = useMemo(() => deriveStatusBadge(uiState), [uiState]);
 
-  const isTerminalFailure = runState === "hardlocked" || runState === "hardlocked_reviewable" || runState === "error" || runState === "knowledge_gap";
+  const isTerminalFailure =
+    runState === "failed" ||
+    runState === "recovery-failed" ||
+    runState === "hardlocked" ||
+    runState === "hardlocked_reviewable" ||
+    runState === "error" ||
+    runState === "knowledge_gap";
   const isActiveRun = runState === "running";
   const hasValidEmail = !!(notifyEmail && notifyEmail.trim() && /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(notifyEmail.trim()));
 
