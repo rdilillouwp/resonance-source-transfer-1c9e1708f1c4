@@ -1,5 +1,6 @@
 <!-- Rule: any entry that documents a bug MUST be rewritten as a FIXED invariant the moment the fix merges. Never leave bug-report-style entries in place after the fix ships. Pattern: rename title from "X bug" to "X — FIXED invariant"; replace the bug description with the rule to maintain going forward. -->
 - [Server-ready gate before canary](server-restart-before-canary.md) — confirm `serving on port 5000` in logs BEFORE starting any canary, readiness run, or integration test after a restart
+- [Fail-closed boot seed sequencing](boot-seed-serialization.md) — serialize required cold-start DB seeds; concurrent bursts can cause transient failures and a 500 crash loop
 - [Pre-phase heartbeat evidence](prephase-heartbeat-evidence.md) — a fresh root heartbeat is not started-work proof; atomically verify durable phase evidence before recovery
 - [Model cascade transient-failure global promotion](model-cascade-transient-global-promotion.md) — FIXED: transient must be in isGlobalModelFailure() + TTL=90s or waterfall retries every broken model on every phase
 - [Collective Cognition Routing patch reconciliation](collective-cognition-reconciliation.md) — 5 edits required to apply this patch; circular init, JSONB casts, family expansion, PAR DG budget, inline ternary

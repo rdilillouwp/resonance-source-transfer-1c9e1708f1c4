@@ -13,6 +13,7 @@ import type { Socket } from "net";
 import { HTTP_TIMEOUT_CONFIG, WATCHDOG_CONFIG } from "./lib/config/infra-timeouts";
 import { REPAIR_TERMINAL_STATUS_SET, STATUS_TO_PUBLICATION_STATE as TAXONOMY_STATUS_TO_PUBLICATION_STATE } from "./lib/runtime/status-taxonomy";
 import { validateProductionReadiness } from "./lib/runtime/production-readiness";
+import { runRequiredSeedsSequentially, type RequiredSeed } from "./lib/boot/required-seeds";
 import fs from "fs";
 import { resolveDeployedCommit } from "./lib/build-identity";
 import type { AdaptiveIntelligenceShape } from "@shared/adaptive-intelligence-shape";
@@ -689,7 +690,7 @@ app.use((req, res, next) => {
   // /billing/tiers (or any seed-dependent route) between bind and seed-completion
   // cannot see stale or empty data. If any required seed fails, fail closed:
   // log and exit non-zero so the deploy / restart loop surfaces the error.
-  const requiredSeeds: Array<{ name: string; run: () => Promise<unknown> }> = [
+  const requiredSeeds: RequiredSeed[] = [
     { name: "seedDatabase", run: seedDatabase },
     { name: "seedEfRegistry", run: seedEfRegistry },
     { name: "seedProtocolTiers", run: seedProtocolTiers },
@@ -698,15 +699,10 @@ app.use((req, res, next) => {
   ];
   const seedStart = Date.now();
   console.log(`[BOOT] Running ${requiredSeeds.length} required seed(s) before bind...`);
-  const seedResults = await Promise.allSettled(requiredSeeds.map(s => s.run()));
-  const failures: string[] = [];
-  seedResults.forEach((r, i) => {
-    const seedName = requiredSeeds[i].name;
-    if (r.status === "rejected") {
-      const reason = r.reason instanceof Error ? r.reason.message : String(r.reason);
-      console.error(`[BOOT] FAIL: ${seedName} — ${reason}`);
-      failures.push(`${seedName}: ${reason}`);
-    }
+  const seedFailures = await runRequiredSeedsSequentially(requiredSeeds);
+  const failures = seedFailures.map(({ name, reason }) => {
+    console.error(`[BOOT] FAIL: ${name} — ${reason}`);
+    return `${name}: ${reason}`;
   });
   if (failures.length > 0) {
     bootError = `seed_failure: ${failures.join("; ")}`;
