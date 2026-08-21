@@ -64,6 +64,8 @@ const LiveEvaluation = lazy(() => import("@/pages/admin/evaluation"));
 const HardeningDashboard = lazy(() => import("@/pages/admin/hardening"));
 const BenchmarkHarness = lazy(() => import("@/pages/admin/benchmark-harness"));
 const AdminReports = lazy(() => import("@/pages/admin/reports"));
+const AdminReviews = lazy(() => import("@/pages/admin/reviews"));
+const AdminFeedback = lazy(() => import("@/pages/admin/feedback"));
 const IPAssessment = lazy(() => import("@/pages/admin/ip-assessment"));
 const AdesMonitor = lazy(() => import("@/pages/admin/ades-monitor"));
 const PatentPanel = lazy(() => import("@/pages/admin/patent-panel"));
@@ -119,6 +121,8 @@ function AdminPanel() {
               <Route path="/hardening" component={HardeningDashboard} />
               <Route path="/benchmark-harness" component={BenchmarkHarness} />
               <Route path="/reports" component={AdminReports} />
+               <Route path="/reviews" component={AdminReviews} />
+               <Route path="/feedback" component={AdminFeedback} />
               <Route path="/ip-assessment" component={IPAssessment} />
               <Route path="/ades-monitor" component={AdesMonitor} />
               <Route path="/patent" component={PatentPanel} />

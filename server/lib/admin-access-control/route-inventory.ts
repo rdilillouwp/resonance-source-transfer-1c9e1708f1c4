@@ -180,6 +180,8 @@ export const ROUTE_INVENTORY: RouteInventoryEntry[] = [
   { method: "POST", path: "/api/public/purchase-credits/capture-order", policy: "public-open", returnsSessionData: false, description: "Capture purchase order" },
   { method: "GET", path: "/api/public/reviews", policy: "public-open", returnsSessionData: false, description: "Get reviews" },
   { method: "POST", path: "/api/public/feedback", policy: "public-open", returnsSessionData: false, description: "Submit feedback" },
+  { method: "GET", path: "/api/admin/reviews", policy: "admin-only", returnsSessionData: false, description: "List review moderation queue" },
+  { method: "PATCH", path: "/api/admin/reviews/:id", policy: "admin-only", returnsSessionData: false, description: "Moderate review publication" },
   { method: "POST", path: "/api/public/sessions/:id/behavioral-events", policy: "public-open", returnsSessionData: false, description: "Post behavioral events" },
   { method: "GET", path: "/api/public/session-history", policy: "public-serialized", returnsSessionData: true, description: "Session history" },
   { method: "POST", path: "/api/public/check-results", policy: "public-serialized", returnsSessionData: true, description: "Check results" },

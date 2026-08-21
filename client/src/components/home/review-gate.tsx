@@ -3,6 +3,7 @@ import { Button } from "@/components/ui/button";
 import { CheckCircle2, Star, AlertCircle, Loader2, Gift } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { USE_CASE_OPTIONS, COMPARISON_OPTIONS, RECOMMEND_OPTIONS, RATING_CATEGORIES } from "@shared/constants";
+import { apiRequest } from "@/lib/queryClient";
 
 export { USE_CASE_OPTIONS, COMPARISON_OPTIONS, RECOMMEND_OPTIONS, RATING_CATEGORIES };
 
@@ -24,6 +25,7 @@ export function ReviewGate({ sessionId, accessToken, onSubmitted }: { sessionId:
   const setRating = (key: string, value: number) => setRatings(prev => ({ ...prev, [key]: value }));
 
   const handleSubmit = async () => {
+    if (!sessionId) return setValidationErr("This review needs an active analysis session.");
     if (!useCase) return setValidationErr("Please select a use case.");
     const missingRating = RATING_CATEGORIES.find(c => !ratings[c.key]);
     if (missingRating) return setValidationErr(`Please rate "${missingRating.label}".`);
@@ -33,17 +35,45 @@ export function ReviewGate({ sessionId, accessToken, onSubmitted }: { sessionId:
     setValidationErr(null);
     setLoading(true);
     try {
-      const answers = { useCase, ratings, usefulness: ratings.usefulness, finding: finding.trim(), comparison, recommend, extra: extra.trim() || null, bugReport: bugReport.trim() || null, contentFeedback: contentFeedback.trim() || null, featureRequest: featureRequest.trim() || null };
-      const feedbackRes = await fetch("/api/public/feedback", {
-        method: "POST",
-        credentials: "include",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ sessionId, rating: ratings.overall, comment: JSON.stringify(answers) }),
+      const review = {
+        useCase,
+        ratings,
+        finding: finding.trim(),
+        comparison,
+        recommend,
+        extra: extra.trim() || undefined,
+      };
+      const feedbackRes = await apiRequest("POST", "/api/public/feedback", {
+        sessionId,
+        rating: ratings.overall,
+        comment: JSON.stringify(review),
       });
-      if (!feedbackRes.ok) {
-        throw new Error("Failed to submit feedback");
-      }
       const feedbackData = await feedbackRes.json().catch(() => ({}));
+
+      const privateFeedback = [
+        { category: "bug_report", description: bugReport.trim() },
+        { category: "content_feedback", description: contentFeedback.trim() },
+        { category: "feature_request", description: featureRequest.trim() },
+      ].filter((item) => item.description.length > 0);
+
+      if (privateFeedback.length > 0) {
+        const submitted = await Promise.allSettled(
+          privateFeedback.map((item) => apiRequest("POST", "/api/public/report", {
+            sessionId,
+            category: item.category,
+            description: item.description,
+            pageUrl: window.location.pathname,
+          })),
+        );
+        if (submitted.some((result) => result.status === "rejected")) {
+          toast({
+            title: "Review saved, but some private feedback did not send",
+            description: "Please try submitting the private details again.",
+            variant: "destructive",
+          });
+        }
+      }
+
       if (feedbackData.rewardGranted) {
         toast({
           title: "Bonus Use Earned!",

@@ -801,7 +801,11 @@ export interface IStorage {
   deleteSessionSafely(sessionId: number, opts?: { preview?: boolean }): Promise<DeletionSummary>;
 
   submitFeedback(data: InsertFeedback): Promise<Feedback>;
-  listFeedback(): Promise<Feedback[]>;
+  listFeedback(filters?: { publicationStatus?: "pending" | "published" | "hidden" }): Promise<Feedback[]>;
+  updateFeedbackModeration(
+    id: number,
+    data: { publicationStatus: "pending" | "published" | "hidden"; moderatedAt: Date },
+  ): Promise<Feedback | undefined>;
 
   createUserReport(data: InsertUserReport): Promise<UserReport>;
   listUserReports(filters?: { status?: string; category?: string; limit?: number; offset?: number }): Promise<{ reports: UserReport[]; total: number }>;
@@ -4624,8 +4628,23 @@ export class DatabaseStorage implements IStorage {
     return created;
   }
 
-  async listFeedback(): Promise<Feedback[]> {
-    return await db.select().from(feedback).orderBy(desc(feedback.createdAt));
+  async listFeedback(filters: { publicationStatus?: "pending" | "published" | "hidden" } = {}): Promise<Feedback[]> {
+    const where = filters.publicationStatus
+      ? eq(feedback.publicationStatus, filters.publicationStatus)
+      : undefined;
+    return await db.select().from(feedback).where(where).orderBy(desc(feedback.createdAt));
+  }
+
+  async updateFeedbackModeration(
+    id: number,
+    data: { publicationStatus: "pending" | "published" | "hidden"; moderatedAt: Date },
+  ): Promise<Feedback | undefined> {
+    const [updated] = await db
+      .update(feedback)
+      .set(data)
+      .where(eq(feedback.id, id))
+      .returning();
+    return updated;
   }
 
   async createUserReport(data: InsertUserReport): Promise<UserReport> {

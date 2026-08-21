@@ -1,7 +1,7 @@
 import { Link, useLocation } from "wouter";
 import { 
   Activity, Play, Users, CheckCircle, DollarSign, Briefcase, 
-  Settings, Server, Wrench, ShieldAlert, BookOpen, MessageSquare, LogOut, ChevronLeft
+  Settings, Server, Wrench, ShieldAlert, BookOpen, MessageSquare, LogOut, ChevronLeft, Star
 } from "lucide-react";
 import { useAuth } from "@/lib/auth";
 
@@ -24,6 +24,8 @@ const navGroups: NavGroup[] = [
       { title: "Overview", url: "/admin", icon: Activity, exact: true },
       { title: "Runs", url: "/admin/sessions", icon: Play },
       { title: "People", url: "/admin/requests", icon: Users },
+      { title: "Reviews", url: "/admin/reviews", icon: Star },
+      { title: "Feedback", url: "/admin/feedback", icon: MessageSquare },
       { title: "Quality", url: "/admin/evaluation", icon: CheckCircle }, // Will route to evaluation or benchmarks
       { title: "Money", url: "/admin/billing", icon: DollarSign },
       { title: "Business", url: "/admin/ip-assessment", icon: Briefcase },

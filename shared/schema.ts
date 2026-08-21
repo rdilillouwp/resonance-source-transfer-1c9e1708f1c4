@@ -494,6 +494,8 @@ export const feedback = pgTable("feedback", {
   sessionId: integer("session_id").references(() => sessions.id, { onDelete: "cascade" }),
   rating: integer("rating").notNull(),
   comment: text("comment"),
+  publicationStatus: text("publication_status").notNull().default("pending"),
+  moderatedAt: timestamp("moderated_at"),
   createdAt: timestamp("created_at").defaultNow(),
 });
 

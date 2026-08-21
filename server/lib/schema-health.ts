@@ -151,6 +151,9 @@ const REQUIRED_TABLES = [
 
 // ─── Critical columns whose absence would break core runtime paths ─────────
 const REQUIRED_COLUMNS: ColumnCheck[] = [
+  // Public-review privacy boundary (migration 0105)
+  { table: "feedback", column: "publication_status" },
+  { table: "feedback", column: "moderated_at" },
   // Phase-aware display (Task #882)
   { table: "sessions", column: "display_mode" },
   { table: "sessions", column: "internal_execution_depth" },

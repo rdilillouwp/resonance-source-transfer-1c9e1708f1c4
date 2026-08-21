@@ -9,9 +9,16 @@ import { RATING_CATEGORIES } from "@shared/constants";
 
 interface ReviewRecord {
   id: number;
-  sessionId: number | null;
   rating: number;
-  comment: string | null;
+  review: {
+    useCase?: string;
+    ratings?: Record<string, number>;
+    finding?: string;
+    comparison?: string;
+    recommend?: string;
+    extra?: string;
+    comment?: string;
+  };
   createdAt: string;
 }
 
@@ -20,14 +27,7 @@ function ReviewsContent() {
     queryKey: ["/api/public/reviews"],
   });
 
-  const parsed = useMemo(() => reviews.map(r => {
-    try {
-      const answers = r.comment ? JSON.parse(r.comment) : null;
-      return { ...r, answers };
-    } catch {
-      return { ...r, answers: null };
-    }
-  }), [reviews]);
+  const parsed = useMemo(() => reviews, [reviews]);
 
   return (
     <div className="space-y-4">
@@ -70,28 +70,28 @@ function ReviewsContent() {
               </span>
             </div>
 
-            {r.answers ? (
+            {r.review ? (
               <div className="space-y-2.5">
                 <div className="flex items-center gap-2 flex-wrap">
-                  {r.answers.useCase && (
+                  {r.review.useCase && (
                     <span className="text-sm px-2 py-0.5 rounded" style={{ background: "rgba(45,212,216,0.10)", border: "1px solid rgba(45,212,216,0.20)", color: "rgba(45,212,216,0.70)" }}>
-                      {r.answers.useCase}
+                      {r.review.useCase}
                     </span>
                   )}
-                  {r.answers.recommend && (
+                  {r.review.recommend && (
                     <span className={`text-sm px-2 py-0.5 rounded border ${
-                      r.answers.recommend === "Absolutely" || r.answers.recommend === "Yes" ? "bg-[#2DD4D8]/10 border-[#2DD4D8]/25 text-[#2DD4D8]/70"
-                      : r.answers.recommend === "No" || r.answers.recommend === "Probably not" ? "bg-red-950/30 border-red-500/25 text-red-400/70"
+                      r.review.recommend === "Absolutely" || r.review.recommend === "Yes" ? "bg-[#2DD4D8]/10 border-[#2DD4D8]/25 text-[#2DD4D8]/70"
+                      : r.review.recommend === "No" || r.review.recommend === "Probably not" ? "bg-red-950/30 border-red-500/25 text-red-400/70"
                       : "bg-white/[0.03] border-white/10 text-muted-foreground"
                     }`}>
-                      Would recommend: {r.answers.recommend}
+                      Would recommend: {r.review.recommend}
                     </span>
                   )}
                 </div>
-                {r.answers.ratings && (
+                {r.review.ratings && (
                   <div className="flex flex-wrap gap-x-4 gap-y-1 text-sm" data-testid={`ratings-breakdown-${r.id}`}>
                     {RATING_CATEGORIES.map(cat => {
-                      const val = r.answers.ratings[cat.key];
+                      const val = r.review.ratings?.[cat.key];
                       if (val == null) return null;
                       return (
                         <div key={cat.key} className="flex items-center gap-1.5">
@@ -114,38 +114,20 @@ function ReviewsContent() {
                     })}
                   </div>
                 )}
-                {r.answers.finding && (
+                {r.review.finding && (
                   <div className="text-xs text-foreground/70 leading-relaxed pl-3 italic" style={{ borderLeft: "2px solid rgba(45,212,216,0.20)" }}>
-                    "{r.answers.finding}"
+                    "{r.review.finding}"
                   </div>
                 )}
-                {r.answers.comparison && (
+                {r.review.comparison && (
                   <div className="text-sm text-white/45">
-                    vs. standard AI: <span className="text-muted-foreground">{r.answers.comparison}</span>
+                    vs. standard AI: <span className="text-muted-foreground">{r.review.comparison}</span>
                   </div>
                 )}
-                {r.answers.bugReport && (
-                  <div className="text-[12px] text-muted-foreground leading-relaxed pl-3" style={{ borderLeft: "2px solid rgba(239,68,68,0.25)" }}>
-                    <span className="text-[10px] font-mono text-red-400/60 uppercase tracking-wider">Bug Report:</span>
-                    <div className="mt-0.5 text-muted-foreground">{r.answers.bugReport}</div>
-                  </div>
-                )}
-                {r.answers.contentFeedback && (
-                  <div className="text-[12px] text-muted-foreground leading-relaxed pl-3" style={{ borderLeft: "2px solid rgba(56,189,248,0.25)" }}>
-                    <span className="text-[10px] font-mono text-blue-400/60 uppercase tracking-wider">Content/System Feedback:</span>
-                    <div className="mt-0.5 text-muted-foreground">{r.answers.contentFeedback}</div>
-                  </div>
-                )}
-                {r.answers.featureRequest && (
-                  <div className="text-[12px] text-muted-foreground leading-relaxed pl-3" style={{ borderLeft: "2px solid rgba(34,197,94,0.25)" }}>
-                    <span className="text-[10px] font-mono text-green-400/60 uppercase tracking-wider">Feature Request:</span>
-                    <div className="mt-0.5 text-muted-foreground">{r.answers.featureRequest}</div>
-                  </div>
-                )}
+                {r.review.extra && <div className="text-xs text-muted-foreground leading-relaxed">{r.review.extra}</div>}
+                {r.review.comment && <div className="text-xs text-muted-foreground leading-relaxed">{r.review.comment}</div>}
               </div>
-            ) : (
-              r.comment && <div className="text-xs text-muted-foreground leading-relaxed">{r.comment}</div>
-            )}
+            ) : null}
           </div>
         ))}
       </div>

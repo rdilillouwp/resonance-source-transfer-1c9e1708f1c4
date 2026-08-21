@@ -489,6 +489,73 @@ function getClientIp(req: any): string {
   return forwarded?.split(",")[0]?.trim() || req.ip || "unknown";
 }
 
+export function isOwnedByUserSession(
+  session: { userSessionId: number | null },
+  userSession: { id: number } | null | undefined,
+): boolean {
+  return session.userSessionId !== null && session.userSessionId === userSession?.id;
+}
+
+const reviewContentSchema = z.object({
+  useCase: z.string().trim().min(1).max(120).optional(),
+  ratings: z.object({
+    accuracy: z.number().int().min(1).max(5).optional(),
+    depth: z.number().int().min(1).max(5).optional(),
+    usefulness: z.number().int().min(1).max(5).optional(),
+    clarity: z.number().int().min(1).max(5).optional(),
+    overall: z.number().int().min(1).max(5).optional(),
+  }).optional(),
+  finding: z.string().trim().min(1).max(2000).optional(),
+  comparison: z.string().trim().min(1).max(500).optional(),
+  recommend: z.string().trim().min(1).max(120).optional(),
+  extra: z.string().trim().min(1).max(2000).optional(),
+  comment: z.string().trim().min(1).max(2000).optional(),
+});
+
+type SafeReviewContent = z.infer<typeof reviewContentSchema>;
+
+function hasSafeReviewContent(content: SafeReviewContent): boolean {
+  return Object.values(content).some((value) => value !== undefined);
+}
+
+export function readSafeReviewContent(comment: string | null): SafeReviewContent | null {
+  const trimmed = comment?.trim();
+  if (!trimmed) return null;
+
+  try {
+    const parsed = reviewContentSchema.safeParse(JSON.parse(trimmed));
+    return parsed.success && hasSafeReviewContent(parsed.data) ? parsed.data : null;
+  } catch {
+    return { comment: trimmed.slice(0, 2000) };
+  }
+}
+
+export function serializePublishedReview(review: {
+  id: number;
+  rating: number;
+  comment: string | null;
+  createdAt: Date | null;
+  publicationStatus: string;
+}): { id: number; rating: number; review: SafeReviewContent; createdAt: Date | null } | null {
+  if (review.publicationStatus !== "published") return null;
+  const safeContent = readSafeReviewContent(review.comment);
+  return safeContent
+    ? { id: review.id, rating: review.rating, review: safeContent, createdAt: review.createdAt }
+    : null;
+}
+
+function readSubmittedReviewContent(comment: string): SafeReviewContent | null {
+  const trimmed = comment.trim();
+  if (!trimmed) return null;
+
+  try {
+    const parsed = reviewContentSchema.strict().safeParse(JSON.parse(trimmed));
+    return parsed.success && hasSafeReviewContent(parsed.data) ? parsed.data : null;
+  } catch {
+    return { comment: trimmed.slice(0, 2000) };
+  }
+}
+
 /**
  * Task #1202 Phase A — set the standard `Retry-After` + `X-RateLimit-*`
  * headers on every 429 / 403 emitted from the public anti-abuse gate.
@@ -13274,7 +13341,16 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
       const schema = z.object({
         sessionId: z.number().int().positive().optional().nullable(),
         inviteCode: z.string().max(100).optional().nullable(),
-        category: z.enum(["stuck", "wrong_result", "too_slow", "visual_bug", "other"]),
+        category: z.enum([
+          "stuck",
+          "wrong_result",
+          "too_slow",
+          "visual_bug",
+          "other",
+          "bug_report",
+          "content_feedback",
+          "feature_request",
+        ]),
         description: z.string().max(2000).optional().nullable(),
         sessionStatus: z.string().max(100).optional().nullable(),
         phaseIndex: z.number().int().min(0).optional().nullable(),
@@ -13283,6 +13359,22 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
       });
       const parsed = schema.safeParse(req.body);
       if (!parsed.success) return res.status(400).json({ error: "Invalid report data." });
+      const isPrivateFeedback = ["bug_report", "content_feedback", "feature_request"].includes(parsed.data.category);
+      if (isPrivateFeedback) {
+        if (!(await requireSessionToken(req, res))) return;
+        if (!parsed.data.sessionId) {
+          return res.status(400).json({ error: "Private feedback must be tied to one of your sessions." });
+        }
+
+        const token = getSessionToken(req) as string;
+        const userSession = await storage.getUserSessionByToken(token);
+        const session = await storage.getSession(parsed.data.sessionId);
+        const ownsSession = Boolean(session && isOwnedByUserSession(session, userSession));
+        if (!ownsSession) {
+          return res.status(403).json({ error: "You can only submit private feedback for your own sessions." });
+        }
+      }
+
       const priority = (parsed.data.sessionStatus === "failed" || parsed.data.sessionStatus === "hardlocked") ? "high" : "normal";
       const report = await storage.createUserReport({ ...parsed.data, priority });
       return res.status(201).json({ id: report.id });
@@ -13364,11 +13456,71 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
     });
   });
 
+  // --- ADMIN REVIEW MODERATION ---
+  app.get("/api/admin/reviews", async (req, res) => {
+    if (!(await requireAdminToken(req, res))) return;
+    try {
+      const reviews = await storage.listFeedback();
+      const safeReviews = reviews.map((review) => ({
+        id: review.id,
+        rating: review.rating,
+        review: readSafeReviewContent(review.comment),
+        publicationStatus: review.publicationStatus,
+        moderatedAt: review.moderatedAt,
+        createdAt: review.createdAt,
+      }));
+      return res.json(safeReviews);
+    } catch (err: unknown) {
+      logApiError(req, err, "admin-reviews-list");
+      return res.status(500).json({ error: "Internal server error." });
+    }
+  });
+
+  app.patch("/api/admin/reviews/:id", async (req, res) => {
+    if (!(await requireAdminToken(req, res))) return;
+    try {
+      const id = Number.parseInt(req.params.id, 10);
+      if (!Number.isInteger(id) || id <= 0) {
+        return res.status(400).json({ error: "Invalid review ID." });
+      }
+
+      const parsed = z.object({
+        publicationStatus: z.enum(["pending", "published", "hidden"]),
+      }).safeParse(req.body);
+      if (!parsed.success) {
+        return res.status(400).json({ error: "Invalid review moderation request." });
+      }
+
+      const updated = await storage.updateFeedbackModeration(id, {
+        publicationStatus: parsed.data.publicationStatus,
+        moderatedAt: new Date(),
+      });
+      if (!updated) {
+        return res.status(404).json({ error: "Review not found." });
+      }
+
+      return res.json({
+        id: updated.id,
+        rating: updated.rating,
+        review: readSafeReviewContent(updated.comment),
+        publicationStatus: updated.publicationStatus,
+        moderatedAt: updated.moderatedAt,
+        createdAt: updated.createdAt,
+      });
+    } catch (err: unknown) {
+      logApiError(req, err, "admin-reviews-moderate");
+      return res.status(500).json({ error: "Internal server error." });
+    }
+  });
+
   // --- PUBLIC REVIEWS ---
   app.get("/api/public/reviews", async (_req, res) => {
     try {
-      const reviews = await storage.listFeedback();
-      const sanitizedReviews = reviews.map(r => ({ rating: r.rating, comment: r.comment, createdAt: r.createdAt }));
+      const reviews = await storage.listFeedback({ publicationStatus: "published" });
+      const sanitizedReviews = reviews.flatMap((review) => {
+        const safeReview = serializePublishedReview(review);
+        return safeReview ? [safeReview] : [];
+      });
       res.json(sanitizedReviews);
     } catch (err: any) {
       console.error("[PUBLIC] Error fetching reviews:", err);
@@ -13387,24 +13539,43 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
         return res.status(429).json({ message: "Too many feedback submissions. Please wait before trying again." });
       }
 
-      const { sessionId, rating, comment } = req.body;
-      if (!rating || typeof rating !== "number" || rating < 1 || rating > 5) {
-        return res.status(400).json({ message: "Rating must be a number between 1 and 5" });
+      const parsed = z.object({
+        sessionId: z.number().int().positive(),
+        rating: z.number().int().min(1).max(5),
+        comment: z.string().trim().min(1).max(5000),
+      }).safeParse(req.body);
+      if (!parsed.success) {
+        return res.status(400).json({ message: "Invalid review submission." });
       }
-      const result = await storage.submitFeedback({ sessionId: sessionId ?? null, rating, comment: comment || null });
+
+      const safeReview = readSubmittedReviewContent(parsed.data.comment);
+      if (!safeReview) {
+        return res.status(400).json({ message: "Review content must contain only supported review fields." });
+      }
+
+      const token = getSessionToken(req) as string;
+      const userSession = await storage.getUserSessionByToken(token);
+      const feedbackSession = await storage.getSession(parsed.data.sessionId);
+      const ownsSession = Boolean(feedbackSession && isOwnedByUserSession(feedbackSession, userSession));
+      if (!ownsSession) {
+        return res.status(403).json({ message: "You can only review your own sessions." });
+      }
+
+      const result = await storage.submitFeedback({
+        sessionId: parsed.data.sessionId,
+        rating: parsed.data.rating,
+        comment: JSON.stringify(safeReview),
+      });
 
       let rewardGranted = false;
       try {
-        if (sessionId) {
-          const feedbackSession = await storage.getSession(sessionId);
-          if (feedbackSession?.inviteCodeId) {
-            const { grantReward } = await import("./lib/rewards");
-            const rewardResult = await grantReward(feedbackSession.inviteCodeId, "review", {
-              sessionId,
-              feedbackId: result.id,
-            });
-            rewardGranted = rewardResult.granted;
-          }
+        if (feedbackSession?.inviteCodeId) {
+          const { grantReward } = await import("./lib/rewards");
+          const rewardResult = await grantReward(feedbackSession.inviteCodeId, "review", {
+            sessionId: parsed.data.sessionId,
+            feedbackId: result.id,
+          });
+          rewardGranted = rewardResult.granted;
         }
       } catch (rewardErr) {
         console.error("[REWARDS] Failed to grant review reward:", rewardErr);
