@@ -5348,25 +5348,25 @@
   {
     "file": "server/routes.ts",
     "lines": [
-      3462
+      3549
     ],
     "authority": "not-applicable — deletes synthesizedOutput from the AI JSONB blob to clear stale synthesis state before a session resume; not the public answer delivery field",
     "classification": "not-applicable",
     "justification": "delete _cleanedAI.synthesizedOutput removes an internal AI blob field used for resume-state clearing per the collective-resume spec. The adaptiveIntelligence blob is not the public-answer delivery path; this is storage-layer housekeeping that prevents stale synthesis metadata from contaminating a resumed session.",
     "contexts": [
-      "}"
+      "delete _cleanedAI.synthesizedOutput;"
     ]
   },
   {
     "file": "server/routes.ts",
     "lines": [
-      3534
+      3550
     ],
     "authority": "not-applicable — deletes publicDecisionOutput from the AI JSONB blob to clear stale synthesis state before a session resume; not the public answer delivery field",
     "classification": "not-applicable",
     "justification": "delete _cleanedAI.publicDecisionOutput removes an internal AI blob field used for resume-state clearing per the collective-resume spec. The adaptiveIntelligence blob is not the public-answer delivery path; this is storage-layer housekeeping that prevents stale synthesis metadata from contaminating a resumed session.",
     "contexts": [
-      "resumeIndex = backIdx;"
+      "delete _cleanedAI.publicDecisionOutput;"
     ]
   },
   {
@@ -5878,13 +5878,13 @@
   {
     "file": "server/routes.ts",
     "lines": [
-      19351
+      19310
     ],
     "authority": "BASELINE-QUARANTINE-STATUS diagnostic",
     "classification": "not-applicable (log text, not an answer-field assignment)",
     "justification": "The scanner matched the text 'standardOutput=null' inside a console.warn diagnostic. This line does not assign, clear, replace, or delete standardOutput; the enclosing guard only returns a 409 quarantine response when an unclassified baseline is already absent.",
     "contexts": [
-      ".map(l => (l.details as Record<string, unknown>).phaseId as string)"
+      "console.warn(`[BASELINE-QUARANTINE-STATUS] Session ${sessionId}: refusing to serve — standardOutput=null with no acknowledged degradation marker (persistedBaselineSourceType=${persistedBaselineSourceType ?? \"null\"}, status=${session.status})`);"
     ]
   },
   {

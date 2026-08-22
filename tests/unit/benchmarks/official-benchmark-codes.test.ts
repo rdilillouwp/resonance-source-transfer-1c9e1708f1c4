@@ -18,6 +18,7 @@ import { describe, it, expect, vi, beforeAll } from "vitest";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import {
+  NATURALISTIC_BENCHMARK_CODES,
   seedOfficialBenchmarkCode,
   type BenchCodeStorage,
   type SeedBenchmarkCodeOpts,
@@ -240,5 +241,22 @@ describe(".replit benchmark-official-part1 workflow command", () => {
 
   it("skips predictive_validity stage", () => {
     expect(args).toContain("--skip-stages predictive_validity");
+  });
+});
+
+describe("naturalistic benchmark invite-code pool", () => {
+  it("defines one dedicated code for each of the five naturalistic tracks", () => {
+    expect(NATURALISTIC_BENCHMARK_CODES.map(({ code }) => code)).toEqual([
+      "BENCH-NAT1",
+      "BENCH-NAT2",
+      "BENCH-NAT3",
+      "BENCH-NAT4",
+      "BENCH-NAT5",
+    ]);
+  });
+
+  it("includes the naturalistic pool in server startup provisioning", () => {
+    const routes = fs.readFileSync(path.resolve("server/routes.ts"), "utf8");
+    expect(routes).toContain("...NATURALISTIC_BENCHMARK_CODES");
   });
 });

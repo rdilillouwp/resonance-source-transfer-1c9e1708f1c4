@@ -42,6 +42,14 @@ export interface SeedBenchmarkCodeOpts {
   expiresAt: Date;
 }
 
+export const NATURALISTIC_BENCHMARK_CODES = [
+  { code: "BENCH-NAT1", label: "Naturalistic benchmark — Human & Psychological Reasoning" },
+  { code: "BENCH-NAT2", label: "Naturalistic benchmark — Quantitative & Business Reasoning" },
+  { code: "BENCH-NAT3", label: "Naturalistic benchmark — Evidence & Causal Analysis" },
+  { code: "BENCH-NAT4", label: "Naturalistic benchmark — Diagnostic & Organizational Reasoning" },
+  { code: "BENCH-NAT5", label: "Naturalistic benchmark — Symbolic, Emotional & Integrated Reasoning" },
+] as const;
+
 /**
  * Idempotently ensures a single benchmark invite code exists in the database
  * with the given label and options.
