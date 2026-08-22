@@ -86,6 +86,13 @@ export type NaturalisticModelId =
   | "anthropic"
   | "gemini";
 
+export const NATURALISTIC_MODEL_IDS = [
+  "resonance",
+  "openai",
+  "anthropic",
+  "gemini",
+] as const satisfies readonly NaturalisticModelId[];
+
 export type NaturalisticExecutionClass =
   | "scorable_public"
   | "failed"

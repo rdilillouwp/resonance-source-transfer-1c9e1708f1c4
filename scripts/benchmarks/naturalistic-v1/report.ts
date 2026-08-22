@@ -12,8 +12,10 @@
 import * as fs from "fs";
 import * as path from "path";
 import { contractHash, getNaturalisticFixture } from "./contracts";
+import { validateNaturalisticJudgeResult } from "./scorer";
 import {
   NATURALISTIC_FIXTURES_VERSION,
+  NATURALISTIC_MODEL_IDS,
   NATURALISTIC_SCORING_PROTOCOL_VERSION,
   NATURALISTIC_TRACKS,
   NATURALISTIC_TRACK_LABELS,
@@ -103,7 +105,20 @@ function mean(values: readonly number[]): number | null {
 export function validateNaturalisticScoreArtifacts(scores: readonly NaturalisticScoreArtifact[]): string[] {
   const errors: string[] = [];
   const cells = new Set<string>();
+  const validModels = new Set<string>(NATURALISTIC_MODEL_IDS);
+  const validStatuses = new Set<NaturalisticScoreArtifact["status"]>([
+    "scored",
+    "unscored",
+    "judge_error",
+    "invalid_provenance",
+  ]);
   for (const score of scores) {
+    if (!score || typeof score !== "object") {
+      errors.push("score artifact must be a JSON object");
+      continue;
+    }
+    if (!validModels.has(score.model)) errors.push(`${String(score.model)} references a non-naturalistic model`);
+    if (!validStatuses.has(score.status)) errors.push(`${String(score.model)}:${String(score.fixtureId)} has an invalid score status`);
     const cell = `${score.model}:${score.fixtureId}`;
     if (cells.has(cell)) errors.push(`duplicate model/fixture score cell: ${cell}`);
     cells.add(cell);
@@ -128,6 +143,19 @@ export function validateNaturalisticScoreArtifacts(scores: readonly Naturalistic
       if (!score.judgeResult || !score.judgeModel || !score.outputHash) {
         errors.push(`${cell} is marked scored but lacks judge/provenance data`);
       }
+      if (score.outputHash && !/^[a-f0-9]{64}$/.test(score.outputHash)) {
+        errors.push(`${cell} has an invalid output hash`);
+      }
+      if (score.judgeResult) {
+        try {
+          const fixture = getNaturalisticFixture(score.fixtureId);
+          errors.push(...validateNaturalisticJudgeResult(fixture, score.judgeResult).map((error) => `${cell}: ${error}`));
+        } catch {
+          // The fixture-reference error is reported by the validation above.
+        }
+      }
+    } else if (score.score !== 0) {
+      errors.push(`${cell} must have score 0 when it is not scored`);
     }
   }
   return errors;

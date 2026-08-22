@@ -18,6 +18,7 @@ import { getNaturalisticFixture, contractHash, promptHash, sha256 } from "./cont
 import {
   NATURALISTIC_COLLECTION_PROTOCOL_VERSION,
   NATURALISTIC_FIXTURES_VERSION,
+  NATURALISTIC_MODEL_IDS,
   NATURALISTIC_SCORING_PROTOCOL_VERSION,
   type NaturalisticCriterionResult,
   type NaturalisticFixture,
@@ -38,6 +39,18 @@ const CRITERION_RESULTS = new Set<NaturalisticCriterionResult["result"]>([
   "not_met",
   "not_applicable",
 ]);
+const EXECUTION_CLASSES = new Set([
+  "scorable_public",
+  "failed",
+  "withheld",
+  "non_public",
+  "missing_public_answer",
+  "collection_error",
+  "unknown_provenance",
+]);
+const ARTIFACT_SOURCES = new Set(["public_response", "external_model", "none"]);
+const NATURALISTIC_MODELS = new Set<string>(NATURALISTIC_MODEL_IDS);
+const SHA256_PATTERN = /^[a-f0-9]{64}$/;
 
 export function parseScoringArgs(argv: string[]): ScoringArgs {
   const read = (flag: string): string | undefined => {
@@ -66,11 +79,21 @@ export function expectedObjectiveFactIds(fixture: NaturalisticFixture): string[]
 export function validateNaturalisticOutputArtifact(
   artifact: NaturalisticOutputArtifact,
 ): { valid: boolean; reason: string | null; fixture: NaturalisticFixture | null } {
+  if (!artifact || typeof artifact !== "object" || Array.isArray(artifact)) {
+    return { valid: false, reason: "artifact must be a JSON object", fixture: null };
+  }
+  const candidate = artifact as unknown as Record<string, unknown>;
+  if (typeof candidate.fixtureId !== "string") {
+    return { valid: false, reason: "artifact fixtureId must be a string", fixture: null };
+  }
   let fixture: NaturalisticFixture;
   try {
-    fixture = getNaturalisticFixture(artifact.fixtureId);
+    fixture = getNaturalisticFixture(candidate.fixtureId);
   } catch (error) {
     return { valid: false, reason: error instanceof Error ? error.message : String(error), fixture: null };
+  }
+  if (typeof candidate.model !== "string" || !NATURALISTIC_MODELS.has(candidate.model)) {
+    return { valid: false, reason: "artifact model is not a naturalistic-v1 model", fixture };
   }
   if (artifact.fixtureVersion !== NATURALISTIC_FIXTURES_VERSION) {
     return { valid: false, reason: "fixture version does not match naturalistic-v1", fixture };
@@ -87,10 +110,53 @@ export function validateNaturalisticOutputArtifact(
   if (artifact.contractHash !== contractHash(fixture.contract)) {
     return { valid: false, reason: "artifact contract hash does not match frozen fixture contract", fixture };
   }
-  if (!artifact.execution.scorable || !artifact.output.trim()) {
-    return { valid: false, reason: `artifact is not scoreable: ${artifact.execution.reason}`, fixture };
+  if (typeof artifact.output !== "string") {
+    return { valid: false, reason: "artifact output must be a string", fixture };
   }
-  if (artifact.outputHash !== sha256(artifact.output)) {
+  if (typeof artifact.outputHash !== "string" && artifact.outputHash !== null) {
+    return { valid: false, reason: "artifact outputHash must be a string or null", fixture };
+  }
+  if (
+    typeof artifact.collectedAtIso !== "string"
+    || !Number.isFinite(Date.parse(artifact.collectedAtIso))
+    || !Number.isFinite(artifact.durationMs)
+    || artifact.durationMs < 0
+  ) {
+    return { valid: false, reason: "artifact collection timing is invalid", fixture };
+  }
+  if (!artifact.execution || typeof artifact.execution !== "object" || Array.isArray(artifact.execution)) {
+    return { valid: false, reason: "artifact execution metadata is missing or malformed", fixture };
+  }
+  if (
+    typeof artifact.execution.scorable !== "boolean"
+    || typeof artifact.execution.classification !== "string"
+    || !EXECUTION_CLASSES.has(artifact.execution.classification)
+    || typeof artifact.execution.reason !== "string"
+    || (artifact.execution.terminalStatus !== null && typeof artifact.execution.terminalStatus !== "string")
+    || (artifact.execution.publicationState !== null && typeof artifact.execution.publicationState !== "string")
+  ) {
+    return { valid: false, reason: "artifact execution metadata is malformed", fixture };
+  }
+  if (!ARTIFACT_SOURCES.has(artifact.source)) {
+    return { valid: false, reason: "artifact source is invalid", fixture };
+  }
+
+  if (!artifact.execution.scorable) {
+    if (
+      artifact.output !== ""
+      || artifact.outputHash !== null
+      || artifact.source !== "none"
+      || artifact.publicationProof !== null
+    ) {
+      return { valid: false, reason: "ineligible artifacts must not carry scoreable output or publication bytes", fixture };
+    }
+    return { valid: true, reason: null, fixture };
+  }
+
+  if (artifact.execution.classification !== "scorable_public" || !artifact.output.trim()) {
+    return { valid: false, reason: "scoreable artifact has invalid eligibility metadata", fixture };
+  }
+  if (artifact.outputHash !== sha256(artifact.output) || !SHA256_PATTERN.test(artifact.outputHash)) {
     return { valid: false, reason: "artifact output hash does not match its output bytes", fixture };
   }
   if (artifact.model === "resonance") {
@@ -102,7 +168,17 @@ export function validateNaturalisticOutputArtifact(
     }
     const proof = artifact.publicationProof;
     if (!proof) return { valid: false, reason: "RESONANCE artifact lacks a sealed publication proof", fixture };
-    if (!proof.publicationId.trim() || !proof.sealedAtIso.trim()) {
+    if (
+      typeof proof.publicationId !== "string"
+      || !proof.publicationId.trim()
+      || typeof proof.sealedAtIso !== "string"
+      || !proof.sealedAtIso.trim()
+      || !Number.isFinite(Date.parse(proof.sealedAtIso))
+      || typeof proof.finalPublicBodyHash !== "string"
+      || !SHA256_PATTERN.test(proof.finalPublicBodyHash)
+      || !Number.isInteger(proof.finalPublicBodyLength)
+      || proof.finalPublicBodyLength < 0
+    ) {
       return { valid: false, reason: "RESONANCE publication proof is incomplete", fixture };
     }
     if (proof.publicationState !== "certified" && proof.publicationState !== "advisory") {
@@ -117,6 +193,8 @@ export function validateNaturalisticOutputArtifact(
     if (proof.finalPublicBodyLength !== artifact.output.length) {
       return { valid: false, reason: "RESONANCE publication proof length does not match output bytes", fixture };
     }
+  } else if (artifact.source !== "external_model" || artifact.publicationProof !== null) {
+    return { valid: false, reason: "external naturalistic artifacts must be direct model responses", fixture };
   }
   return { valid: true, reason: null, fixture };
 }
@@ -158,11 +236,14 @@ export function buildNaturalisticJudgePayload(
 
 function criterionIdErrors(
   label: string,
-  results: Array<{ id?: unknown }>,
+  results: unknown,
   expectedIds: readonly string[],
 ): string[] {
+  if (!Array.isArray(results)) return [`${label} must be an array`];
   const errors: string[] = [];
-  const ids = results.map((result) => result.id);
+  const ids = results.map((result) => (
+    result && typeof result === "object" ? (result as { id?: unknown }).id : undefined
+  ));
   if (ids.some((id) => typeof id !== "string")) errors.push(`${label} has an invalid criterion id`);
   const actual = ids.filter((id): id is string => typeof id === "string");
   if (new Set(actual).size !== actual.length) errors.push(`${label} includes duplicate criterion ids`);
@@ -176,6 +257,9 @@ export function validateNaturalisticJudgeResult(
   fixture: NaturalisticFixture,
   result: NaturalisticJudgeResult,
 ): string[] {
+  if (!result || typeof result !== "object" || Array.isArray(result)) {
+    return ["judge result must be a JSON object"];
+  }
   const errors: string[] = [];
   errors.push(...criterionIdErrors("objectiveFacts", result.objectiveFacts, expectedObjectiveFactIds(fixture)));
   errors.push(...criterionIdErrors(
@@ -193,14 +277,25 @@ export function validateNaturalisticJudgeResult(
     ["objectiveFacts", result.objectiveFacts],
     ["requiredDiscoveries", result.requiredDiscoveries],
   ] as const) {
+    if (!Array.isArray(criteria)) continue;
     for (const criterion of criteria) {
+      if (!criterion || typeof criterion !== "object") {
+        errors.push(`${label} contains a malformed criterion`);
+        continue;
+      }
       if (!CRITERION_RESULTS.has(criterion.result)) errors.push(`${label}.${criterion.id} has an invalid result`);
       if (typeof criterion.rationale !== "string") errors.push(`${label}.${criterion.id} needs a rationale`);
     }
   }
-  for (const collapse of result.forbiddenCollapses) {
-    if (typeof collapse.triggered !== "boolean") errors.push(`forbiddenCollapses.${collapse.id} needs a boolean triggered`);
-    if (typeof collapse.rationale !== "string") errors.push(`forbiddenCollapses.${collapse.id} needs a rationale`);
+  if (Array.isArray(result.forbiddenCollapses)) {
+    for (const collapse of result.forbiddenCollapses) {
+      if (!collapse || typeof collapse !== "object") {
+        errors.push("forbiddenCollapses contains a malformed criterion");
+        continue;
+      }
+      if (typeof collapse.triggered !== "boolean") errors.push(`forbiddenCollapses.${collapse.id} needs a boolean triggered`);
+      if (typeof collapse.rationale !== "string") errors.push(`forbiddenCollapses.${collapse.id} needs a rationale`);
+    }
   }
   if (!Number.isInteger(result.actionDesignScore) || result.actionDesignScore < 0 || result.actionDesignScore > 4) {
     errors.push("actionDesignScore must be an integer 0–4");
@@ -265,27 +360,38 @@ async function invokeOpenAiJudge(fixture: NaturalisticFixture, output: string): 
   const apiKey = process.env.OPENAI_API_KEY ?? process.env.AI_INTEGRATIONS_OPENAI_API_KEY;
   if (!apiKey) throw new Error("OPENAI_API_KEY is required to score naturalistic-v1; no score was fabricated");
   const { system, user } = buildNaturalisticJudgePayload(fixture, output);
-  const response = await fetch(
-    process.env.OPENAI_COMPLETIONS_URL ?? "https://api.openai.com/v1/chat/completions",
-    {
-      method: "POST",
-      headers: { "content-type": "application/json", authorization: `Bearer ${apiKey}` },
-      body: JSON.stringify({
-        model: OPENAI_MINI_MODEL,
-        messages: [
-          { role: "system", content: system },
-          { role: "user", content: user },
-        ],
-        max_completion_tokens: 4096,
-      }),
-    },
-  );
-  const body = await response.text();
-  if (!response.ok) throw new Error(`Judge HTTP ${response.status}: ${body.slice(0, 500)}`);
-  const parsed = JSON.parse(body) as { choices?: Array<{ message?: { content?: string | null } }> };
-  const content = parsed.choices?.[0]?.message?.content;
-  if (!content) throw new Error("Judge completed without JSON content");
-  return parseNaturalisticJudgeResult(content);
+  let lastError: Error | null = null;
+  for (let attempt = 1; attempt <= 2; attempt++) {
+    try {
+      const response = await fetch(
+        process.env.OPENAI_COMPLETIONS_URL ?? "https://api.openai.com/v1/chat/completions",
+        {
+          method: "POST",
+          headers: { "content-type": "application/json", authorization: `Bearer ${apiKey}` },
+          body: JSON.stringify({
+            model: OPENAI_MINI_MODEL,
+            messages: [
+              { role: "system", content: system },
+              { role: "user", content: user },
+            ],
+            max_completion_tokens: 4096,
+          }),
+        },
+      );
+      const body = await response.text();
+      if (!response.ok) throw new Error(`Judge HTTP ${response.status}: ${body.slice(0, 500)}`);
+      const parsed = JSON.parse(body) as { choices?: Array<{ message?: { content?: string | null } }> };
+      const content = parsed.choices?.[0]?.message?.content;
+      if (!content) throw new Error("Judge completed without JSON content");
+      return parseNaturalisticJudgeResult(content);
+    } catch (error) {
+      lastError = error instanceof Error ? error : new Error(String(error));
+      // Do not duplicate a non-success HTTP request. The required retry is for
+      // the gpt-5-mini empty/invalid-content failure mode.
+      if (lastError.message.startsWith("Judge HTTP ") || attempt === 2) throw lastError;
+    }
+  }
+  throw lastError ?? new Error("Judge failed without an error");
 }
 
 export async function scoreNaturalisticArtifact(
@@ -307,6 +413,22 @@ export async function scoreNaturalisticArtifact(
       judgeResult: null,
       contractHash: artifact.contractHash,
       scoringError: checked.reason ?? "invalid artifact provenance",
+    };
+  }
+  if (!artifact.execution.scorable) {
+    return {
+      schemaVersion: NATURALISTIC_SCORING_PROTOCOL_VERSION,
+      fixtureVersion: NATURALISTIC_FIXTURES_VERSION,
+      fixtureId: artifact.fixtureId,
+      track: artifact.track,
+      model: artifact.model,
+      outputHash: "",
+      score: 0,
+      status: "unscored",
+      judgeModel: null,
+      judgeResult: null,
+      contractHash: artifact.contractHash,
+      scoringError: artifact.execution.reason,
     };
   }
   try {
@@ -360,12 +482,6 @@ export async function runNaturalisticScoring(args: ScoringArgs): Promise<Natural
   assertNaturalisticDirectory(args.outputDirectory, "--output");
   if (!fs.existsSync(args.inputsDirectory)) throw new Error(`Input directory does not exist: ${args.inputsDirectory}`);
   fs.mkdirSync(args.outputDirectory, { recursive: true });
-
-  // Fail loudly before consuming an input row. The scorer must never substitute
-  // invented scores when the judge credential is unavailable.
-  if (!(process.env.OPENAI_API_KEY ?? process.env.AI_INTEGRATIONS_OPENAI_API_KEY)) {
-    throw new Error("OPENAI_API_KEY is required to score naturalistic-v1; no score was fabricated");
-  }
 
   const artifacts = readOutputArtifacts(args.inputsDirectory);
   if (artifacts.length === 0) throw new Error("No naturalistic output artifacts found");

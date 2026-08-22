@@ -35,8 +35,10 @@ import { NATURALISTIC_FIXTURES } from "./fixtures";
 import {
   assertValidNaturalisticFixtures,
   buildResonanceRunPayload,
+  contractHash,
   getNaturalisticFixture,
   inviteCodeForFixture,
+  promptHash,
   sha256,
 } from "./contracts";
 import {
@@ -51,6 +53,7 @@ import {
   GEMINI_DEFAULT_MODEL,
   OPENAI_DEFAULT_MODEL,
 } from "../../../server/lib/runtime/providers/model-defaults";
+import { validateNaturalisticOutputArtifact } from "./scorer";
 
 const ALL_MODELS: readonly NaturalisticModelId[] = [
   "resonance",
@@ -164,6 +167,17 @@ function getPublication(body: Record<string, unknown>): { content?: string | nul
   if (!publication || typeof publication !== "object" || Array.isArray(publication)) return null;
   const content = (publication as Record<string, unknown>).content;
   return { content: typeof content === "string" ? content : null };
+}
+
+function getPublicationId(body: Record<string, unknown>): string | null {
+  const publication = body.publication;
+  if (!publication || typeof publication !== "object" || Array.isArray(publication)) return null;
+  const publicationId = (publication as Record<string, unknown>).publicationId;
+  return typeof publicationId === "string" && publicationId.trim()
+    ? publicationId
+    : typeof publicationId === "number" && Number.isFinite(publicationId)
+      ? String(publicationId)
+      : null;
 }
 
 function getNonEmptyString(record: Record<string, unknown>, key: string): string | null {
@@ -308,6 +322,10 @@ async function collectResonance(
           sessionId,
           delivery.output,
         );
+        const publicPublicationId = getPublicationId(publicPayload);
+        if (!publicPublicationId || publicPublicationId !== publicationProof.publicationId) {
+          throw new Error("public-response publication id does not match the sealed output-provenance record");
+        }
         return buildNaturalisticArtifact({
           fixture,
           model: "resonance",
@@ -454,11 +472,45 @@ function outputPath(outputDirectory: string, model: NaturalisticModelId, fixture
   return path.join(outputDirectory, `${model}--${fixture.id}.json`);
 }
 
-function readExistingArtifact(filePath: string): NaturalisticOutputArtifact | null {
+function readExistingArtifact(filePath: string): NaturalisticOutputArtifact {
   try {
     return JSON.parse(fs.readFileSync(filePath, "utf8")) as NaturalisticOutputArtifact;
-  } catch {
-    return null;
+  } catch (error) {
+    throw new Error(
+      `Existing artifact ${filePath} could not be parsed as JSON; use --overwrite only when recollection is intentional`,
+      { cause: error },
+    );
+  }
+}
+
+function assertReusableArtifact(
+  artifact: NaturalisticOutputArtifact,
+  fixture: NaturalisticFixture,
+  model: NaturalisticModelId,
+): void {
+  const expected = {
+    fixtureId: fixture.id,
+    track: fixture.track,
+    model,
+    fixtureVersion: NATURALISTIC_FIXTURES_VERSION,
+    schemaVersion: NATURALISTIC_COLLECTION_PROTOCOL_VERSION,
+    promptHash: promptHash(fixture),
+    contractHash: contractHash(fixture.contract),
+  };
+  for (const [key, value] of Object.entries(expected)) {
+    if ((artifact as unknown as Record<string, unknown>)[key] !== value) {
+      throw new Error(
+        `Existing artifact ${model}/${fixture.id} is not a matching naturalistic-v1 artifact (${key} mismatch); ` +
+        "use --overwrite only when recollection is intentional",
+      );
+    }
+  }
+  const validation = validateNaturalisticOutputArtifact(artifact);
+  if (!validation.valid) {
+    throw new Error(
+      `Existing artifact ${model}/${fixture.id} failed naturalistic provenance validation: ${validation.reason}; ` +
+      "use --overwrite only when recollection is intentional",
+    );
   }
 }
 
@@ -493,8 +545,10 @@ export async function runNaturalisticCollection(args: CollectionArgs): Promise<N
   for (const fixture of fixtures) {
     for (const model of args.models) {
       const filePath = outputPath(args.outputDirectory, model, fixture);
-      const existing = !args.overwrite && fs.existsSync(filePath) ? readExistingArtifact(filePath) : null;
-      if (existing) {
+      const hasExistingArtifact = !args.overwrite && fs.existsSync(filePath);
+      if (hasExistingArtifact) {
+        const existing = readExistingArtifact(filePath);
+        assertReusableArtifact(existing, fixture, model);
         manifest.cells.push({
           fixtureId: fixture.id,
           track: fixture.track,
@@ -507,7 +561,7 @@ export async function runNaturalisticCollection(args: CollectionArgs): Promise<N
         continue;
       }
       const artifact = model === "resonance"
-        ? await collectResonance(fixture, inviteCodeForFixture(fixture), args.baseUrl)
+        ? await collectResonance(fixture, inviteCodesByTrack[fixture.track], args.baseUrl)
         : await collectExternalModel(fixture, model);
       fs.writeFileSync(filePath, JSON.stringify(artifact, null, 2));
       manifest.cells.push({

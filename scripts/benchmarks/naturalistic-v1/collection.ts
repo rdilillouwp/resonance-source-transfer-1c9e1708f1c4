@@ -63,6 +63,20 @@ export function resolveNaturalisticPublicDelivery(
   nextMissingPublicationPolls: number;
 } {
   const status = typeof poll.status === "string" ? poll.status : null;
+  if (!isTerminalSessionStatus(status)) {
+    return {
+      output: "",
+      source: "none",
+      execution: {
+        classification: "non_public",
+        scorable: false,
+        reason: "public publication was checked before the session reached a terminal status",
+        terminalStatus: status,
+        publicationState: poll.publicationState ?? null,
+      },
+      nextMissingPublicationPolls: missingPublicationPolls,
+    };
+  }
   const decision = assessBenchmarkPublicationAuthority(
     {
       publicationState: poll.publicationState ?? null,
@@ -169,7 +183,7 @@ export function buildNaturalisticArtifact(input: {
     durationMs: input.durationMs,
     execution: input.execution,
     source: input.execution.scorable ? input.source : "none",
-    publicationProof: input.publicationProof ?? null,
+    publicationProof: input.execution.scorable ? input.publicationProof ?? null : null,
     ...(input.sessionId === undefined ? {} : { sessionId: input.sessionId }),
     ...(input.inviteCode === undefined ? {} : { inviteCode: input.inviteCode }),
     ...(input.error === undefined ? {} : { error: input.error }),

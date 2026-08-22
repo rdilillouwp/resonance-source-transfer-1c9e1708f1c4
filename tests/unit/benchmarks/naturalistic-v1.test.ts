@@ -1,3 +1,6 @@
+import * as fs from "fs";
+import * as os from "os";
+import * as path from "path";
 import { describe, expect, it } from "vitest";
 import { NATURALISTIC_FIXTURES } from "../../../scripts/benchmarks/naturalistic-v1/fixtures";
 import {
@@ -13,12 +16,14 @@ import {
   resolveNaturalisticPublicDelivery,
 } from "../../../scripts/benchmarks/naturalistic-v1/collection";
 import {
+  runNaturalisticCollection,
   selectNaturalisticFixtures,
   validateNaturalisticInvitePool,
 } from "../../../scripts/benchmarks/naturalistic-v1/collect-naturalistic-v1";
 import {
   calculateNaturalisticScore,
   scoreNaturalisticArtifact,
+  validateNaturalisticJudgeResult,
   validateNaturalisticOutputArtifact,
 } from "../../../scripts/benchmarks/naturalistic-v1/scorer";
 import { buildNaturalisticReport } from "../../../scripts/benchmarks/naturalistic-v1/report";
@@ -60,6 +65,27 @@ function sealedProof(output: string) {
     finalPublicBodyLength: output.length,
     sealedAtIso: "2026-08-21T00:00:00.000Z",
   };
+}
+
+function makeNaturalisticOutputDirectory(): string {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "naturalistic-reuse-"));
+  const outputDirectory = path.join(root, "naturalistic-v1", "outputs");
+  fs.mkdirSync(outputDirectory, { recursive: true });
+  return outputDirectory;
+}
+
+async function expectExistingArtifactRejection(
+  outputDirectory: string,
+  expectedMessage: RegExp,
+): Promise<void> {
+  await expect(runNaturalisticCollection({
+    outputDirectory,
+    baseUrl: "https://example.invalid",
+    models: ["openai"],
+    fixtureIds: [NATURALISTIC_FIXTURES[0].id],
+    inviteCodes: [],
+    overwrite: false,
+  })).rejects.toThrow(expectedMessage);
 }
 
 describe("naturalistic-v1 fixture contract", () => {
@@ -129,6 +155,62 @@ describe("naturalistic-v1 public-output authority", () => {
       publicResponse: { answer: "Raw or non-authoritative answer must not score." },
     }, 4, 5);
     expect(rawFallbackOnly.execution.scorable).toBe(false);
+
+    const premature = resolveNaturalisticPublicDelivery({
+      status: "in_progress",
+      publicationState: "advisory",
+      publication: { content: "This must not score yet." },
+    });
+    expect(premature.execution).toMatchObject({ classification: "non_public", scorable: false });
+  });
+});
+
+describe("naturalistic-v1 collection reuse", () => {
+  it("fails closed and preserves an existing corrupt artifact instead of recollecting it", async () => {
+    const outputDirectory = makeNaturalisticOutputDirectory();
+    const fixture = NATURALISTIC_FIXTURES[0];
+    const artifactPath = path.join(outputDirectory, `openai--${fixture.id}.json`);
+    const corrupt = "{ this is not JSON";
+    fs.writeFileSync(artifactPath, corrupt);
+
+    try {
+      await expectExistingArtifactRejection(outputDirectory, /could not be parsed as JSON/);
+      expect(fs.readFileSync(artifactPath, "utf8")).toBe(corrupt);
+    } finally {
+      fs.rmSync(path.dirname(path.dirname(outputDirectory)), { recursive: true, force: true });
+    }
+  });
+
+  it("fails closed and preserves a structurally invalid existing artifact instead of recollecting it", async () => {
+    const outputDirectory = makeNaturalisticOutputDirectory();
+    const fixture = NATURALISTIC_FIXTURES[0];
+    const artifactPath = path.join(outputDirectory, `openai--${fixture.id}.json`);
+    const invalid = {
+      ...buildNaturalisticArtifact({
+        fixture,
+        model: "openai",
+        output: "Existing direct model answer.",
+        durationMs: 1,
+        source: "external_model",
+        execution: {
+          classification: "scorable_public",
+          scorable: true,
+          reason: "external direct response",
+          terminalStatus: null,
+          publicationState: "external",
+        },
+      }),
+      source: "none",
+    };
+    const serialized = JSON.stringify(invalid);
+    fs.writeFileSync(artifactPath, serialized);
+
+    try {
+      await expectExistingArtifactRejection(outputDirectory, /failed naturalistic provenance validation/);
+      expect(fs.readFileSync(artifactPath, "utf8")).toBe(serialized);
+    } finally {
+      fs.rmSync(path.dirname(path.dirname(outputDirectory)), { recursive: true, force: true });
+    }
   });
 });
 
@@ -166,6 +248,73 @@ describe("naturalistic-v1 scoring", () => {
     expect(score.status).toBe("invalid_provenance");
   });
 
+  it("records valid ineligible artifacts as unscored without invoking a judge", async () => {
+    const artifact = buildNaturalisticArtifact({
+      fixture,
+      model: "resonance",
+      output: "",
+      durationMs: 1,
+      source: "none",
+      execution: {
+        classification: "withheld",
+        scorable: false,
+        reason: "no safe public answer",
+        terminalStatus: "hardlocked",
+        publicationState: "withheld",
+      },
+    });
+    expect(validateNaturalisticOutputArtifact(artifact)).toMatchObject({ valid: true });
+    let invoked = false;
+    const score = await scoreNaturalisticArtifact(artifact, async () => {
+      invoked = true;
+      return passingJudgeResult(fixture);
+    });
+    expect(score).toMatchObject({ status: "unscored", score: 0 });
+    expect(invoked).toBe(false);
+  });
+
+  it("rejects malformed runtime artifacts and control-shaped model identifiers", () => {
+    const artifact = buildNaturalisticArtifact({
+      fixture,
+      model: "resonance",
+      output: "",
+      durationMs: 1,
+      source: "none",
+      execution: {
+        classification: "collection_error",
+        scorable: false,
+        reason: "provider unavailable",
+        terminalStatus: null,
+        publicationState: null,
+      },
+    });
+    const malformed = { ...artifact, execution: undefined };
+    expect(validateNaturalisticOutputArtifact(malformed as never).valid).toBe(false);
+    const controlShaped = { ...artifact, model: "control-v1" };
+    expect(validateNaturalisticOutputArtifact(controlShaped as never).valid).toBe(false);
+  });
+
+  it("returns validation errors instead of throwing for malformed judge JSON", () => {
+    expect(() => validateNaturalisticJudgeResult(fixture, {
+      objectiveFacts: undefined,
+      requiredDiscoveries: [],
+      forbiddenCollapses: [],
+      actionDesignScore: 0,
+      uncertaintyCalibrationScore: 0,
+      failureConditionsTriggered: [],
+      overallRationale: "",
+    } as never)).not.toThrow();
+    expect(validateNaturalisticJudgeResult(fixture, {
+      objectiveFacts: undefined,
+      requiredDiscoveries: [],
+      forbiddenCollapses: [],
+      actionDesignScore: 0,
+      uncertaintyCalibrationScore: 0,
+      failureConditionsTriggered: [],
+      overallRationale: "",
+    } as never)).toContain("objectiveFacts must be an array");
+  });
+
   it("reports scored and unscored records without treating them as comparable control evidence", () => {
     const scored: NaturalisticScoreArtifact = {
       schemaVersion: "1.0.0",
@@ -173,7 +322,7 @@ describe("naturalistic-v1 scoring", () => {
       fixtureId: fixture.id,
       track: fixture.track,
       model: "resonance",
-      outputHash: "hash",
+      outputHash: sha256("scored output"),
       score: 88,
       status: "scored",
       judgeModel: "test-judge",
@@ -199,5 +348,8 @@ describe("naturalistic-v1 scoring", () => {
 
     const mismatchedContract = { ...unscored, contractHash: "wrong-hash" };
     expect(() => buildNaturalisticReport([scored, mismatchedContract])).toThrow(/contract hash/);
+
+    const mixedControlRecord = { ...scored, model: "control-v1" };
+    expect(() => buildNaturalisticReport([mixedControlRecord as never])).toThrow(/non-naturalistic model/);
   });
 });
