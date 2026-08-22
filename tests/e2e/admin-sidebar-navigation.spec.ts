@@ -72,8 +72,18 @@ test.describe("Admin sidebar navigation", () => {
     const backToApp = page.getByRole("link", { name: "Back to App", exact: true });
     await expect(backToApp).toHaveAttribute("href", "/");
 
+    const tokenInfoResponses: number[] = [];
+    page.on("response", (response) => {
+      if (new URL(response.url()).pathname === "/api/public/token-info") {
+        tokenInfoResponses.push(response.status());
+      }
+    });
+
     await backToApp.click();
     await page.waitForURL((url) => url.pathname === "/", { timeout: 15_000 });
     await expect(page).not.toHaveURL(/\/admin(?:\/|$)/);
+    await expect.poll(() => tokenInfoResponses.length).toBeGreaterThan(0);
+    expect(tokenInfoResponses).toEqual(expect.arrayContaining([200]));
+    expect(tokenInfoResponses.every((status) => status < 400)).toBe(true);
   });
 });

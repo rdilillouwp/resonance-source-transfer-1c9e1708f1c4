@@ -14358,7 +14358,7 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
   app.get("/api/public/token-info", async (req, res) => {
     try {
       if (!(await requireSessionToken(req, res))) return;
-      const token = getSessionToken(req) as string;
+      const token = getSessionToken(req);
       const userSession = await storage.getUserSessionByToken(token);
       let inviteLabel: string | null = null;
       let inviteCode: string | null = null;

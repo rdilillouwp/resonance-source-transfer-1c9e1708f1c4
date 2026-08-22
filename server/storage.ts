@@ -1148,7 +1148,7 @@ export interface IStorage {
   insertDocumentChunksAndFinalize(documentId: number, chunks: InsertDocumentChunk[], chunkCount: number): Promise<DocumentChunk[]>;
   getChunksBySourceDocument(sourceDocumentId: number): Promise<DocumentChunk[]>;
 
-  getUserSessionByToken(token: string): Promise<UserSession | undefined>;
+  getUserSessionByToken(token: string | undefined): Promise<UserSession | undefined>;
   getUserSessionById(id: number): Promise<UserSession | undefined>;
   getSessionsByInviteCode(inviteCodeId: number): Promise<Session[]>;
   getSessionsByProfile(routeProfile: string): Promise<Session[]>;
@@ -7628,8 +7628,8 @@ export class DatabaseStorage implements IStorage {
       .orderBy(asc(documentChunks.chunkIndex));
   }
 
-  async getUserSessionByToken(token: string): Promise<UserSession | undefined> {
-    if (token.startsWith("revoked:")) return undefined;
+  async getUserSessionByToken(token: string | undefined): Promise<UserSession | undefined> {
+    if (!token || token.startsWith("revoked:")) return undefined;
     const [row] = await db.select().from(userSessions)
       .where(eq(userSessions.sessionToken, token));
     return row;
