@@ -24,10 +24,13 @@ describe("migration execution and deployment fail closed", () => {
     expect(boot).not.toMatch(/WARNING:.*hashes not recorded/);
   });
 
-  it("does not permit missing or unreadable migration ledgers at deploy time", () => {
+  it("blocks unsafe ledgers while allowing clean pending source migrations at publish time", () => {
     const predeploy = source("scripts/pre-deploy-schema-check.ts");
     expect(predeploy).toContain("drizzle.__drizzle_migrations is missing — deploy is BLOCKED");
     expect(predeploy).not.toMatch(/manual-migration mode|migrations table unreadable — skipping|deploy may proceed rather than hard-blocking/);
     expect(predeploy).toContain("assessMigrationCoverage(source.hashes, databaseHashes)");
+    expect(predeploy).toContain("isPrePublishMigrationCoverageSafe(assessment)");
+    expect(predeploy).toContain("pending source migration receipt");
+    expect(predeploy).not.toContain("if (!assessment.ok)");
   });
 });

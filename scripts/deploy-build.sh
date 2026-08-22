@@ -7,8 +7,9 @@
 #   build = ["sh", "scripts/deploy-build.sh"]
 # in the [deployment] section of .replit.
 #
-# The schema check compares exact SQL hashes; row counts and manual-DDL claims
-# are not accepted as proof.
+# The schema check blocks unknown/duplicate migration receipts. Clean pending
+# source migrations are allowed so Replit Publish can apply its schema diff
+# before the application starts.
 
 set -e
 

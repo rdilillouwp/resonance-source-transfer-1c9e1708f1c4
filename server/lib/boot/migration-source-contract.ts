@@ -113,3 +113,18 @@ export function assessMigrationCoverage(
     duplicateDatabaseHashes,
   };
 }
+
+/**
+ * Replit's publish flow applies the development-to-production schema diff before
+ * the application container starts. A production receipt ledger can therefore
+ * legitimately be behind the checked-in source during the build phase.
+ *
+ * Unknown or duplicate receipts are still unsafe: they prove the ledger has
+ * drifted independently of the source contract and must block publishing.
+ */
+export function isPrePublishMigrationCoverageSafe(
+  assessment: MigrationCoverageAssessment,
+): boolean {
+  return assessment.unknownHashes.length === 0
+    && assessment.duplicateDatabaseHashes.length === 0;
+}

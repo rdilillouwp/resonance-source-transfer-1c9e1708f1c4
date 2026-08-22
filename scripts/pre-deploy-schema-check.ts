@@ -18,6 +18,7 @@ import { resolve } from "path";
 import { Client } from "pg";
 import {
   assessMigrationCoverage,
+  isPrePublishMigrationCoverageSafe,
   loadMigrationSourceContract,
 } from "../server/lib/boot/migration-source-contract";
 
@@ -103,13 +104,20 @@ async function main(): Promise<void> {
 
   const assessment = assessMigrationCoverage(source.hashes, databaseHashes);
   console.log(`  Database receipts: ${databaseHashes.length}`);
-  if (!assessment.ok) {
-    console.error(`\n${RED}[FAIL]${RESET} Exact migration coverage failed — deploy is BLOCKED.`);
+  if (!isPrePublishMigrationCoverageSafe(assessment)) {
+    console.error(`\n${RED}[FAIL]${RESET} Migration receipt ledger has unsafe drift — deploy is BLOCKED.`);
     console.error(`  Missing source hashes : ${assessment.missingHashes.length}`);
     console.error(`  Unknown DB hashes     : ${assessment.unknownHashes.length}`);
     console.error(`  Duplicate DB hashes   : ${assessment.duplicateDatabaseHashes.length}`);
-    console.error(`  Run the audited migration/reconciliation workflow, then repeat this check.\n`);
+    console.error(`  Reconcile the migration ledger through the audited migration workflow, then repeat this check.\n`);
     process.exit(1);
+  }
+
+  if (assessment.missingHashes.length > 0) {
+    console.log(`\n${GREEN}[PASS]${RESET} ${assessment.missingHashes.length} pending source migration receipt(s); no unsafe ledger drift detected.`);
+    console.log(`        Replit Publish will apply the development-to-production schema diff before startup.`);
+    console.log(`        The boot-time migration runner will then require exact receipt parity.\n`);
+    return;
   }
 
   console.log(`\n${GREEN}[PASS]${RESET} Exact source/database migration hash coverage is proven.`);
