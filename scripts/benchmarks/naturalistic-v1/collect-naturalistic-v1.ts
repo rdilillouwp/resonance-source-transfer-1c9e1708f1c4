@@ -92,6 +92,9 @@ export function parseCollectionArgs(argv: string[]): CollectionArgs {
   const selectedModels = (models.length === 0 ? [...ALL_MODELS] : models) as NaturalisticModelId[];
   const invalidModels = selectedModels.filter((model) => !ALL_MODELS.includes(model));
   if (invalidModels.length > 0) throw new Error(`Unknown naturalistic model(s): ${invalidModels.join(", ")}`);
+  if (new Set(selectedModels).size !== selectedModels.length) {
+    throw new Error("Model selection must not contain duplicate IDs");
+  }
   return {
     outputDirectory,
     baseUrl: read("--base-url") ?? "http://localhost:5000",
@@ -517,6 +520,9 @@ function assertReusableArtifact(
 export async function runNaturalisticCollection(args: CollectionArgs): Promise<NaturalisticCollectionManifest> {
   assertValidNaturalisticFixtures();
   ensureNaturalisticOutputDirectory(args.outputDirectory);
+  if (new Set(args.models).size !== args.models.length) {
+    throw new Error("Model selection must not contain duplicate IDs");
+  }
   const fixtures = selectNaturalisticFixtures(args.fixtureIds);
   const permittedInviteCodes = new Set(Object.values(NATURALISTIC_INVITE_CODES));
   const unexpectedInviteCodes = args.inviteCodes.filter((code) => !permittedInviteCodes.has(code));

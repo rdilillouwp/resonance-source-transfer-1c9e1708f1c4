@@ -22,16 +22,22 @@ import {
 } from "../../../scripts/benchmarks/naturalistic-v1/collect-naturalistic-v1";
 import {
   calculateNaturalisticScore,
+  runNaturalisticScoring,
   scoreNaturalisticArtifact,
   validateNaturalisticJudgeResult,
   validateNaturalisticOutputArtifact,
 } from "../../../scripts/benchmarks/naturalistic-v1/scorer";
-import { buildNaturalisticReport } from "../../../scripts/benchmarks/naturalistic-v1/report";
+import {
+  buildNaturalisticReport,
+  runNaturalisticReport,
+} from "../../../scripts/benchmarks/naturalistic-v1/report";
 import type {
+  NaturalisticCollectionManifest,
   NaturalisticFixture,
   NaturalisticJudgeResult,
   NaturalisticScoreArtifact,
 } from "../../../scripts/benchmarks/naturalistic-v1/types";
+import { NATURALISTIC_MODEL_IDS } from "../../../scripts/benchmarks/naturalistic-v1/types";
 
 function passingJudgeResult(fixture: NaturalisticFixture): NaturalisticJudgeResult {
   return {
@@ -72,6 +78,41 @@ function makeNaturalisticOutputDirectory(): string {
   const outputDirectory = path.join(root, "naturalistic-v1", "outputs");
   fs.mkdirSync(outputDirectory, { recursive: true });
   return outputDirectory;
+}
+
+function collectionManifestFor(
+  fixtureIds: string[],
+  models: NaturalisticScoreArtifact["model"][],
+): NaturalisticCollectionManifest {
+  return {
+    schemaVersion: "1.0.0",
+    fixtureVersion: "naturalistic-v1",
+    collectionRunId: "naturalistic-test-run",
+    startedAtIso: "2026-08-21T00:00:00.000Z",
+    completedAtIso: "2026-08-21T00:01:00.000Z",
+    fixtureIds,
+    models,
+    inviteCodesByTrack: {
+      human_psychological: "BENCH-NAT1",
+      quantitative_business: "BENCH-NAT2",
+      evidence_causal: "BENCH-NAT3",
+      diagnostic_organizational: "BENCH-NAT4",
+      symbolic_emotional_integrated: "BENCH-NAT5",
+    },
+    outputDirectory: "benchmarks/naturalistic-v1/runs/test/outputs",
+    cells: fixtureIds.flatMap((fixtureId) => {
+      const fixture = NATURALISTIC_FIXTURES.find((candidate) => candidate.id === fixtureId)!;
+      return models.map((model) => ({
+        fixtureId,
+        track: fixture.track,
+        model,
+        status: "ineligible" as const,
+        classification: "withheld" as const,
+        outputHash: null,
+        reason: "test",
+      }));
+    }),
+  };
 }
 
 async function expectExistingArtifactRejection(
@@ -351,5 +392,140 @@ describe("naturalistic-v1 scoring", () => {
 
     const mixedControlRecord = { ...scored, model: "control-v1" };
     expect(() => buildNaturalisticReport([mixedControlRecord as never])).toThrow(/non-naturalistic model/);
+  });
+});
+
+describe("naturalistic-v1 report coverage", () => {
+  const fixture = NATURALISTIC_FIXTURES[0];
+  const baseScore: NaturalisticScoreArtifact = {
+    schemaVersion: "1.0.0",
+    fixtureVersion: "naturalistic-v1",
+    fixtureId: fixture.id,
+    track: fixture.track,
+    model: "openai",
+    outputHash: "",
+    score: 0,
+    status: "unscored",
+    judgeModel: null,
+    judgeResult: null,
+    contractHash: contractHash(fixture.contract),
+    scoringError: "test",
+  };
+
+  it("fails closed and identifies every manifest-required score cell missing from an interrupted full cohort", () => {
+    const manifest = collectionManifestFor(
+      NATURALISTIC_FIXTURES.map((candidate) => candidate.id),
+      [...NATURALISTIC_MODEL_IDS],
+    );
+    let message = "";
+    try {
+      buildNaturalisticReport([baseScore], manifest);
+    } catch (error) {
+      message = error instanceof Error ? error.message : String(error);
+    }
+    expect(message).toContain("missing required score cells:");
+    expect(message).toContain(`anthropic:${fixture.id}`);
+    expect(message).toContain(`resonance:${NATURALISTIC_FIXTURES.at(-1)!.id}`);
+  });
+
+  it("rejects duplicate score artifacts rather than collapsing them into one covered cell", () => {
+    const manifest = collectionManifestFor([fixture.id], ["openai"]);
+    expect(() => buildNaturalisticReport([baseScore, { ...baseScore }], manifest)).toThrow(
+      /duplicate model\/fixture score cell/,
+    );
+  });
+
+  it("rejects malformed collection manifest cells and mismatched score provenance", () => {
+    const malformedManifest = collectionManifestFor([fixture.id], ["openai"]);
+    delete (malformedManifest.cells[0] as Partial<typeof malformedManifest.cells[0]>).reason;
+    expect(() => buildNaturalisticReport([baseScore], malformedManifest)).toThrow(
+      /requires valid fixture, model, track, status, classification, outputHash, and reason fields/,
+    );
+
+    const mismatchedManifest = collectionManifestFor([fixture.id], ["openai"]);
+    mismatchedManifest.cells[0] = {
+      ...mismatchedManifest.cells[0],
+      status: "collected",
+      classification: "scorable_public",
+      outputHash: "a".repeat(64),
+    };
+    const mismatchedScore: NaturalisticScoreArtifact = {
+      ...baseScore,
+      outputHash: "b".repeat(64),
+      score: 80,
+      status: "scored",
+      judgeModel: "test-judge",
+      judgeResult: passingJudgeResult(fixture),
+    };
+    expect(() => buildNaturalisticReport([mismatchedScore], mismatchedManifest)).toThrow(
+      /score output hashes do not match collection manifest/,
+    );
+
+    const inconsistentManifest = collectionManifestFor([fixture.id], ["openai"]);
+    inconsistentManifest.cells[0] = {
+      ...inconsistentManifest.cells[0],
+      classification: "scorable_public",
+      outputHash: "a".repeat(64),
+    };
+    expect(() => buildNaturalisticReport([baseScore], inconsistentManifest)).toThrow(
+      /ineligible collection manifest cell must be a non-scoreable non-error outcome/,
+    );
+  });
+
+  it("reports a complete deliberately scoped collection as partial with its selected fixture and model scope", () => {
+    const manifest = collectionManifestFor([fixture.id], ["openai"]);
+    const report = buildNaturalisticReport([baseScore], manifest);
+    expect(report.coverage).toMatchObject({
+      status: "partial_scope",
+      selectedScope: { fixtureIds: [fixture.id], models: ["openai"] },
+      expectedCells: 1,
+      observedCells: 1,
+    });
+  });
+
+  it("carries a validated collection manifest through scoring so the file-backed report enforces its selected scope", async () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "naturalistic-manifest-pipeline-"));
+    const runDirectory = path.join(root, "naturalistic-v1", "runs", "test");
+    const inputsDirectory = path.join(runDirectory, "outputs");
+    const scoresDirectory = path.join(runDirectory, "scores");
+    const reportDirectory = path.join(runDirectory, "report");
+    fs.mkdirSync(inputsDirectory, { recursive: true });
+    const output = buildNaturalisticArtifact({
+      fixture,
+      model: "openai",
+      output: "",
+      durationMs: 1,
+      source: "none",
+      execution: {
+        classification: "collection_error",
+        scorable: false,
+        reason: "test collection error",
+        terminalStatus: null,
+        publicationState: null,
+      },
+    });
+    const manifest = collectionManifestFor([fixture.id], ["openai"]);
+    manifest.cells[0] = {
+      ...manifest.cells[0],
+      status: "error",
+      classification: "collection_error",
+    };
+    fs.writeFileSync(path.join(inputsDirectory, `openai--${fixture.id}.json`), JSON.stringify(output));
+    fs.writeFileSync(
+      path.join(inputsDirectory, "naturalistic-collection-manifest.json"),
+      JSON.stringify(manifest),
+    );
+
+    try {
+      await runNaturalisticScoring({ inputsDirectory, outputDirectory: scoresDirectory, overwrite: false });
+      expect(fs.existsSync(path.join(scoresDirectory, "naturalistic-collection-manifest.json"))).toBe(true);
+      const report = runNaturalisticReport({ scoresDirectory, outputDirectory: reportDirectory });
+      expect(report.coverage).toMatchObject({
+        status: "partial_scope",
+        selectedScope: { fixtureIds: [fixture.id], models: ["openai"] },
+      });
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
   });
 });

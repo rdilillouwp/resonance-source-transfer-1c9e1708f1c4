@@ -152,15 +152,29 @@ export interface NaturalisticCollectionManifest {
   models: NaturalisticModelId[];
   inviteCodesByTrack: Record<NaturalisticTrack, string>;
   outputDirectory: string;
-  cells: Array<{
-    fixtureId: string;
-    track: NaturalisticTrack;
-    model: NaturalisticModelId;
-    status: "collected" | "ineligible" | "error" | "reused";
-    classification: NaturalisticExecutionClass;
-    outputHash: string | null;
-    reason: string;
-  }>;
+  cells: NaturalisticCollectionCell[];
+}
+
+export interface NaturalisticCollectionCell {
+  fixtureId: string;
+  track: NaturalisticTrack;
+  model: NaturalisticModelId;
+  status: "collected" | "ineligible" | "error" | "reused";
+  classification: NaturalisticExecutionClass;
+  outputHash: string | null;
+  reason: string;
+}
+
+export interface NaturalisticReportScope {
+  fixtureIds: string[];
+  models: NaturalisticModelId[];
+}
+
+export interface NaturalisticReportCoverage {
+  status: "complete" | "partial_scope" | "unverified";
+  selectedScope: NaturalisticReportScope;
+  expectedCells: number | null;
+  observedCells: number;
 }
 
 export type NaturalisticCriterionResult = {

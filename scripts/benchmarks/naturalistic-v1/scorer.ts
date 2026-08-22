@@ -20,6 +20,8 @@ import {
   NATURALISTIC_FIXTURES_VERSION,
   NATURALISTIC_MODEL_IDS,
   NATURALISTIC_SCORING_PROTOCOL_VERSION,
+  NATURALISTIC_TRACKS,
+  type NaturalisticCollectionManifest,
   type NaturalisticCriterionResult,
   type NaturalisticFixture,
   type NaturalisticJudgeResult,
@@ -50,6 +52,8 @@ const EXECUTION_CLASSES = new Set([
 ]);
 const ARTIFACT_SOURCES = new Set(["public_response", "external_model", "none"]);
 const NATURALISTIC_MODELS = new Set<string>(NATURALISTIC_MODEL_IDS);
+const NATURALISTIC_TRACK_SET = new Set<string>(NATURALISTIC_TRACKS);
+const COLLECTION_CELL_STATUSES = new Set(["collected", "ineligible", "error", "reused"]);
 const SHA256_PATTERN = /^[a-f0-9]{64}$/;
 
 export function parseScoringArgs(argv: string[]): ScoringArgs {
@@ -197,6 +201,143 @@ export function validateNaturalisticOutputArtifact(
     return { valid: false, reason: "external naturalistic artifacts must be direct model responses", fixture };
   }
   return { valid: true, reason: null, fixture };
+}
+
+export function validateNaturalisticCollectionManifest(
+  candidate: unknown,
+): { valid: boolean; errors: string[]; manifest: NaturalisticCollectionManifest | null } {
+  if (!candidate || typeof candidate !== "object" || Array.isArray(candidate)) {
+    return { valid: false, errors: ["collection manifest must be a JSON object"], manifest: null };
+  }
+  const manifest = candidate as Record<string, unknown>;
+  const errors: string[] = [];
+  if (manifest.schemaVersion !== NATURALISTIC_COLLECTION_PROTOCOL_VERSION) {
+    errors.push("collection manifest has the wrong collection protocol version");
+  }
+  if (manifest.fixtureVersion !== NATURALISTIC_FIXTURES_VERSION) {
+    errors.push("collection manifest has the wrong fixture version");
+  }
+  if (typeof manifest.collectionRunId !== "string" || !manifest.collectionRunId.trim()) {
+    errors.push("collection manifest requires a non-empty collectionRunId");
+  }
+  if (typeof manifest.startedAtIso !== "string" || !Number.isFinite(Date.parse(manifest.startedAtIso))) {
+    errors.push("collection manifest requires a valid startedAtIso");
+  }
+  if (
+    manifest.completedAtIso !== null
+    && (typeof manifest.completedAtIso !== "string" || !Number.isFinite(Date.parse(manifest.completedAtIso)))
+  ) {
+    errors.push("collection manifest completedAtIso must be null or a valid ISO timestamp");
+  }
+  if (typeof manifest.outputDirectory !== "string" || !manifest.outputDirectory.trim()) {
+    errors.push("collection manifest requires a non-empty outputDirectory");
+  }
+  if (
+    !manifest.inviteCodesByTrack
+    || typeof manifest.inviteCodesByTrack !== "object"
+    || Array.isArray(manifest.inviteCodesByTrack)
+  ) {
+    errors.push("collection manifest requires invite codes for every naturalistic track");
+  } else {
+    const inviteCodesByTrack = manifest.inviteCodesByTrack as Record<string, unknown>;
+    for (const track of NATURALISTIC_TRACKS) {
+      if (typeof inviteCodesByTrack[track] !== "string" || !inviteCodesByTrack[track].trim()) {
+        errors.push(`collection manifest requires an invite code for ${track}`);
+      }
+    }
+  }
+  if (!Array.isArray(manifest.fixtureIds) || manifest.fixtureIds.some((fixtureId) => typeof fixtureId !== "string")) {
+    errors.push("collection manifest fixtureIds must be a list of fixture IDs");
+  }
+  if (!Array.isArray(manifest.models) || manifest.models.some((model) => typeof model !== "string")) {
+    errors.push("collection manifest models must be a list of model IDs");
+  }
+  if (!Array.isArray(manifest.cells)) {
+    errors.push("collection manifest cells must be an array");
+  }
+  if (errors.length > 0) return { valid: false, errors, manifest: null };
+
+  const fixtureIds = manifest.fixtureIds as string[];
+  const models = manifest.models as string[];
+  const cells = manifest.cells as unknown[];
+  if (fixtureIds.length === 0) errors.push("collection manifest must select at least one fixture");
+  if (models.length === 0) errors.push("collection manifest must select at least one model");
+  if (new Set(fixtureIds).size !== fixtureIds.length) errors.push("collection manifest has duplicate fixture IDs");
+  if (new Set(models).size !== models.length) errors.push("collection manifest has duplicate model IDs");
+
+  const selectedFixtures = new Map<string, NaturalisticFixture>();
+  for (const fixtureId of fixtureIds) {
+    try {
+      selectedFixtures.set(fixtureId, getNaturalisticFixture(fixtureId));
+    } catch {
+      errors.push(`collection manifest selects an unknown fixture: ${fixtureId}`);
+    }
+  }
+  for (const model of models) {
+    if (!NATURALISTIC_MODELS.has(model)) errors.push(`collection manifest selects an unknown model: ${model}`);
+  }
+
+  const seenCells = new Set<string>();
+  for (const cell of cells) {
+    if (!cell || typeof cell !== "object" || Array.isArray(cell)) {
+      errors.push("collection manifest contains a malformed cell");
+      continue;
+    }
+    const record = cell as Record<string, unknown>;
+    const fixtureId = record.fixtureId;
+    const model = record.model;
+    const track = record.track;
+    const status = record.status;
+    const classification = record.classification;
+    const outputHash = record.outputHash;
+    const reason = record.reason;
+    if (
+      typeof fixtureId !== "string"
+      || typeof model !== "string"
+      || typeof track !== "string"
+      || typeof status !== "string"
+      || typeof classification !== "string"
+      || (typeof outputHash !== "string" && outputHash !== null)
+      || typeof reason !== "string"
+      || !reason.trim()
+    ) {
+      errors.push("collection manifest cell requires valid fixture, model, track, status, classification, outputHash, and reason fields");
+      continue;
+    }
+    const cellKey = `${model}:${fixtureId}`;
+    if (seenCells.has(cellKey)) errors.push(`duplicate collection manifest cell: ${cellKey}`);
+    seenCells.add(cellKey);
+    if (!selectedFixtures.has(fixtureId)) errors.push(`collection manifest cell is outside selected fixtures: ${cellKey}`);
+    if (!models.includes(model)) errors.push(`collection manifest cell is outside selected models: ${cellKey}`);
+    if (!NATURALISTIC_TRACK_SET.has(track)) errors.push(`collection manifest cell has an invalid track: ${cellKey}`);
+    if (!COLLECTION_CELL_STATUSES.has(status)) errors.push(`collection manifest cell has an invalid status: ${cellKey}`);
+    if (!EXECUTION_CLASSES.has(classification)) errors.push(`collection manifest cell has an invalid classification: ${cellKey}`);
+    if (typeof outputHash === "string" && !SHA256_PATTERN.test(outputHash)) {
+      errors.push(`collection manifest cell has an invalid output hash: ${cellKey}`);
+    }
+    if (classification === "scorable_public" && typeof outputHash !== "string") {
+      errors.push(`scoreable collection manifest cell lacks an output hash: ${cellKey}`);
+    }
+    if (classification !== "scorable_public" && outputHash !== null) {
+      errors.push(`unscorable collection manifest cell must not carry an output hash: ${cellKey}`);
+    }
+    if (status === "collected" && classification !== "scorable_public") {
+      errors.push(`collected collection manifest cell is not scoreable: ${cellKey}`);
+    }
+    if (status === "error" && classification !== "collection_error") {
+      errors.push(`error collection manifest cell must use collection_error: ${cellKey}`);
+    }
+    if (status === "ineligible" && (classification === "collection_error" || classification === "scorable_public")) {
+      errors.push(`ineligible collection manifest cell must be a non-scoreable non-error outcome: ${cellKey}`);
+    }
+    const fixture = selectedFixtures.get(fixtureId);
+    if (fixture && fixture.track !== track) errors.push(`collection manifest cell track does not match fixture: ${cellKey}`);
+  }
+  return {
+    valid: errors.length === 0,
+    errors,
+    manifest: errors.length === 0 ? candidate as NaturalisticCollectionManifest : null,
+  };
 }
 
 export function buildNaturalisticJudgePayload(
@@ -473,6 +614,24 @@ function readOutputArtifacts(directory: string): NaturalisticOutputArtifact[] {
     .map((entry) => JSON.parse(fs.readFileSync(path.join(directory, entry), "utf8")) as NaturalisticOutputArtifact);
 }
 
+function readCollectionManifest(directory: string): NaturalisticCollectionManifest | null {
+  const manifestPath = path.join(directory, "naturalistic-collection-manifest.json");
+  if (!fs.existsSync(manifestPath)) return null;
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(fs.readFileSync(manifestPath, "utf8")) as unknown;
+  } catch (error) {
+    throw new Error(
+      `Naturalistic collection manifest could not be parsed: ${error instanceof Error ? error.message : String(error)}`,
+    );
+  }
+  const validation = validateNaturalisticCollectionManifest(parsed);
+  if (!validation.valid || !validation.manifest) {
+    throw new Error(`Naturalistic collection manifest is invalid:\n- ${validation.errors.join("\n- ")}`);
+  }
+  return validation.manifest;
+}
+
 function scorePath(outputDirectory: string, artifact: NaturalisticOutputArtifact): string {
   return path.join(outputDirectory, `${artifact.model}--${artifact.fixtureId}.score.json`);
 }
@@ -483,6 +642,7 @@ export async function runNaturalisticScoring(args: ScoringArgs): Promise<Natural
   if (!fs.existsSync(args.inputsDirectory)) throw new Error(`Input directory does not exist: ${args.inputsDirectory}`);
   fs.mkdirSync(args.outputDirectory, { recursive: true });
 
+  const collectionManifest = readCollectionManifest(args.inputsDirectory);
   const artifacts = readOutputArtifacts(args.inputsDirectory);
   if (artifacts.length === 0) throw new Error("No naturalistic output artifacts found");
   const scored: NaturalisticScoreArtifact[] = [];
@@ -508,6 +668,12 @@ export async function runNaturalisticScoring(args: ScoringArgs): Promise<Natural
       unscored: scored.filter((score) => score.status !== "scored").length,
     }, null, 2),
   );
+  if (collectionManifest) {
+    fs.writeFileSync(
+      path.join(args.outputDirectory, "naturalistic-collection-manifest.json"),
+      JSON.stringify(collectionManifest, null, 2),
+    );
+  }
   return scored;
 }
 

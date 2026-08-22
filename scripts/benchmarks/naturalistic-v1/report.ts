@@ -19,10 +19,15 @@ import {
   NATURALISTIC_SCORING_PROTOCOL_VERSION,
   NATURALISTIC_TRACKS,
   NATURALISTIC_TRACK_LABELS,
+  type NaturalisticCollectionManifest,
   type NaturalisticModelId,
+  type NaturalisticReportCoverage,
+  type NaturalisticReportScope,
   type NaturalisticScoreArtifact,
   type NaturalisticTrack,
 } from "./types";
+import { NATURALISTIC_FIXTURES } from "./fixtures";
+import { validateNaturalisticCollectionManifest } from "./scorer";
 
 export interface NaturalisticReport {
   schemaVersion: "1.0.0";
@@ -30,6 +35,7 @@ export interface NaturalisticReport {
   generatedAtIso: string;
   comparability: "non_comparable_with_control_v1";
   notice: string;
+  coverage: NaturalisticReportCoverage;
   totals: {
     scoreArtifacts: number;
     scoredArtifacts: number;
@@ -161,6 +167,87 @@ export function validateNaturalisticScoreArtifacts(scores: readonly Naturalistic
   return errors;
 }
 
+function buildScope(
+  fixtureIds: readonly string[],
+  models: readonly NaturalisticModelId[],
+): NaturalisticReportScope {
+  return {
+    fixtureIds: [...fixtureIds].sort(),
+    models: [...models].sort(),
+  };
+}
+
+function isFullNaturalisticScope(scope: NaturalisticReportScope): boolean {
+  const allFixtureIds = NATURALISTIC_FIXTURES.map((fixture) => fixture.id).sort();
+  return (
+    scope.fixtureIds.length === allFixtureIds.length
+    && scope.fixtureIds.every((fixtureId, index) => fixtureId === allFixtureIds[index])
+    && scope.models.length === NATURALISTIC_MODEL_IDS.length
+    && scope.models.every((model, index) => model === [...NATURALISTIC_MODEL_IDS].sort()[index])
+  );
+}
+
+function cellKey(model: NaturalisticModelId, fixtureId: string): string {
+  return `${model}:${fixtureId}`;
+}
+
+function assessNaturalisticReportCoverage(
+  scores: readonly NaturalisticScoreArtifact[],
+  collectionManifest: NaturalisticCollectionManifest | null,
+): NaturalisticReportCoverage {
+  const observedScope = buildScope(
+    [...new Set(scores.map((score) => score.fixtureId))],
+    [...new Set(scores.map((score) => score.model))] as NaturalisticModelId[],
+  );
+  if (!collectionManifest) {
+    return {
+      status: "unverified",
+      selectedScope: observedScope,
+      expectedCells: null,
+      observedCells: scores.length,
+    };
+  }
+
+  const validation = validateNaturalisticCollectionManifest(collectionManifest);
+  if (!validation.valid || !validation.manifest) {
+    throw new Error(`Cannot report invalid naturalistic collection manifest:\n- ${validation.errors.join("\n- ")}`);
+  }
+  const scope = buildScope(collectionManifest.fixtureIds, collectionManifest.models);
+  const expected = new Set<string>();
+  for (const fixtureId of scope.fixtureIds) {
+    for (const model of scope.models) expected.add(cellKey(model, fixtureId));
+  }
+  const manifestCells = new Map(
+    collectionManifest.cells.map((cell) => [cellKey(cell.model, cell.fixtureId), cell]),
+  );
+  const scoreCells = new Set(scores.map((score) => cellKey(score.model, score.fixtureId)));
+  const missingCells = [...expected].filter((key) => !scoreCells.has(key)).sort();
+  const unexpectedCells = [...scoreCells].filter((key) => !expected.has(key)).sort();
+  const unrecordedCells = [...scoreCells].filter((key) => !manifestCells.has(key)).sort();
+  const hashMismatches = scores
+    .filter((score) => {
+      const manifestCell = manifestCells.get(cellKey(score.model, score.fixtureId));
+      return manifestCell
+        && (manifestCell.outputHash ?? "") !== score.outputHash;
+    })
+    .map((score) => cellKey(score.model, score.fixtureId))
+    .sort();
+  if (missingCells.length > 0 || unexpectedCells.length > 0 || unrecordedCells.length > 0 || hashMismatches.length > 0) {
+    const errors: string[] = [];
+    if (missingCells.length > 0) errors.push(`missing required score cells: ${missingCells.join(", ")}`);
+    if (unexpectedCells.length > 0) errors.push(`score cells outside selected scope: ${unexpectedCells.join(", ")}`);
+    if (unrecordedCells.length > 0) errors.push(`score cells absent from collection manifest: ${unrecordedCells.join(", ")}`);
+    if (hashMismatches.length > 0) errors.push(`score output hashes do not match collection manifest: ${hashMismatches.join(", ")}`);
+    throw new Error(`Cannot report incomplete naturalistic collection:\n- ${errors.join("\n- ")}`);
+  }
+  return {
+    status: isFullNaturalisticScope(scope) ? "complete" : "partial_scope",
+    selectedScope: scope,
+    expectedCells: expected.size,
+    observedCells: scores.length,
+  };
+}
+
 function summarizeScores(scores: readonly NaturalisticScoreArtifact[], model: NaturalisticModelId) {
   const forModel = scores.filter((score) => score.model === model);
   const scored = forModel.filter((score) => score.status === "scored");
@@ -173,9 +260,13 @@ function summarizeScores(scores: readonly NaturalisticScoreArtifact[], model: Na
   };
 }
 
-export function buildNaturalisticReport(scores: readonly NaturalisticScoreArtifact[]): NaturalisticReport {
+export function buildNaturalisticReport(
+  scores: readonly NaturalisticScoreArtifact[],
+  collectionManifest: NaturalisticCollectionManifest | null = null,
+): NaturalisticReport {
   const errors = validateNaturalisticScoreArtifacts(scores);
   if (errors.length > 0) throw new Error(`Cannot report invalid naturalistic scores:\n- ${errors.join("\n- ")}`);
+  const coverage = assessNaturalisticReportCoverage(scores, collectionManifest);
   const models = [...new Set(scores.map((score) => score.model))].sort() as NaturalisticModelId[];
   const scored = scores.filter((score) => score.status === "scored");
   return {
@@ -184,6 +275,7 @@ export function buildNaturalisticReport(scores: readonly NaturalisticScoreArtifa
     generatedAtIso: new Date().toISOString(),
     comparability: "non_comparable_with_control_v1",
     notice: "naturalistic-v1 measures real-world reasoning. It is separately versioned and must never be used as control-v1 release validation or mixed with historical control-v1 scores.",
+    coverage,
     totals: {
       scoreArtifacts: scores.length,
       scoredArtifacts: scored.length,
@@ -231,6 +323,11 @@ export function buildNaturalisticReport(scores: readonly NaturalisticScoreArtifa
 }
 
 export function formatNaturalisticReport(report: NaturalisticReport): string {
+  const coverageLabel = report.coverage.status === "complete"
+    ? "Complete validated full-run scope"
+    : report.coverage.status === "partial_scope"
+      ? "Partial validated selected scope"
+      : "Partial unverified scope (collection manifest unavailable)";
   const lines = [
     "# RESONANCE Naturalistic Benchmark — 25 Core Fixtures",
     "",
@@ -239,6 +336,8 @@ export function formatNaturalisticReport(report: NaturalisticReport): string {
     "> **Non-comparability notice:** This is naturalistic-v1, a separately versioned real-world reasoning benchmark. It must not be mixed with control-v1, used as control release validation, or compared directly with historical control-v1 results.",
     "",
     `Scored artifacts: ${report.totals.scoredArtifacts}/${report.totals.scoreArtifacts}`,
+    "",
+    `> **Coverage:** ${coverageLabel}. Fixtures: ${report.coverage.selectedScope.fixtureIds.join(", ")}. Models: ${report.coverage.selectedScope.models.join(", ")}. Observed cells: ${report.coverage.observedCells}${report.coverage.expectedCells === null ? "" : `/${report.coverage.expectedCells}`}.`,
     "",
     "## Overall by model",
     "",
@@ -273,13 +372,28 @@ function readScores(directory: string): NaturalisticScoreArtifact[] {
     .map((entry) => JSON.parse(fs.readFileSync(path.join(directory, entry), "utf8")) as NaturalisticScoreArtifact);
 }
 
+function readCollectionManifest(directory: string): NaturalisticCollectionManifest | null {
+  const manifestPath = [
+    path.join(directory, "naturalistic-collection-manifest.json"),
+    path.join(path.dirname(directory), "outputs", "naturalistic-collection-manifest.json"),
+  ].find((candidate) => fs.existsSync(candidate));
+  if (!manifestPath) return null;
+  try {
+    return JSON.parse(fs.readFileSync(manifestPath, "utf8")) as NaturalisticCollectionManifest;
+  } catch (error) {
+    throw new Error(
+      `Naturalistic collection manifest could not be parsed: ${error instanceof Error ? error.message : String(error)}`,
+    );
+  }
+}
+
 export function runNaturalisticReport(args: ReportArgs): NaturalisticReport {
   assertNaturalisticDirectory(args.scoresDirectory, "--scores");
   assertNaturalisticDirectory(args.outputDirectory, "--output");
   if (!fs.existsSync(args.scoresDirectory)) throw new Error(`Score directory does not exist: ${args.scoresDirectory}`);
   const scores = readScores(args.scoresDirectory);
   if (scores.length === 0) throw new Error("No naturalistic score artifacts found");
-  const report = buildNaturalisticReport(scores);
+  const report = buildNaturalisticReport(scores, readCollectionManifest(args.scoresDirectory));
   fs.mkdirSync(args.outputDirectory, { recursive: true });
   fs.writeFileSync(path.join(args.outputDirectory, "naturalistic-v1-report.json"), JSON.stringify(report, null, 2));
   fs.writeFileSync(path.join(args.outputDirectory, "naturalistic-v1-report.md"), formatNaturalisticReport(report));
