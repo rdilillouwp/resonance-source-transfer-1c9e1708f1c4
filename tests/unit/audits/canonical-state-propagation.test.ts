@@ -35,7 +35,7 @@ const AUDIT_ENTRIES: AuditEntry[] = [
   {
     canonicalObject: "collective_phase_plan",
     file: "server/lib/runtime/route-detection.ts",
-    requiredPattern: /discoverRuntimeMateriality\(\{\s*originalInput,\s*phaseOutput: spineOutput,/,
+    requiredPattern: /discoverRuntimeMateriality\(\{\s*aggregate:\s*options\.runtimeMateriality,/,
     description:
       "sealed collective adaptation must consult passed-phase runtime materiality without granting the output family phase authority",
   },

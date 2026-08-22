@@ -145,10 +145,18 @@ function makeCtx(
 }
 
 const HAPPY_MODEL_RESPONSE = {
-  output: "The capital of France is **Paris**.",
+  output: JSON.stringify({
+    phaseOutput: "The capital of France is **Paris**.",
+    cognitiveAssessment: {
+      status: "unavailable",
+      reasonCode: "NOT_REQUESTED",
+      dimensions: [],
+    },
+  }),
   promptTokens: 10,
   completionTokens: 8,
   model: "gpt-test",
+  provider: "openai" as const,
   finishReason: "stop",
   providerRequestId: "req_test_1",
 };

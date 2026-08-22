@@ -129,7 +129,14 @@ function makeCtx(phase: PhaseDefinition): PhaseExecutionContext {
 }
 
 const SUCCESS_CALL = {
-  output: "BOTTOM LINE: Take the job.\n\nRATIONALE: Strong growth trajectory.",
+  output: JSON.stringify({
+    phaseOutput: "BOTTOM LINE: Take the job.\n\nRATIONALE: Strong growth trajectory.",
+    cognitiveAssessment: {
+      status: "unavailable",
+      reasonCode: "NOT_REQUESTED",
+      dimensions: [],
+    },
+  }),
   promptTokens: 15,
   completionTokens: 12,
   model: "gpt-test",
@@ -218,7 +225,7 @@ describe("executeWithRetry — Task #1488 transient-error retry floor", () => {
     });
   });
 
-  it("retryLimit=undefined + transient errors on all 3 attempts → best-available accepted after floor exhausted", async () => {
+  it("retryLimit=undefined + transient errors on all 3 attempts → floor is applied and the phase fails closed", async () => {
     const phase = makePhase({ retryLimit: undefined as unknown as number });
 
     isRetryableProviderErrorMock.mockReturnValue(true);
@@ -233,7 +240,7 @@ describe("executeWithRetry — Task #1488 transient-error retry floor", () => {
     const { result } = await executeWithRetry(makeCtx(phase), 102);
 
     expect(callModelMock).toHaveBeenCalledTimes(3);
-    expect(result.status).toBe("passed");
+    expect(result.status).toBe("failed");
 
     const floorEvent = logSessionEventMock.mock.calls.find(
       (c) => c[1] === "phase_retry_limit_transient_floor_applied",
@@ -241,7 +248,7 @@ describe("executeWithRetry — Task #1488 transient-error retry floor", () => {
     expect(floorEvent).toBeTruthy();
   });
 
-  it("retryLimit=0 (explicit) + transient error → NO floor applied, only 1 attempt", async () => {
+  it("retryLimit=0 (explicit) + transient error → NO floor applied, only 1 failed attempt", async () => {
     const phase = makePhase({ retryLimit: 0 });
 
     isRetryableProviderErrorMock.mockReturnValue(true);
@@ -252,7 +259,7 @@ describe("executeWithRetry — Task #1488 transient-error retry floor", () => {
     const { result } = await executeWithRetry(makeCtx(phase), 103);
 
     expect(callModelMock).toHaveBeenCalledTimes(1);
-    expect(result.status).toBe("passed");
+    expect(result.status).toBe("failed");
 
     const floorEvent = logSessionEventMock.mock.calls.find(
       (c) => c[1] === "phase_retry_limit_transient_floor_applied",

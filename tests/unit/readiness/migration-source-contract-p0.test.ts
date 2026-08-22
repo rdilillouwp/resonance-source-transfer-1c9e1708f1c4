@@ -37,9 +37,13 @@ function migrationFixture(entries: Array<{ idx: number; tag: string; sql: string
 describe("migration source and database receipt authority", () => {
   it("loads the real complete journal including all three authority migrations", () => {
     const source = loadMigrationSourceContract(path.resolve(process.cwd(), "migrations"));
-    expect(source.entries.at(-3)?.tag).toBe("0102_phase_disposition_ledger");
-    expect(source.entries.at(-2)?.tag).toBe("0103_terminal_decision_and_session_input");
-    expect(source.entries.at(-1)?.tag).toBe("0104_v1_parse_run_billing_settlement");
+    const tags = source.entries.map((entry) => entry.tag);
+    expect(tags).toEqual(expect.arrayContaining([
+      "0102_phase_disposition_ledger",
+      "0103_terminal_decision_and_session_input",
+      "0104_v1_parse_run_billing_settlement",
+      "0105_public_reviews_private_feedback",
+    ]));
     expect(source.hashes.size).toBe(source.entries.length);
   });
 

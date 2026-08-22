@@ -92,8 +92,10 @@ describe("phase-loop-safety-net (Task #1226 — behavior tests)", () => {
   it("ROUTE branch: a known phase exception writes a canonical hard_withhold envelope and returns action='route_withhold'", async () => {
     const { storage, audits, aiWrites } = makeMockStorage();
 
-    // A vanilla Error with no infra markers — must classify as "route".
-    const err = new Error("synthesis returned undefined for candidate index 0");
+    const err = new Error("synthesis returned undefined for candidate index 0") as Error & {
+      routeFailureClass?: string;
+    };
+    err.routeFailureClass = "REQUIRED_PHASE_CONTRACT_VALIDATION";
 
     const outcome = await handlePhaseLoopFailure({
       sessionId: SESSION_ID,
@@ -190,8 +192,11 @@ describe("phase-loop-safety-net (Task #1226 — behavior tests)", () => {
     canonicalFailure.name = "DrizzleQueryError";
     const { storage, audits, aiWrites } = makeMockStorage({ terminalWriteError: canonicalFailure });
 
-    const originalErr = new Error("synthesis candidate selection returned []");
-    originalErr.name = "SynthesisCandidateMissingError"; // deliberately NOT on infra list
+    const originalErr = new Error("synthesis candidate selection returned []") as Error & {
+      routeFailureClass?: string;
+    };
+    originalErr.name = "SynthesisCandidateMissingError";
+    originalErr.routeFailureClass = "COMPOSITION_INTEGRITY_FAILURE";
 
     const outcome = await handlePhaseLoopFailure({
       sessionId: SESSION_ID,
@@ -379,8 +384,10 @@ describe("phase-loop-safety-net — session-boundary integration (Task #1226)", 
   it("ROUTE throw → canonical non-delivery receipt writes hardlocked/withheld", async () => {
     const { storage, audits, aiWrites, statusWrites, terminalWrites } = makeIntegrationStorage();
 
-    // Real route exception — message matches the route allow-list pattern.
-    const err = new Error("synthesis returned undefined for candidate idx 0");
+    const err = new Error("synthesis returned undefined for candidate idx 0") as Error & {
+      routeFailureClass?: string;
+    };
+    err.routeFailureClass = "REQUIRED_PHASE_CONTRACT_VALIDATION";
 
     const outcome = await handlePhaseLoopFailure({
       sessionId: 8001,
@@ -482,7 +489,10 @@ describe("phase-loop-safety-net — session-boundary integration (Task #1226)", 
       },
     };
 
-    const originalErr = new Error("synthesis returned undefined for candidate idx 0");
+    const originalErr = new Error("synthesis returned undefined for candidate idx 0") as Error & {
+      routeFailureClass?: string;
+    };
+    originalErr.routeFailureClass = "COMPOSITION_INTEGRITY_FAILURE";
 
     const outcome = await handlePhaseLoopFailure({
       sessionId: 8003,

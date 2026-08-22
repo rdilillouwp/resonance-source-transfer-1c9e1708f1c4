@@ -193,14 +193,12 @@ describe("P0 terminal writer collapse", () => {
     const routes = source("server/routes.ts");
     expect(routes).not.toContain("storage.persistTerminalTruthAtomic({");
     expect(routes).toContain("storage.persistNonDeliveryTerminalDecision({");
-    const ancient = between(
+    const safetyNetCatch = between(
       routes,
-      "const _terminalReceiptConfirmed = await persistRouteFailureReceipt({",
-      "[WATCHDOG-RECOVERY][C-ABANDON]",
+      'const { handlePhaseLoopFailure: _handlePhaseLoopFailure } = await import(',
+      'const _failedPhaseId = liveRoute[lastPhaseIndex] ?? "";',
     );
-    expect(ancient.indexOf("if (!_terminalReceiptConfirmed)")).toBeLessThan(
-      ancient.indexOf("watchdog_ancient_session_permanently_abandoned"),
-    );
+    expect(safetyNetCatch).toContain("if (!_safetyOutcome.terminalReceiptConfirmed)");
     expect(routes).toContain("if (fastFailClosure?.persisted !== true)");
     expect(routes).toContain("if (!_safetyOutcome.terminalReceiptConfirmed)");
     expect(routes).toContain("const hardlockReceiptConfirmed = hardlockResult?.applied === true");

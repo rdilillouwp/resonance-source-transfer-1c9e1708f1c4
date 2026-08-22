@@ -376,7 +376,7 @@
   {
     "file": "server/lib/runtime/final-answer-synthesizer.ts",
     "lines": [
-      11779
+      11837
     ],
     "authority": "applySynthesisCandidateContract — boilerplate_abstain_generated wipes synthesizedOutput after authorizeAnswerDiscard",
     "classification": "canonical-contract-routed",
@@ -388,7 +388,7 @@
   {
     "file": "server/lib/runtime/final-answer-synthesizer.ts",
     "lines": [
-      11797
+      11855
     ],
     "authority": "applySynthesisCandidateContract — boilerplate_abstain_generated: synthesizedOutput blanked after authorizeAnswerDiscard confirms the discard",
     "classification": "canonical-contract-routed",
@@ -400,7 +400,7 @@
   {
     "file": "server/lib/runtime/final-answer-synthesizer.ts",
     "lines": [
-      11797
+      11855
     ],
     "authority": "applySynthesisCandidateContract — boilerplate_abstain_generated discard",
     "classification": "canonical-contract-routed",
@@ -412,7 +412,7 @@
   {
     "file": "server/lib/runtime/final-answer-synthesizer.ts",
     "lines": [
-      11797
+      11855
     ],
     "authority": "applySynthesisCandidateContract — validateSynthesisCandidate hard-fail guard",
     "classification": "canonical-contract-routed",
@@ -424,7 +424,7 @@
   {
     "file": "server/lib/runtime/final-answer-synthesizer.ts",
     "lines": [
-      11805
+      11863
     ],
     "authority": "not-applicable — defensive isHardWithheldSession guard (synthesis entry rejected)",
     "classification": "not-applicable",
@@ -436,7 +436,7 @@
   {
     "file": "server/lib/runtime/final-answer-synthesizer.ts",
     "lines": [
-      11822
+      11880
     ],
     "authority": "applySynthesisCandidateContract — candidate validation gate returns empty synthesizedOutput when candidate fails structural validation",
     "classification": "not-applicable",
@@ -448,7 +448,7 @@
   {
     "file": "server/lib/runtime/final-answer-synthesizer.ts",
     "lines": [
-      11788
+      11846
     ],
     "authority": "applySynthesisCandidateContract boilerplate discard",
     "classification": "canonical-contract-routed",
@@ -460,7 +460,7 @@
   {
     "file": "server/lib/runtime/final-answer-synthesizer.ts",
     "lines": [
-      11861
+      11919
     ],
     "authority": "not-applicable — defensive hard-withhold guard in _synthesizeFinalAnswerImpl rejects synthesis for already-failed sessions",
     "classification": "not-applicable",
@@ -472,7 +472,7 @@
   {
     "file": "server/lib/runtime/final-answer-synthesizer.ts",
     "lines": [
-      11879
+      11937
     ],
     "authority": "isHardWithheldSession defensive guard — pre-invocation rejection, no candidate body exists yet",
     "classification": "not-applicable (pre-invocation rejection guard, no candidate body produced)",
@@ -484,7 +484,7 @@
   {
     "file": "server/lib/runtime/final-answer-synthesizer.ts",
     "lines": [
-      11904
+      11962
     ],
     "authority": "hard-withhold defensive guard — synthesis rejected when session carries outputStatus=withheld or FAILED_PHASE_GATE/FAILED_INTEGRITY_GATE terminal class",
     "classification": "not-applicable",
@@ -496,7 +496,7 @@
   {
     "file": "server/lib/runtime/final-answer-synthesizer.ts",
     "lines": [
-      11919
+      11977
     ],
     "authority": "isHardWithheldSession defensive guard — synthesis-rejection (not answer-discard)",
     "classification": "not-applicable",
@@ -6008,7 +6008,7 @@
   {
     "file": "server/lib/runtime/final-answer-synthesizer.ts",
     "lines": [
-      11838
+      11896
     ],
     "authority": "synthesis candidate-contract boilerplate rejection",
     "classification": "canonical-contract-routed",

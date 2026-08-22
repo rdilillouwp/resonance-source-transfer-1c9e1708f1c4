@@ -4,7 +4,7 @@ description: How to run the full 274-file vitest unit suite despite the 120s too
 ---
 
 ## The rule
-A single `npx vitest run --config vitest.unit.config.ts` cannot finish inside one 120s tool call, and large runs get OOM/Napi-killed. Run the suite as **explicit sorted-file batches of ~13–26 files**, always redirecting to a log file (`> /tmp/x.log 2>&1`) so partial output survives a timeout.
+A single `npx vitest run --config vitest.unit.config.ts` cannot finish inside one tool call, and large runs get OOM/Napi-killed. Run the suite as **explicit sorted-file batches of ~13–28 files**, always redirecting to a log file (`> /tmp/x.log 2>&1`) so partial output survives a timeout. A single slow shard can exceed two minutes, so do not chain the entire suite behind one shell timeout; segment and resume by shard.
 
 **Why:** the tool window kills the shell but leaves vitest running as an orphan; piping directly loses everything. Orphans also contend with the next run — check `ps aux | grep vitest` and kill leftovers before starting a new run.
 

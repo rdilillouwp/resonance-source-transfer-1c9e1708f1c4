@@ -59,6 +59,13 @@ describe("collective route adaptation", () => {
         originalInput: input,
         collectivePlanApplied: true,
         lockedRouteFamily: "diagnostic_software_architecture",
+        runtimeMateriality: {
+          requests: [{
+            dimension: "decision",
+            phaseIds: [...ETHICS_PHASE_SEQUENCE],
+            evidenceIds: ["phase_1:decision:1"],
+          }],
+        },
       },
     );
 
@@ -80,7 +87,17 @@ describe("collective route adaptation", () => {
       planned.phaseIds,
       new Set([planned.phaseIds[0]]),
       "standard",
-      { originalInput: input, collectivePlanApplied: true },
+      {
+        originalInput: input,
+        collectivePlanApplied: true,
+        runtimeMateriality: {
+          requests: [{
+            dimension: "psychological",
+            phaseIds: [...PSYCH_PHASE_SEQUENCE],
+            evidenceIds: ["phase_1:psychological:1"],
+          }],
+        },
+      },
     );
 
     expect(adaptation.removed).toEqual([]);

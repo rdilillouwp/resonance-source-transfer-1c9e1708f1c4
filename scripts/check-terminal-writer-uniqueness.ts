@@ -821,18 +821,18 @@ export const STORAGE_TS_TERMINAL_WRITE_LEDGER: StorageWriteLedgerEntry[] = [
     method: "persistTerminalTruthAtomic",
     sites: [
       {
-        startLine: 6738,
-        endLine: 6756,
+        startLine: 6947,
+        endLine: 6965,
         note: "atomic publication-state tuple write",
       },
       {
-        startLine: 6806,
-        endLine: 6813,
+        startLine: 7015,
+        endLine: 7022,
         note: "atomic final/output/failure tuple write",
       },
       {
-        startLine: 6828,
-        endLine: 6846,
+        startLine: 7037,
+        endLine: 7055,
         note: "atomic session status plus durable decision/body receipt write",
       },
     ],

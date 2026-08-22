@@ -2657,7 +2657,7 @@
   },
   {
     "file": "server/lib/runtime/final-answer-synthesizer.ts",
-    "line": 11806,
+    "line": 11864,
     "column": 40,
     "name": "routeProfile",
     "bucket": "unguarded",
@@ -2665,7 +2665,7 @@
   },
   {
     "file": "server/lib/runtime/final-answer-synthesizer.ts",
-    "line": 11858,
+    "line": 11916,
     "column": 39,
     "name": "routeProfile",
     "bucket": "construction",
@@ -2673,7 +2673,7 @@
   },
   {
     "file": "server/lib/runtime/final-answer-synthesizer.ts",
-    "line": 11859,
+    "line": 11917,
     "column": 12,
     "name": "routeProfile",
     "bucket": "unguarded",
@@ -2681,7 +2681,7 @@
   },
   {
     "file": "server/lib/runtime/final-answer-synthesizer.ts",
-    "line": 11949,
+    "line": 12007,
     "column": 14,
     "name": "routeProfile",
     "bucket": "unguarded",
@@ -2689,7 +2689,7 @@
   },
   {
     "file": "server/lib/runtime/final-answer-synthesizer.ts",
-    "line": 12150,
+    "line": 12208,
     "column": 77,
     "name": "routeProfile",
     "bucket": "unguarded",
@@ -2697,7 +2697,7 @@
   },
   {
     "file": "server/lib/runtime/final-answer-synthesizer.ts",
-    "line": 12199,
+    "line": 12257,
     "column": 11,
     "name": "routeProfile",
     "bucket": "construction",
@@ -2705,7 +2705,7 @@
   },
   {
     "file": "server/lib/runtime/final-answer-synthesizer.ts",
-    "line": 12199,
+    "line": 12257,
     "column": 31,
     "name": "routeProfile",
     "bucket": "guarded",
@@ -2713,7 +2713,7 @@
   },
   {
     "file": "server/lib/runtime/final-answer-synthesizer.ts",
-    "line": 12281,
+    "line": 12339,
     "column": 91,
     "name": "routeProfile",
     "bucket": "guarded",
@@ -2721,7 +2721,7 @@
   },
   {
     "file": "server/lib/runtime/final-answer-synthesizer.ts",
-    "line": 12309,
+    "line": 12367,
     "column": 127,
     "name": "routeProfile",
     "bucket": "unguarded",
@@ -2729,7 +2729,7 @@
   },
   {
     "file": "server/lib/runtime/final-answer-synthesizer.ts",
-    "line": 12431,
+    "line": 12489,
     "column": 77,
     "name": "routeProfile",
     "bucket": "unguarded",
@@ -2737,7 +2737,7 @@
   },
   {
     "file": "server/lib/runtime/final-answer-synthesizer.ts",
-    "line": 12492,
+    "line": 12550,
     "column": 92,
     "name": "routeProfile",
     "bucket": "guarded",
@@ -2745,7 +2745,7 @@
   },
   {
     "file": "server/lib/runtime/final-answer-synthesizer.ts",
-    "line": 12585,
+    "line": 12643,
     "column": 77,
     "name": "routeProfile",
     "bucket": "unguarded",
@@ -2753,7 +2753,7 @@
   },
   {
     "file": "server/lib/runtime/final-answer-synthesizer.ts",
-    "line": 12688,
+    "line": 12746,
     "column": 77,
     "name": "routeProfile",
     "bucket": "unguarded",
@@ -2761,7 +2761,7 @@
   },
   {
     "file": "server/lib/runtime/final-answer-synthesizer.ts",
-    "line": 12763,
+    "line": 12821,
     "column": 77,
     "name": "routeProfile",
     "bucket": "unguarded",

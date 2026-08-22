@@ -11729,6 +11729,71 @@ export async function synthesizeFinalAnswer(input: SynthesisInput): Promise<Synt
   }
 }
 
+const COGNITIVE_OBLIGATION_STOP_WORDS = new Set([
+  "actually",
+  "and",
+  "any",
+  "are",
+  "as",
+  "at",
+  "be",
+  "before",
+  "by",
+  "described",
+  "describe",
+  "disclose",
+  "explicitly",
+  "for",
+  "from",
+  "has",
+  "have",
+  "in",
+  "is",
+  "it",
+  "must",
+  "not",
+  "of",
+  "on",
+  "or",
+  "performed",
+  "remaining",
+  "that",
+  "the",
+  "this",
+  "to",
+  "values",
+  "was",
+  "were",
+  "with",
+]);
+
+function normalizedCognitiveFindingKeyTerms(text: string): string[] {
+  return [...new Set(
+    text
+      .toLowerCase()
+      .replace(/[^a-z0-9\s]/g, " ")
+      .split(/\s+/)
+      .filter((word) => word.length >= 4 && !COGNITIVE_OBLIGATION_STOP_WORDS.has(word)),
+  )];
+}
+
+/**
+ * A required cognitive finding is discharged only when the candidate carries
+ * multiple specific concepts from the canonical finding. A single broad word
+ * such as "evidence" is not proof that the material conclusion was delivered.
+ */
+function dischargesCognitiveFinding(candidateKeyTerms: Set<string>, description: string): boolean {
+  const requiredKeyTerms = normalizedCognitiveFindingKeyTerms(description);
+  if (requiredKeyTerms.length === 0) return false;
+
+  const matchedCount = requiredKeyTerms.filter((term) => candidateKeyTerms.has(term)).length;
+  const requiredMatchCount = Math.min(
+    requiredKeyTerms.length,
+    Math.max(2, Math.ceil(requiredKeyTerms.length / 2)),
+  );
+  return matchedCount >= requiredMatchCount;
+}
+
 export function applySynthesisCandidateContract(result: SynthesisResult, input: SynthesisInput): SynthesisResult {
   // Defensive: if the result has no body, nothing to validate. The downstream
   // resolver will already classify this — but we still tag a class so admin
@@ -11749,18 +11814,11 @@ export function applySynthesisCandidateContract(result: SynthesisResult, input: 
   // new prose, but it must retain this same carrier and discharge its IDs.
   const cognitiveObligations = input.validatedCognitiveFindings?.obligations ?? [];
   if (cognitiveObligations.length > 0) {
-    const normalizedCandidate = result.synthesizedOutput
-      .toLowerCase()
-      .replace(/[^a-z0-9\s]/g, " ")
-      .replace(/\s+/g, " ");
+    const candidateKeyTerms = new Set(
+      normalizedCognitiveFindingKeyTerms(result.synthesizedOutput),
+    );
     const missing = cognitiveObligations.filter((obligation) => {
-      const significant = obligation.description
-        .toLowerCase()
-        .replace(/[^a-z0-9\s]/g, " ")
-        .split(/\s+/)
-        .filter((word) => word.length >= 5)
-        .slice(0, 6);
-      return significant.length > 0 && !significant.some((word) => normalizedCandidate.includes(word));
+      return !dischargesCognitiveFinding(candidateKeyTerms, obligation.description);
     });
     if (missing.length > 0) {
       return {

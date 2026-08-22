@@ -161,7 +161,14 @@ const FAIL_VALIDATION = {
 };
 
 const SUCCESS_CALL = {
-  output: "BOTTOM LINE: Take the job.\n\nRATIONALE: Strong growth trajectory.",
+  output: JSON.stringify({
+    phaseOutput: "BOTTOM LINE: Take the job.\n\nRATIONALE: Strong growth trajectory.",
+    cognitiveAssessment: {
+      status: "unavailable",
+      reasonCode: "NOT_REQUESTED",
+      dimensions: [],
+    },
+  }),
   promptTokens: 15,
   completionTokens: 12,
   model: "gpt-5",

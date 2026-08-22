@@ -28,3 +28,11 @@ For "missing authorizeAnswerDiscard" entries: if the registered `lineNo` points 
 ## After Remap
 
 Run `npx tsx scripts/audits/audit-sync.ts` to refresh context strings for newly updated entries. Then re-run `npx vitest run tests/unit/audits/answer-discard-sites.test.ts` to confirm both tests pass.
+
+## Important Operational Boundary
+
+`--fix-lines` can rewrite entries whose stored contexts happen to match unrelated current source, especially when the workspace already contains stale or unresolvable context records. If it reports unresolvable contexts or changes entries outside the edited source zones, discard those incidental rewrites and remap only the entries proven by the scanner's current line output.
+
+**Why:** An automatic re-anchor is not proof that the matched context is the intended discard site. Accepting unrelated rewrites can make previously passing phase-controller audit entries fail while obscuring the one real line-shift repair.
+
+**How to apply:** Review the diff immediately after `audit:sync`; retain only edits tied to the current source insertion and verify with both structural audit tests before completion.

@@ -590,6 +590,59 @@ describe("Task #1227 — pipeline contract aggregate invariants", () => {
   });
 });
 
+describe("validated cognitive finding delivery contract", () => {
+  const evidenceDisclosure = {
+    id: "cognitive_disclosure:phase_9:evidence",
+    type: "disclose_cognitive_finding" as const,
+    source: "cognitive:phase_9:evidence",
+    description: "Evidence is incomplete and must be described as uncertain.",
+    required: true,
+  };
+
+  function inputWithEvidenceDisclosure() {
+    return {
+      ...makeSynthesisInput(GROUNDED_PROMPTS[0]),
+      validatedCognitiveFindings: {
+        version: 1 as const,
+        fingerprint: "test-fingerprint",
+        findings: [],
+        obligations: [evidenceDisclosure],
+      },
+    };
+  }
+
+  it("blocks delivery when a generic shared word appears but the material cognitive conclusion is absent", () => {
+    const candidate = wrapInCanonicalShell(SUBSTANTIVE_CANDIDATE_BY_PROMPT[1]);
+    expect(candidate.toLowerCase()).toContain("evidence");
+    expect(candidate.toLowerCase()).not.toContain("incomplete");
+    expect(candidate.toLowerCase()).not.toContain("uncertain");
+
+    const out = applySynthesisCandidateContract(
+      makeBaseResult(candidate),
+      inputWithEvidenceDisclosure(),
+    );
+
+    expect(out.deliveryEligible).toBe(false);
+    expect(out.qualityPass).toBe(false);
+    expect(out.synthesisFailureDetail).toContain(evidenceDisclosure.id);
+  });
+
+  it("allows delivery when the candidate carries multiple material concepts from the required finding", () => {
+    const candidate = wrapInCanonicalShell(
+      `The evidence is incomplete, so this conclusion must remain uncertain. ${SUBSTANTIVE_CANDIDATE_BY_PROMPT[1]}`,
+    );
+
+    const out = applySynthesisCandidateContract(
+      makeBaseResult(candidate),
+      inputWithEvidenceDisclosure(),
+    );
+
+    expect(out.deliveryEligible ?? true).toBe(true);
+    expect(out.qualityPass).toBe(true);
+    expect(out.synthesisFailureDetail ?? null).toBeNull();
+  });
+});
+
 // ─────────────────────────────────────────────────────────────────────────
 // 3. End-to-end pipeline: contract gate → resolver. Asserts the
 //    bifurcation required by the task contract:
