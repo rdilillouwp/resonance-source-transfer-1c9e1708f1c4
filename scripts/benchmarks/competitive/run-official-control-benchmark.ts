@@ -45,6 +45,7 @@
  *     --base-url http://localhost:5000 \
  *     [--fixtures dev]         default: dev
  *     [--repetitions 3]        default: 3
+ *     [--concurrency 1-3]      optional safe controlled-session worker override
  *     [--dry-run]              validate pipeline without running collection
  *     [--skip-collection]      use an existing outputs dir (for re-scoring only)
  *     [--outputs-dir <path>]   override collection output dir (only with --skip-collection)
@@ -133,6 +134,7 @@ const INVITE_CODES = INVITE_CODES_RAW.split(",").map((s) => s.trim()).filter(Boo
 const BASE_URL = getArg("--base-url") ?? "http://localhost:5000";
 const FIXTURE_SET = getArg("--fixtures") ?? "dev";
 const REPETITIONS = parseInt(getArg("--repetitions") ?? "3", 10);
+const COLLECTION_CONCURRENCY = getArg("--concurrency");
 const DRY_RUN = hasFlag("--dry-run");
 const SKIP_COLLECTION = hasFlag("--skip-collection");
 const OVERRIDE_OUTPUTS_DIR = getArg("--outputs-dir");
@@ -333,6 +335,105 @@ async function runScript(
   });
 
   return { exitCode, stdout: "", stderr: "" };
+}
+
+interface CollectorTimingReport {
+  queue_wait_ms: number;
+  poll_wait_ms: number;
+  poll_request_ms: number;
+  poll_total_ms: number;
+  poll_cycles: number;
+  collection_active_ms: number;
+  collection_wall_ms: number;
+}
+
+function durationMs(startedAt: string | null, completedAt: string | null): number {
+  if (!startedAt || !completedAt) return 0;
+  const duration = Date.parse(completedAt) - Date.parse(startedAt);
+  return Number.isFinite(duration) && duration >= 0 ? duration : 0;
+}
+
+function readCollectorTiming(outputDir: string): CollectorTimingReport | null {
+  try {
+    const manifest = JSON.parse(
+      fs.readFileSync(path.join(outputDir, "manifest.json"), "utf8"),
+    ) as { collector_timing?: Partial<CollectorTimingReport> };
+    const timing = manifest.collector_timing;
+    if (!timing) return null;
+    const value = (key: keyof CollectorTimingReport): number => {
+      const candidate = timing[key];
+      return typeof candidate === "number" && Number.isFinite(candidate) && candidate >= 0
+        ? candidate
+        : 0;
+    };
+    return {
+      queue_wait_ms: value("queue_wait_ms"),
+      poll_wait_ms: value("poll_wait_ms"),
+      poll_request_ms: value("poll_request_ms"),
+      poll_total_ms: value("poll_total_ms"),
+      poll_cycles: value("poll_cycles"),
+      collection_active_ms: value("collection_active_ms"),
+      collection_wall_ms: value("collection_wall_ms"),
+    };
+  } catch {
+    return null;
+  }
+}
+
+function writeBenchmarkTimingReport(
+  ctx: ControlRunContext,
+  canaryOutputsDir: string,
+  controlledOutputsDir: string,
+): void {
+  const manifest = loadControlRunManifest(ctx.runDir);
+  const stageDurationMs = (stageName: string): number => {
+    const stage = manifest.stages[stageName];
+    return durationMs(stage?.startedAt ?? null, stage?.completedAt ?? null);
+  };
+  const canary = readCollectorTiming(canaryOutputsDir);
+  const collection = readCollectorTiming(controlledOutputsDir);
+  const collectorTimings = [canary, collection].filter(
+    (timing): timing is CollectorTimingReport => timing !== null,
+  );
+  const sumCollector = (key: keyof CollectorTimingReport): number =>
+    collectorTimings.reduce((total, timing) => total + timing[key], 0);
+  const judgeStages = [
+    "judge_smoke",
+    "judge_a_calibration",
+    "judge_b_calibration",
+    "aggregation",
+    "final_answer_quality",
+    "predictive_validity",
+  ];
+  const report = {
+    generated_at_iso: new Date().toISOString(),
+    official_run_id: ctx.runId,
+    timing_ms: {
+      queue: sumCollector("queue_wait_ms"),
+      poll: sumCollector("poll_total_ms"),
+      collection: stageDurationMs("canary") + stageDurationMs("collection"),
+      judge: judgeStages.reduce((total, stageName) => total + stageDurationMs(stageName), 0),
+      reporting: stageDurationMs("report"),
+    },
+    collection_detail: {
+      canary,
+      collection,
+      semantics: {
+        queue: "Aggregate wait to acquire an unused invite-code lease.",
+        poll: "Aggregate collector wait and canonical-publication poll request time.",
+        collection: "Official wall-clock duration of the canary and full collection stages.",
+        judge: "Official wall-clock duration of judge and judge-backed scoring stages.",
+        reporting: "Official wall-clock duration of report generation.",
+      },
+    },
+  };
+  const timingPath = path.join(ctx.runDir, "report", "BENCHMARK-TIMING-REPORT.json");
+  fs.writeFileSync(timingPath, JSON.stringify(report, null, 2));
+  console.log(
+    `[TIMING] queue=${report.timing_ms.queue}ms poll=${report.timing_ms.poll}ms ` +
+    `collection=${report.timing_ms.collection}ms judge=${report.timing_ms.judge}ms ` +
+    `reporting=${report.timing_ms.reporting}ms → ${timingPath}`,
+  );
 }
 
 /**
@@ -905,6 +1006,7 @@ async function main(): Promise<void> {
         "--repetitions", "1",  // always 1 rep for canary
         "--base-url", BASE_URL,
         "--run-id", ctx.runId,
+        ...(COLLECTION_CONCURRENCY ? ["--concurrency", COLLECTION_CONCURRENCY] : []),
         "--canary-only",
         "--expected-deployed-commit", releaseProvenance.head,
       ],
@@ -951,6 +1053,7 @@ async function main(): Promise<void> {
         "--repetitions", String(REPETITIONS),
         "--base-url", BASE_URL,
         "--run-id", ctx.runId,
+        ...(COLLECTION_CONCURRENCY ? ["--concurrency", COLLECTION_CONCURRENCY] : []),
       ],
       { critical: true }
     );
@@ -1065,6 +1168,7 @@ async function main(): Promise<void> {
     { critical: true }
   );
   if (!reportOk) { process.exit(1); }
+  writeBenchmarkTimingReport(ctx, canaryOutputsDir, controlledOutputsDir);
 
   // ── H3: Check for source changes introduced during this run (delta only) ─
   // Only report files that appear in end-snapshot but were NOT in start-snapshot.

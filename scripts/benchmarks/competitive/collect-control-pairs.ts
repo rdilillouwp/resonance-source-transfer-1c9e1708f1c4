@@ -212,6 +212,60 @@ interface ProviderHealthState {
   providerAborted: boolean;
 }
 
+interface CollectorTimingState {
+  queueWaitMs: number;
+  pollWaitMs: number;
+  pollRequestMs: number;
+  pollCycles: number;
+  collectionActiveMs: number;
+}
+
+function createCollectorTimingState(): CollectorTimingState {
+  return {
+    queueWaitMs: 0,
+    pollWaitMs: 0,
+    pollRequestMs: 0,
+    pollCycles: 0,
+    collectionActiveMs: 0,
+  };
+}
+
+function collectorTimingManifest(timing: CollectorTimingState, runStartedAtMs: number): Record<string, number> {
+  return {
+    queue_wait_ms: timing.queueWaitMs,
+    poll_wait_ms: timing.pollWaitMs,
+    poll_request_ms: timing.pollRequestMs,
+    poll_total_ms: timing.pollWaitMs + timing.pollRequestMs,
+    poll_cycles: timing.pollCycles,
+    collection_active_ms: timing.collectionActiveMs,
+    collection_wall_ms: Date.now() - runStartedAtMs,
+  };
+}
+
+function createInviteCodeLeasePool(inviteCodes: readonly string[]): {
+  acquire: () => Promise<string>;
+  release: (code: string) => void;
+} {
+  const leasedCodes = new Set<string>();
+
+  return {
+    acquire: async (): Promise<string> => {
+      if (inviteCodes.length === 0) return "";
+      while (true) {
+        const freeCode = inviteCodes.find((code) => !leasedCodes.has(code));
+        if (freeCode !== undefined) {
+          leasedCodes.add(freeCode);
+          return freeCode;
+        }
+        await new Promise<void>((resolve) => setTimeout(resolve, 2_000));
+      }
+    },
+    release: (code: string): void => {
+      if (code) leasedCodes.delete(code);
+    },
+  };
+}
+
 interface CollectionGitProvenance {
   git_head: string;
   git_tree: string;
@@ -1104,6 +1158,7 @@ async function collectControlledRun(
   // turned out to be permanently failed. Prevents infinite loops: the retry
   // skips the saved pending reference and creates a fresh session instead.
   _pendingClearedForFresh: boolean = false,
+  timing?: CollectorTimingState,
 ): Promise<ControlPairArmRun & { sessionId?: number }> {
   const startMs = Date.now();
   // Keep the durable session identity outside the try block so any transport,
@@ -1221,9 +1276,17 @@ async function collectControlledRun(
     let consecutivePollHttpFailures = 0;
     const MAX_CONSECUTIVE_POLL_HTTP_FAILURES = 5;
 
+    let isInitialPoll = true;
     while (true) {
-      await new Promise((r) => setTimeout(r, pollIntervalMs));
-
+      if (!isInitialPoll) {
+        const pollWaitStartedAtMs = Date.now();
+        await new Promise<void>((resolve) => setTimeout(resolve, pollIntervalMs));
+        if (timing) timing.pollWaitMs += Date.now() - pollWaitStartedAtMs;
+      }
+      isInitialPoll = false;
+      const pollRequestStartedAtMs = Date.now();
+      if (timing) timing.pollCycles += 1;
+      try {
       const nowMs = Date.now();
       if (nowMs >= nextLivenessPollAtMs) {
         nextLivenessPollAtMs = nowMs + livenessPollIntervalMs;
@@ -1368,6 +1431,9 @@ async function collectControlledRun(
         }
       } else {
         stuckPollCount = 0;
+      }
+      } finally {
+        if (timing) timing.pollRequestMs += Date.now() - pollRequestStartedAtMs;
       }
     }
 
@@ -1519,7 +1585,13 @@ async function collectControlledRun(
         console.log(
           `  [RESUME-RETIRE] ${fixture.id} rep ${repetitionIndex}: pending session ${_pendingSessionId} is permanently ${publicationState} — retiring pending reference, creating fresh session`,
         );
-        return collectControlledRun(fixture, repetitionIndex, auth, /* _pendingClearedForFresh */ true);
+          return collectControlledRun(
+            fixture,
+            repetitionIndex,
+            auth,
+            /* _pendingClearedForFresh */ true,
+            timing,
+          );
       }
       return {
         arm: "controlled",
@@ -1755,6 +1827,7 @@ async function collectFixturePair(
   auth: AuthState,
   healthState: ProviderHealthState,
   taskCode: string,
+  timing?: CollectorTimingState,
 ): Promise<ControlPairOutput> {
   console.log(`[COLLECT] Fixture: ${fixture.id}`);
 
@@ -1797,10 +1870,10 @@ async function collectFixturePair(
         // owner-scoped diagnostics (canary enrichment, output provenance, and
         // phase models) address the same session. Additional repetitions need
         // fresh authentication because one invite session may run only once.
-        if (i === 0) return collectControlledRun(fixture, i, auth);
+        if (i === 0) return collectControlledRun(fixture, i, auth, false, timing);
         const repCsrf: CsrfState = await bootstrapCsrf(baseUrl);
         const repAuth: AuthState = await authenticate(baseUrl, taskCode, repCsrf, undefined, _bypassToken);
-        return collectControlledRun(fixture, i, repAuth);
+        return collectControlledRun(fixture, i, repAuth, false, timing);
       })(),
     ]);
 
@@ -2266,7 +2339,9 @@ function updateActiveManifest(patch: Record<string, unknown>): void {
 }
 
 async function main(): Promise<void> {
-  const runStartedAt = new Date().toISOString();
+  const runStartedAtMs = Date.now();
+  const runStartedAt = new Date(runStartedAtMs).toISOString();
+  const collectorTiming = createCollectorTimingState();
   const gitProvenance = readGitProvenance();
   let fixtures = fixtureSet === "dev" ? DEVELOPMENT_FIXTURES : HELD_OUT_FIXTURES;
 
@@ -2370,6 +2445,7 @@ async function main(): Promise<void> {
     const canarySessions: CanarySessionData[] = [];
     const canaryErrors: string[] = [];
     const cleanupAttempts: CleanupAttempt[] = [];
+    const canaryLeasePool = createInviteCodeLeasePool(INVITE_CODES);
     const officialEvidenceMode = officialRunId !== null;
     const witnessFixtures = canaryFixtures.filter((fixture) => fixture.releaseEvidenceWitness === true);
     if (officialEvidenceMode && witnessFixtures.length !== 1) {
@@ -2378,18 +2454,28 @@ async function main(): Promise<void> {
     const adminCookie = officialEvidenceMode ? await authenticateOfficialEvidenceAdmin() : null;
     let releaseEvidenceWitness: ReleaseEvidenceWitness | null = null;
 
-    for (const fixture of canaryFixtures) {
+    const collectCanaryFixture = async (fixture: ControlBenchmarkFixture): Promise<void> => {
       console.log(`\n[CANARY] Collecting fixture: ${fixture.id} (family=${fixture.failureFamily})`);
-      const leasedCode = await (async () => {
-        if (INVITE_CODES.length === 0) return "";
-        return INVITE_CODES[canarySessions.length % INVITE_CODES.length] ?? INVITE_CODES[0];
-      })();
-
+      let leasedCode = "";
+      let collectionStartedAtMs: number | null = null;
       try {
+        if (canaryHealthState.providerAborted) {
+          throw new Error("provider health abort active before canary fixture dispatch");
+        }
+        const queueStartedAtMs = Date.now();
+        leasedCode = await canaryLeasePool.acquire();
+        collectorTiming.queueWaitMs += Date.now() - queueStartedAtMs;
+        collectionStartedAtMs = Date.now();
         const csrf = await bootstrapCsrf(baseUrl);
         const auth = await authenticate(baseUrl, leasedCode, csrf, undefined, _bypassToken);
 
-        const pairOutput = await collectFixturePair(fixture, auth, canaryHealthState, leasedCode);
+        const pairOutput = await collectFixturePair(
+          fixture,
+          auth,
+          canaryHealthState,
+          leasedCode,
+          collectorTiming,
+        );
 
         // Stamp official run ID if provided
         const pairOutputWithProvenance = officialRunId
@@ -2472,8 +2558,18 @@ async function main(): Promise<void> {
           lockedRouteFamily: null,
           enrichmentAvailable: false,
         });
+      } finally {
+        if (collectionStartedAtMs !== null) {
+          collectorTiming.collectionActiveMs += Date.now() - collectionStartedAtMs;
+        }
+        canaryLeasePool.release(leasedCode);
       }
-    }
+    };
+
+    await withConcurrency(
+      canaryFixtures.map((fixture) => () => collectCanaryFixture(fixture)),
+      Math.min(CONCURRENCY, canaryFixtures.length),
+    );
 
     // Write the canary session report
     const canaryReportPath = path.join(outputDir, "canary-session-report.json");
@@ -2491,6 +2587,7 @@ async function main(): Promise<void> {
       fixture_count: canarySessions.length,
       sessions: canarySessions,
       collection_errors: canaryErrors,
+      collector_timing: collectorTimingManifest(collectorTiming, runStartedAtMs),
       official_live_evidence: officialLiveEvidence,
     });
     console.log(`\n[CANARY] Per-session data written to: ${canaryReportPath}`);
@@ -2519,6 +2616,7 @@ async function main(): Promise<void> {
     writeManifest({
       collection_status: "passed",
       completed_at_iso: new Date().toISOString(),
+      collector_timing: collectorTimingManifest(collectorTiming, runStartedAtMs),
       collected_fixture_ids: canarySessions.map((session) => session.fixture),
       collected_fixture_count: canarySessions.length,
       official_live_evidence: officialLiveEvidence,
@@ -2545,30 +2643,9 @@ async function main(): Promise<void> {
   // Declaring it after the loop (as a const) creates a TDZ error at runtime.
   const PILOT_SIZE = 3;
 
-  // Task #2730: Durable invite-code lease pool.
-  // Round-robin index assignment causes HTTP 403 when fixture N+poolSize starts
-  // before fixture N's server session has released its invite code. The lease
-  // pool prevents concurrent assignment of the same code by waiting for a free
-  // slot (retrying every 2 s) before assigning.
-  const _leasedCodes = new Set<string>();
-  async function _acquireInviteCode(): Promise<string> {
-    if (INVITE_CODES.length === 0) return "";
-    return new Promise<string>((resolve) => {
-      const tryAcquire = (): void => {
-        const freeCode = INVITE_CODES.find(c => !_leasedCodes.has(c));
-        if (freeCode !== undefined) {
-          _leasedCodes.add(freeCode);
-          resolve(freeCode);
-        } else {
-          setTimeout(tryAcquire, 2000); // all codes in use — retry after 2 s
-        }
-      };
-      tryAcquire();
-    });
-  }
-  function _releaseInviteCode(code: string): void {
-    if (code) _leasedCodes.delete(code);
-  }
+  // The same lease rule protects full collection and the canary: one invite code
+  // can own only one active controlled session at a time.
+  const inviteCodeLeasePool = createInviteCodeLeasePool(INVITE_CODES);
 
   const tasks: Array<() => Promise<void>> = [];
 
@@ -2600,7 +2677,10 @@ async function main(): Promise<void> {
       // Task #2730: Acquire a free invite code from the lease pool.
       // Waits if all codes are currently in use by concurrent tasks.
       // Released in the finally block after collectFixturePair completes.
-      const taskCode = await _acquireInviteCode();
+      const queueStartedAtMs = Date.now();
+      const taskCode = await inviteCodeLeasePool.acquire();
+      collectorTiming.queueWaitMs += Date.now() - queueStartedAtMs;
+      const collectionStartedAtMs = Date.now();
       try {
       // Each task creates its own CSRF state + auth — parallel tasks must NOT
       // share a single global cookie. bootstrapCsrf() + authenticate() are
@@ -2614,7 +2694,13 @@ async function main(): Promise<void> {
       }
 
       const _fixtureStartMs = Date.now();
-      const pairOutput = await collectFixturePair(fixture, auth, healthState, taskCode);
+        const pairOutput = await collectFixturePair(
+          fixture,
+          auth,
+          healthState,
+          taskCode,
+          collectorTiming,
+        );
 
       // Runtime projection: update after each fixture for informational tracking.
       // Projection is NEVER a reason to abort — only genuine provider failures
@@ -2681,7 +2767,8 @@ async function main(): Promise<void> {
       }
       } finally {
         // Return the invite code to the pool for the next fixture to claim.
-        _releaseInviteCode(taskCode);
+        collectorTiming.collectionActiveMs += Date.now() - collectionStartedAtMs;
+        inviteCodeLeasePool.release(taskCode);
       }
     });
   }
@@ -2824,6 +2911,7 @@ async function main(): Promise<void> {
   writeManifest({
     collection_status: "passed",
     completed_at_iso: new Date().toISOString(),
+    collector_timing: collectorTimingManifest(collectorTiming, runStartedAtMs),
     collected_fixture_ids: fixtures
       .filter((fixture) => fs.existsSync(path.join(outputDir, `${fixture.id}.json`)))
       .map((fixture) => fixture.id),

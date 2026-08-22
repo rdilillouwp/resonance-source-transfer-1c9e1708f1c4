@@ -1,14 +1,16 @@
 /**
  * Resolves the controlled-arm worker count without importing the collector CLI.
  *
- * An explicit --concurrency value is authoritative even when multiple invite
- * codes are supplied.  This is required for readiness pilots, which deliberately
- * provide a code pool while serializing sessions to avoid provider throttling.
+ * Automatic concurrency is bounded by both invite-code capacity and the
+ * provider-safe ceiling. An explicit --concurrency value may lower that plan
+ * (for readiness pilots), but may never exceed either safety boundary.
  */
+export const MAX_CONTROLLED_COLLECTOR_CONCURRENCY = 3;
+
 export function resolveCollectorConcurrency(
   explicitValue: string | undefined,
   inviteCodeCount: number,
-  defaultConcurrency = 1,
+  defaultConcurrency = MAX_CONTROLLED_COLLECTOR_CONCURRENCY,
 ): number {
   if (!Number.isInteger(inviteCodeCount) || inviteCodeCount < 0) {
     throw new Error(`inviteCodeCount must be a non-negative integer; received ${inviteCodeCount}`);
@@ -16,6 +18,13 @@ export function resolveCollectorConcurrency(
   if (!Number.isInteger(defaultConcurrency) || defaultConcurrency < 1) {
     throw new Error(`defaultConcurrency must be a positive integer; received ${defaultConcurrency}`);
   }
+
+  const inviteCodeCapacity = inviteCodeCount === 0 ? 1 : inviteCodeCount;
+  const safeConcurrencyCeiling = Math.min(
+    inviteCodeCapacity,
+    defaultConcurrency,
+    MAX_CONTROLLED_COLLECTOR_CONCURRENCY,
+  );
 
   if (explicitValue !== undefined) {
     const normalized = explicitValue.trim();
@@ -26,8 +35,14 @@ export function resolveCollectorConcurrency(
     if (!Number.isSafeInteger(parsed)) {
       throw new Error(`--concurrency exceeds the safe integer range; received ${normalized}`);
     }
+    if (parsed > safeConcurrencyCeiling) {
+      throw new Error(
+        `--concurrency=${parsed} exceeds the safe collector capacity of ${safeConcurrencyCeiling} ` +
+        `(invite codes=${inviteCodeCount}, provider ceiling=${MAX_CONTROLLED_COLLECTOR_CONCURRENCY})`,
+      );
+    }
     return parsed;
   }
 
-  return inviteCodeCount > 1 ? inviteCodeCount : defaultConcurrency;
+  return safeConcurrencyCeiling;
 }
