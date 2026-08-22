@@ -17,28 +17,38 @@ interface NavGroup {
   items: NavItem[];
 }
 
-const navGroups: NavGroup[] = [
+export const adminNavGroups: NavGroup[] = [
   {
     label: "Main",
     items: [
-      { title: "Overview", url: "/admin", icon: Activity, exact: true },
-      { title: "Runs", url: "/admin/sessions", icon: Play },
-      { title: "People", url: "/admin/requests", icon: Users },
-      { title: "Reviews", url: "/admin/reviews", icon: Star },
-      { title: "Feedback", url: "/admin/feedback", icon: MessageSquare },
-      { title: "Quality", url: "/admin/evaluation", icon: CheckCircle }, // Will route to evaluation or benchmarks
-      { title: "Money", url: "/admin/billing", icon: DollarSign },
-      { title: "Business", url: "/admin/ip-assessment", icon: Briefcase },
+      { title: "Overview", url: "/", icon: Activity, exact: true },
+      { title: "Runs", url: "/sessions", icon: Play },
+      { title: "People", url: "/requests", icon: Users },
+      { title: "Reviews", url: "/reviews", icon: Star },
+      { title: "Feedback", url: "/feedback", icon: MessageSquare },
+      { title: "Quality", url: "/evaluation", icon: CheckCircle }, // Will route to evaluation or benchmarks
+      { title: "Money", url: "/billing", icon: DollarSign },
+      { title: "Business", url: "/ip-assessment", icon: Briefcase },
     ],
   },
   {
     label: "System",
     items: [
-      { title: "System Health", url: "/admin/settings", icon: Settings },
-      { title: "Advanced technical tools", url: "/admin/resolver-telemetry", icon: Wrench },
+      { title: "System Health", url: "/settings", icon: Settings },
+      { title: "Advanced technical tools", url: "/resolver-telemetry", icon: Wrench },
     ],
   }
 ];
+
+export const ADMIN_PUBLIC_ROOT_LINK = "~/";
+
+export function isAdminNavItemActive(location: string, item: Pick<NavItem, "url" | "exact">): boolean {
+  if (item.exact) {
+    return location === item.url || location === item.url + "/";
+  }
+
+  return location === item.url || location.startsWith(item.url + "/");
+}
 
 export function AppLayout({ children }: { children: React.ReactNode }) {
   const [location] = useLocation();
@@ -53,16 +63,14 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
         </div>
         
         <div className="flex-1 overflow-y-auto py-6 px-4 space-y-8">
-          {navGroups.map((group) => (
+          {adminNavGroups.map((group) => (
             <div key={group.label}>
               <div className="text-xs font-medium text-[#707983] uppercase tracking-wider mb-3 px-2">
                 {group.label}
               </div>
               <div className="space-y-1">
                 {group.items.map((item) => {
-                  const isActive = item.exact 
-                    ? location === item.url || location === item.url + "/"
-                    : location.startsWith(item.url);
+                  const isActive = isAdminNavItemActive(location, item);
                     
                   return (
                     <Link key={item.title} href={item.url}>
@@ -81,7 +89,7 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
         </div>
 
         <div className="p-4 border-t border-white/10 space-y-2">
-          <Link href="/">
+          <Link href={ADMIN_PUBLIC_ROOT_LINK}>
             <a className="flex items-center gap-3 px-3 py-2 rounded-lg text-sm font-medium text-[#A9B0B8] hover:bg-white/5 hover:text-[#F5F6F7] transition-colors">
               <ChevronLeft className="w-4 h-4 shrink-0" />
               Back to App
