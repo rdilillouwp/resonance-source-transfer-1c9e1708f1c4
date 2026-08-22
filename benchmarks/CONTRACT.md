@@ -20,6 +20,67 @@ this contract does not cover something you need, extend the contract here
 | Captured baseline (the reference) | `benchmarks/baseline/` |
 | This contract | `benchmarks/CONTRACT.md` |
 
+## Separately-versioned naturalistic benchmark
+
+`naturalistic-v1` is the **RESONANCE Naturalistic Benchmark — 25 Core
+Fixtures**. It measures real-life reasoning across five tracks and is not a
+revision of the canonical `fixtures/v1` suite.
+
+| Concern | Naturalistic-v1 path |
+| --- | --- |
+| Frozen fixture prompts and private contracts | `scripts/benchmarks/naturalistic-v1/fixtures.ts` |
+| Fixture/provenance validation | `scripts/benchmarks/naturalistic-v1/contracts.ts` |
+| Isolated collector | `scripts/benchmarks/naturalistic-v1/collect-naturalistic-v1.ts` |
+| Private-contract scorer | `scripts/benchmarks/naturalistic-v1/scorer.ts` |
+| Naturalistic-only report | `scripts/benchmarks/naturalistic-v1/report.ts` |
+| Run artifacts | `benchmarks/naturalistic-v1/runs/<run-id>/` |
+
+### Non-comparability boundary
+
+Never mix naturalistic-v1 inputs, outputs, scores, reports, invite codes, or
+release evidence with `control-v1`. Naturalistic results are not control
+baselines and do not satisfy a control release gate. `control-v1` remains
+frozen unless its own governing versioning process explicitly changes it.
+
+### Input, output, and scoring rules
+
+1. A benchmarked system receives only the exact public `prompt` field. The
+   private evaluation contract is never included in a collection request.
+2. Each of the five tracks maps only to its dedicated invite code:
+   `BENCH-NAT1` through `BENCH-NAT5`. The collector rejects other invite codes
+   for a RESONANCE collection.
+3. A RESONANCE artifact is scoreable only when the authoritative public
+   publication record is substantive and contains the final public body.
+   Raw synthesis, phase output, internal protocol text, withheld results,
+   failed results, and missing-public-answer results are visible artifacts but
+   are not scoreable.
+4. Each artifact carries prompt, contract, and output hashes. The scorer
+   rejects an artifact whose hashes no longer match the frozen fixture.
+5. A judge failure, missing judge credential, or invalid judge response never
+   becomes a fabricated score; it remains visible as unscored.
+
+### Naturalistic command sequence
+
+Only run this sequence when a benchmark collection or scoring run is explicitly
+authorized. Use a fresh output directory each time.
+
+```bash
+# Collection creates one JSON artifact per model and fixture.
+npm run benchmark:naturalistic:collect -- \
+  --output benchmarks/naturalistic-v1/runs/<run-id>/outputs \
+  --invite-codes BENCH-NAT1,BENCH-NAT2,BENCH-NAT3,BENCH-NAT4,BENCH-NAT5
+
+# Scoring makes judge calls using the private fixture contracts.
+npm run benchmark:naturalistic:score -- \
+  --inputs benchmarks/naturalistic-v1/runs/<run-id>/outputs \
+  --output benchmarks/naturalistic-v1/runs/<run-id>/scores
+
+# Reporting aggregates only naturalistic score artifacts.
+npm run benchmark:naturalistic:report -- \
+  --scores benchmarks/naturalistic-v1/runs/<run-id>/scores \
+  --output benchmarks/naturalistic-v1/runs/<run-id>/report
+```
+
 ## How a downstream task uses this
 
 1. **Capture a candidate report** by running the harness against your

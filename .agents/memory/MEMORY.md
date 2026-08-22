@@ -154,3 +154,4 @@
 - [OpenAI structured output schema invariant](structured-output-schema-invariant.md) — json_schema items objects need additionalProperties:false + required:[...] or schema is rejected and cascades to Anthropic; fixed in deterministic-cognition.ts commit 48cd6ecc2
 - [Publish is independent of readiness evidence](publish-readiness-independence.md) — deployment build intentionally requires only schema validation and production build; canary/benchmark workflows are diagnostic, never a publishing prerequisite
 - [Replit publish bundle size](replit-publish-bundle-size.md) — Autoscale 413 needs a workspace-growth diff against the last success; Git size alone and old stable caches can mislead
+- [Naturalistic public-delivery provenance](naturalistic-public-delivery-provenance.md) — canonical non-deliveries use HTTP 422; score RESONANCE only when public bytes match the sealed owner ledger.

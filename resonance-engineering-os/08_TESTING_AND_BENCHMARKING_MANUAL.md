@@ -73,6 +73,50 @@ leaderboard and not proof of ordinary-user quality. Do not edit its prompts in
 place. `naturalistic-v1` is separately versioned work and must not be authored
 or collected as part of control release validation.
 
+### Naturalistic-v1: real-life application benchmark
+
+The **RESONANCE Naturalistic Benchmark — 25 Core Fixtures** is a distinct,
+non-release benchmark for real-world reasoning. It has five tracks of five
+fixtures each:
+
+1. Human & Psychological Reasoning
+2. Quantitative & Business Reasoning
+3. Evidence & Causal Analysis
+4. Diagnostic & Organizational Reasoning
+5. Symbolic, Emotional & Integrated Reasoning
+
+Each fixture contains an exact public prompt and a private evaluation contract.
+During collection, systems receive only the public prompt. The contract is
+available only to the scorer. This separation is mandatory: never add contract
+content to a collection request, an external-model system prompt, or a public
+artifact.
+
+Collection uses only the dedicated track codes `BENCH-NAT1` through
+`BENCH-NAT5`; one code maps to one track. A RESONANCE result is scoreable only
+when the authoritative public publication record contains a substantive final
+public body. Withheld, failed, missing-public-answer, raw-synthesis, and
+internal protocol outputs are recorded but unscored.
+
+Naturalistic scoring and reporting are separate from `control-v1`:
+
+```bash
+npm run benchmark:naturalistic:collect -- \
+  --output benchmarks/naturalistic-v1/runs/<run-id>/outputs \
+  --invite-codes BENCH-NAT1,BENCH-NAT2,BENCH-NAT3,BENCH-NAT4,BENCH-NAT5
+
+npm run benchmark:naturalistic:score -- \
+  --inputs benchmarks/naturalistic-v1/runs/<run-id>/outputs \
+  --output benchmarks/naturalistic-v1/runs/<run-id>/scores
+
+npm run benchmark:naturalistic:report -- \
+  --scores benchmarks/naturalistic-v1/runs/<run-id>/scores \
+  --output benchmarks/naturalistic-v1/runs/<run-id>/report
+```
+
+Naturalistic-v1 results are never release receipts and are not directly
+comparable to historical control-v1 scores. Running collection or scoring still
+requires explicit user authorization.
+
 For a release, operators run deterministic preflight once, then the one
 authorized `benchmark:control:official` collection. Its existing nine-fixture
 canary includes the `fac-dev-03` structural witness and emits one immutable
