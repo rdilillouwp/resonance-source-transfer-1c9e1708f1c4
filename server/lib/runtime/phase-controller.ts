@@ -18332,9 +18332,16 @@ async function advanceSessionInner(
         // retryVerification) uses `retryResult.output`, which is genuinely new
         // content after a coherence-correction rerun, so it produces a
         // different idempotency key and is always allowed through both layers.
-        const { runInterPhaseSemanticVerification } = await import("./semantic-verifier");
-        const priorOutputSummary = Object.values(priorOutputs).filter(v => typeof v === "string").join("\n---\n").slice(0, 4000);
+        const {
+          runInterPhaseSemanticVerification,
+          isSemanticRepairableResult,
+          buildCanonicalSemanticVerificationContext,
+        } = await import("./semantic-verifier");
+        const priorOutputSummary = Object.values(priorOutputs).filter(v => typeof v === "string").join("\n---\n");
         const totalPhasesInRoute = phases.length;
+        const phaseOrderForVerification = phases.map(phase => phase.id);
+        const semanticVerificationStartedAt = Date.now();
+        let semanticManifestHash: string | null = null;
 
         // Task #1984: PAR+synthesis-phase policy context — hoisted BEFORE the
         // durable-idempotency check so it is available in both branches (cache-hit and
@@ -18377,13 +18384,56 @@ async function advanceSessionInner(
           // Same output was already verified in a prior run (cross-restart duplicate).
           // Reconstruct from DB fields and skip the AI call.
           const cachedVerdict = existingExecForIdempotency.semanticVerdict as import("./semantic-verifier").SemanticVerdict;
-          semanticResult = {
-            coherenceScore: existingExecForIdempotency.coherenceScore ?? 10,
-            contradictionDetected: false,
-            unsupportedInference: false,
-            verdict: cachedVerdict,
-            reason: "Duplicate completion signal — result restored from prior verification run",
-          };
+          const cachedScore = existingExecForIdempotency.coherenceScore;
+          if (cachedVerdict === "unavailable") {
+            semanticResult = {
+              availability: "unavailable",
+              verdict: "unavailable",
+              reason: "Duplicate completion signal — verifier was previously unavailable",
+              unavailableReason: "provider_error",
+              degradation: {
+                used: true,
+                reason: "Duplicate completion signal restored prior verifier-unavailable result",
+                layer: "semantic-verifier.verification",
+                severity: "required",
+                phaseId: currentPhase.id,
+                timestamp: Date.now(),
+              },
+            };
+          } else if (cachedVerdict === "skip") {
+            semanticResult = {
+              availability: "skipped",
+              verdict: "skip",
+              reason: "Duplicate completion signal — verifier was previously skipped",
+            };
+          } else if (
+            (cachedVerdict === "pass" || cachedVerdict === "repairable" || cachedVerdict === "major_failure") &&
+            typeof cachedScore === "number"
+          ) {
+            semanticResult = {
+              availability: "available",
+              coherenceScore: cachedScore,
+              contradictionDetected: false,
+              unsupportedInference: false,
+              verdict: cachedVerdict,
+              reason: "Duplicate completion signal — result restored from prior verification run",
+            };
+          } else {
+            semanticResult = {
+              availability: "unavailable",
+              verdict: "unavailable",
+              reason: "Duplicate completion signal — prior verifier receipt lacks a valid semantic score",
+              unavailableReason: "schema_validation_error",
+              degradation: {
+                used: true,
+                reason: "Duplicate completion signal restored a legacy verifier receipt without a valid semantic score",
+                layer: "semantic-verifier.verification",
+                severity: "required",
+                phaseId: currentPhase.id,
+                timestamp: Date.now(),
+              },
+            };
+          }
           console.log(
             `[SEMANTIC-VERIFY-SKIPPED-DUPLICATE] Session ${sessionId} phase ${currentPhase.id}: ` +
             `durable idempotency guard activated — phaseOutputHash=${currentOutputHash.slice(0, 16)} already has ` +
@@ -18393,10 +18443,29 @@ async function advanceSessionInner(
             phaseId: currentPhase.id,
             outputHash: currentOutputHash.slice(0, 16),
             cachedVerdict,
-            cachedCoherence: existingExecForIdempotency.coherenceScore ?? 10,
+            cachedCoherence: cachedScore ?? null,
             reason: "duplicate_completion_signal_cross_restart",
           });
         } else {
+          const canonicalContext = buildCanonicalSemanticVerificationContext({
+            currentPhaseId: currentPhase.id,
+            currentOutput: result.output,
+            priorOutputs,
+            phaseOrder: phaseOrderForVerification,
+            userInput,
+          });
+          semanticManifestHash = canonicalContext.ok ? canonicalContext.context.manifestHash : null;
+          // The completed phase result has already passed the executor's
+          // structural path. Record only stable hashes and context metadata
+          // before inspection; raw output/user input never enters the receipt.
+          await _logSemanticExecutionEvent("semantic_verification_checkpoint", {
+            receiptVersion: "semantic-verifier-v1",
+            phaseId: currentPhase.id,
+            originalArtifactHash: currentOutputHash,
+            dependencyManifestHash: semanticManifestHash,
+            contextAvailable: canonicalContext.ok,
+            contextUnavailableReason: canonicalContext.ok ? null : canonicalContext.unavailableReason,
+          });
           // Not a durable duplicate — run verification normally (in-process cache also applies).
           // Task #1752 — pass userApiKey only when the session provider is "openai" so
           // BYOK OpenAI sessions are billed to the user key. Anthropic/Gemini BYOK keys
@@ -18412,96 +18481,24 @@ async function advanceSessionInner(
             provider === "openai" ? userApiKey : undefined,
             _parPolicyCtx,
             signal,
+            canonicalContext,
           );
           throwIfAbortRequested(signal, `semantic-verifier.initial-complete:${currentPhase.id}`);
         }
 
-        if ((semanticResult.verdict === "repairable" || semanticResult.verdict === "major_failure") && result.output) {
-          throwIfAbortRequested(signal, `semantic-rerun.before-trigger:${currentPhase.id}`);
-          console.log(`[SEMANTIC-VERIFY] Session ${sessionId} phase ${currentPhase.id}: verdict=${semanticResult.verdict} — triggering phase rerun with coherence context`);
-          await _logSemanticExecutionEvent("semantic_phase_rerun_triggered", {
+        if (isSemanticRepairableResult(semanticResult) && result.output) {
+          // executePhase persists into the same mutable phase-execution row before
+          // a candidate has been validated or selected. It cannot safely serve as
+          // a correction executor. Preserve the completed artifact until the
+          // separate, candidate-only correction pipeline can perform an atomic
+          // validated replacement.
+          await _logSemanticExecutionEvent("semantic_repair_deferred", {
             phaseId: currentPhase.id,
             originalVerdict: semanticResult.verdict,
             coherenceScore: semanticResult.coherenceScore,
             reason: semanticResult.reason,
+            disposition: "original_preserved_no_candidate_executor",
           });
-
-          try {
-            const semanticRetryCtx: PhaseExecutionContext = {
-              ...ctx,
-              userInput: `[COHERENCE CORRECTION CONTEXT: The previous output for this phase had semantic issues: ${semanticResult.reason}. Ensure your output is logically consistent with prior analysis phases and grounded in the user's input.]\n\n${processedInput}`,
-            };
-            throwIfAbortRequested(signal, `semantic-rerun.before-execute:${currentPhase.id}`);
-            const retryResult = await executePhase(semanticRetryCtx);
-            throwIfAbortRequested(signal, `semantic-rerun.after-execute:${currentPhase.id}`);
-
-            // Task #1984: Provider refusal guard — detect refusal in retryResult.output
-            // before trusting retryResult.status === "passed". A provider refusal embedded
-            // in the output is an infrastructure failure, not a coherence improvement.
-            // Scoring refusal text with the semantic verifier produces a misleading verdict
-            // (typically major_failure/coherenceScore=0) that could overwrite the original
-            // if the original also had a low score. Detect and skip; preserve original.
-            const _retryRawOutput = retryResult.output ?? "";
-            const _retryIsProviderRefusal =
-              /^\[REFUSAL\]/i.test(_retryRawOutput.trimStart()) ||
-              /^i(?:'m| am)\s+(?:unable|not able|sorry)\b/i.test(_retryRawOutput.trimStart().slice(0, 250)) ||
-              /^i\s+can'?t\s+(?:help|assist|engage|provide|discuss|respond)\b/i.test(_retryRawOutput.trimStart().slice(0, 250)) ||
-              /^i\s+cannot\s+(?:help|assist|provide|engage)\b/i.test(_retryRawOutput.trimStart().slice(0, 250)) ||
-              /unable to comply with this\b/i.test(_retryRawOutput.slice(0, 250));
-
-            if (_retryIsProviderRefusal) {
-              console.warn(
-                `[SEMANTIC-VERIFY] Session ${sessionId} phase ${currentPhase.id}: ` +
-                `Rerun output is provider refusal — original output preserved (provider_refusal_guard)`,
-              );
-              await _logSemanticExecutionEvent("semantic_rerun_provider_refusal", {
-                phaseId: currentPhase.id,
-                originalVerdict: semanticResult.verdict,
-                refusalPrefix: _retryRawOutput.trimStart().slice(0, 120),
-                reason: "provider_refusal_in_rerun_output",
-              });
-            } else if (retryResult.status === "passed" && retryResult.output) {
-              // Task #1752 — same BYOK key routing as the first call above.
-              // Task #1984 — pass PAR policy context so rerun verification also applies
-              // the PAR synthesis phase exemption (major_failure → repairable for PAR).
-              const retryVerification = await runInterPhaseSemanticVerification(
-                sessionId,
-                currentPhase.id,
-                retryResult.output,
-                priorOutputSummary,
-                userInput,
-                totalPhasesInRoute,
-                provider === "openai" ? userApiKey : undefined,
-                _parPolicyCtxForRerun,
-                signal,
-              );
-              throwIfAbortRequested(signal, `semantic-rerun.verify-complete:${currentPhase.id}`);
-
-              if (retryVerification.verdict === "pass" || retryVerification.coherenceScore > semanticResult.coherenceScore) {
-                console.log(`[SEMANTIC-VERIFY] Session ${sessionId} phase ${currentPhase.id}: Phase rerun improved coherence (${semanticResult.coherenceScore}/10 → ${retryVerification.coherenceScore}/10)`);
-                result = retryResult;
-                semanticResult = retryVerification;
-                await _logSemanticExecutionEvent("semantic_phase_rerun_succeeded", {
-                  phaseId: currentPhase.id,
-                  newCoherence: retryVerification.coherenceScore,
-                  newVerdict: retryVerification.verdict,
-                });
-              } else {
-                console.warn(`[SEMANTIC-VERIFY] Session ${sessionId} phase ${currentPhase.id}: Phase rerun did not improve coherence — keeping original`);
-                await _logSemanticExecutionEvent("semantic_phase_rerun_no_improvement", {
-                  phaseId: currentPhase.id,
-                  retryCoherence: retryVerification.coherenceScore,
-                  retryVerdict: retryVerification.verdict,
-                });
-              }
-            }
-          } catch (rerunErr: unknown) {
-            if (isSessionExecutionFenceLostError(rerunErr) || signal?.aborted) {
-              throw rerunErr;
-            }
-            const rerunErrMsg = rerunErr instanceof Error ? rerunErr.message : String(rerunErr);
-            console.warn(`[SEMANTIC-VERIFY] Session ${sessionId} phase ${currentPhase.id}: Phase rerun failed (fail-open) — ${rerunErrMsg.slice(0, 150)}`);
-          }
         }
 
         throwIfAbortRequested(signal, `semantic-verifier.before-persist:${currentPhase.id}`);
@@ -18518,7 +18515,7 @@ async function advanceSessionInner(
             undefined, undefined, undefined, undefined,
             verifiedOutputHash,
             undefined, undefined, undefined,
-            semanticResult.coherenceScore,
+            semanticResult.availability === "available" ? semanticResult.coherenceScore : null,
             semanticResult.verdict,
             "canonical",
             _capturedRouteGeneration,
@@ -18526,7 +18523,10 @@ async function advanceSessionInner(
           throwIfAbortRequested(signal, `semantic-verifier.after-persist:${currentPhase.id}`);
         }
 
-        if (semanticResult.verdict === "repairable" || semanticResult.verdict === "major_failure") {
+        if (
+          semanticResult.availability === "available" &&
+          (semanticResult.verdict === "repairable" || semanticResult.verdict === "major_failure")
+        ) {
           const severity = semanticResult.verdict === "major_failure" ? "critical" : "warning";
           await _logSemanticExecutionEvent(`semantic_verification_${semanticResult.verdict}`, {
             phaseId: currentPhase.id,
@@ -18534,7 +18534,7 @@ async function advanceSessionInner(
             contradictionDetected: semanticResult.contradictionDetected,
             unsupportedInference: semanticResult.unsupportedInference,
             reason: semanticResult.reason,
-            phaseRerunAttempted: true,
+            phaseRerunAttempted: false,
           });
           const currentAIForDegraded = (await getCachedSession(sessionId))?.adaptiveIntelligence as AdaptiveIntelligenceShape || {};
           await patchAdaptiveIntelligence(sessionId, {
@@ -18548,15 +18548,47 @@ async function advanceSessionInner(
               },
             },
           });
+        } else if (semanticResult.availability === "unavailable") {
+          await _logSemanticExecutionEvent("semantic_verification_unavailable", {
+            phaseId: currentPhase.id,
+            unavailableReason: semanticResult.unavailableReason,
+            reason: semanticResult.reason,
+            phaseRerunAttempted: false,
+          });
+          const currentAIForUnavailable = (await getCachedSession(sessionId))?.adaptiveIntelligence as AdaptiveIntelligenceShape || {};
+          await patchAdaptiveIntelligence(sessionId, {
+            degradedSubsystems: {
+              ...(currentAIForUnavailable.degradedSubsystems as Record<string, unknown> || {}),
+              semanticVerifier: {
+                degraded: true,
+                severity: "required",
+                reason: `Phase ${currentPhase.id}: ${semanticResult.reason}`,
+                timestamp: Date.now(),
+              },
+            },
+          });
         }
 
+        const semanticCoherenceScore = semanticResult.availability === "available"
+          ? semanticResult.coherenceScore
+          : null;
         throwIfAbortRequested(signal, `semantic-verifier.before-complete-event:${currentPhase.id}`);
         await _logSemanticExecutionEvent("semantic_verification_complete", {
+          receiptVersion: "semantic-verifier-v1",
           phaseId: currentPhase.id,
-          coherenceScore: semanticResult.coherenceScore,
+          originalArtifactHash: hashText(result.output),
+          dependencyManifestHash: semanticManifestHash,
+          durationMs: Date.now() - semanticVerificationStartedAt,
+          provider: "openai",
+          coherenceScore: semanticCoherenceScore,
           verdict: semanticResult.verdict,
-          contradictionDetected: semanticResult.contradictionDetected,
-          unsupportedInference: semanticResult.unsupportedInference,
+          availability: semanticResult.availability,
+          contradictionDetected: semanticResult.availability === "available"
+            ? semanticResult.contradictionDetected
+            : null,
+          unsupportedInference: semanticResult.availability === "available"
+            ? semanticResult.unsupportedInference
+            : null,
         });
 
         // Task #1984: PAR-aware required-phase check. _emptyOutputAuth carries
@@ -18568,16 +18600,20 @@ async function advanceSessionInner(
         // phaseRequiredForSemantic=true, setting semanticPassed=false and
         // enforcementVerdict="degraded" even when the session is advisory-safe.
         const phaseRequiredForSemantic = isRequiredPhaseForRoute(currentPhase.id, _emptyOutputAuth);
-        const semanticPassed = semanticResult.verdict === "pass" || (semanticResult.verdict === "repairable" && !phaseRequiredForSemantic);
-        const enforcementVerdict = semanticResult.verdict === "pass" ? "pass"
-          : semanticResult.verdict === "major_failure" ? "fail"
-          : (semanticResult.verdict === "repairable" && phaseRequiredForSemantic) ? "degraded"
+        const semanticPassed = semanticResult.availability === "available" && (
+          semanticResult.verdict === "pass" ||
+          (semanticResult.verdict === "repairable" && !phaseRequiredForSemantic)
+        );
+        const enforcementVerdict = semanticResult.availability === "available" && semanticResult.verdict === "pass" ? "pass"
+          : semanticResult.availability === "available" && semanticResult.verdict === "major_failure" ? "fail"
+          : semanticResult.availability === "available" && semanticResult.verdict === "repairable" && phaseRequiredForSemantic ? "degraded"
           : "degraded";
         const semRecord = {
           passed: semanticPassed,
           enforcement_verdict: enforcementVerdict,
-          coherenceScore: semanticResult.coherenceScore,
+          coherenceScore: semanticCoherenceScore,
           verdict: semanticResult.verdict,
+          availability: semanticResult.availability,
           phaseId: currentPhase.id,
           timestamp: Date.now(),
         };
@@ -18606,14 +18642,18 @@ async function advanceSessionInner(
             phaseId: currentPhase.id,
             lockedRouteFamily: _semCanonicalAuth.effectiveFamily ?? "personal_advisory_reflection",
             semanticVerdict: semanticResult.verdict,
-            coherenceScore: semanticResult.coherenceScore,
+            coherenceScore: semanticCoherenceScore,
             enforcementVerdict,
             willDegrade: enforcementVerdict !== "pass",
             note: "Synthesis/packaging phase is OPTIONAL for PAR — structural divergence does not terminal-fail",
           }).catch((err: unknown) => console.warn(`[SEMANTIC-VERIFY-GATE] Session ${sessionId}: par_optional_synthesis_phase_detected log failed:`, err instanceof Error ? err.message : String(err)));
         }
 
-        if (enforcementVerdict === "fail" && isRequiredPhaseForRoute(currentPhase.id, _semCanonicalAuth)) {
+        if (
+          semanticResult.availability === "available" &&
+          enforcementVerdict === "fail" &&
+          isRequiredPhaseForRoute(currentPhase.id, _semCanonicalAuth)
+        ) {
           phaseEnforcementFailed = true;
           console.error(`[SEMANTIC-VERIFY-GATE] Session ${sessionId} phase ${currentPhase.id}: MERGE_SKIPPED — verdict=${semanticResult.verdict}, coherence=${semanticResult.coherenceScore}/10. Required phase semantic validation did not pass.`);
           await logSessionEvent(sessionId, "semantic_enforcement_gate_failed",
@@ -18624,7 +18664,12 @@ async function advanceSessionInner(
             semanticResult.verdict,
             semanticResult.reason,
           );
-        } else if (enforcementVerdict === "fail" && !isRequiredPhaseForRoute(currentPhase.id, _semCanonicalAuth) && PAR_OPTIONAL_SYNTHESIS_PHASES.has(currentPhase.id)) {
+        } else if (
+          semanticResult.availability === "available" &&
+          enforcementVerdict === "fail" &&
+          !isRequiredPhaseForRoute(currentPhase.id, _semCanonicalAuth) &&
+          PAR_OPTIONAL_SYNTHESIS_PHASES.has(currentPhase.id)
+        ) {
           // Task #1984: PAR optional synthesis phase major_failure → DEGRADED, not terminal-failed.
           // Phase output proceeds to normal merge path → phase_passed written → eligible for synthesis.
           // This is the key fix for PAR grief sessions: phase_19 must not terminal-fail even on
@@ -18633,7 +18678,7 @@ async function advanceSessionInner(
           await logSessionEvent(sessionId, "par_synthesis_phase_semantic_failure_degraded", {
             phaseId: currentPhase.id,
             lockedRouteFamily: _semCanonicalAuth?.effectiveFamily ?? null,
-            coherenceScore: semanticResult.coherenceScore,
+            coherenceScore: semanticCoherenceScore,
             reason: semanticResult.reason,
             note: "Phase is optional for PAR — proceeding to normal merge; output remains eligible for synthesis",
           }).catch((err: unknown) => console.warn(`[SEMANTIC-VERIFY-GATE] Session ${sessionId}: par_synthesis_phase_semantic_failure_degraded log failed:`, err instanceof Error ? err.message : String(err)));
@@ -18652,7 +18697,7 @@ async function advanceSessionInner(
             phaseId: currentPhase.id,
             enforcementVerdict,
             semanticVerdict: semanticResult.verdict,
-            coherenceScore: semanticResult.coherenceScore,
+            coherenceScore: semanticCoherenceScore,
             reason: (semanticResult.reason ?? "").slice(0, 200),
             lockedRouteFamily: _semCanonicalAuth?.effectiveFamily ?? null,
             isPersonalAdvisory: _semCanonicalAuth?.isPersonalAdvisory ?? false,

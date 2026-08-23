@@ -190,6 +190,105 @@ function _modelRejectsTemperature(model: string): boolean {
   return /^o[1-9](?:-|$)/.test(lower);
 }
 
+/**
+ * Streams Chat Completions while retaining the ordinary ModelCallResult
+ * contract for callers that need the completed structured response.
+ */
+async function doStreamingCall(
+  client: OpenAI,
+  messages: ModelMessage[],
+  model: string,
+  maxTokens: number,
+  signal: AbortSignal,
+  onProgress: (delta: string) => void,
+  responseFormat?: SynthesisJsonResponseFormat,
+  temperature?: number,
+): Promise<ModelCallResult> {
+  const normalizedParams = normalizeOpenAIParams(model, { maxTokens, responseFormat });
+  const features = {
+    responseFormat: Boolean(normalizedParams.responseFormat),
+    reasoningEffort: Boolean(normalizedParams.reasoningEffort),
+    temperature: temperature !== undefined && !_modelRejectsTemperature(model),
+  };
+  let lastFeatureError: unknown;
+
+  for (let featureAttempt = 0; featureAttempt < 4; featureAttempt++) {
+    try {
+      const stream = await client.chat.completions.create(
+        {
+          model,
+          messages: messages as ChatCompletionMessageParam[],
+          max_completion_tokens: normalizedParams.maxTokens,
+          stream: true,
+          stream_options: { include_usage: true },
+          ...(features.reasoningEffort && normalizedParams.reasoningEffort
+            ? { reasoning_effort: normalizedParams.reasoningEffort }
+            : {}),
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any
+          ...(features.responseFormat && normalizedParams.responseFormat
+            ? { response_format: normalizedParams.responseFormat as any }
+            : {}),
+          ...(features.temperature && temperature !== undefined
+            ? { temperature }
+            : {}),
+        },
+        { signal },
+      );
+
+      let output = "";
+      let finishReason = "stop";
+      let responseModel = model;
+      let responseId: string | undefined;
+      let refusal = "";
+      let promptTokens = 0;
+      let completionTokens = 0;
+      for await (const chunk of stream) {
+        responseModel = chunk.model || responseModel;
+        responseId = chunk.id || responseId;
+        const choice = chunk.choices[0];
+        const delta = choice?.delta.content;
+        if (typeof delta === "string" && delta.length > 0) {
+          output += delta;
+          onProgress(delta);
+        }
+        if (typeof choice?.delta.refusal === "string") refusal += choice.delta.refusal;
+        if (choice?.finish_reason) finishReason = choice.finish_reason;
+        if (chunk.usage) {
+          promptTokens = chunk.usage.prompt_tokens || 0;
+          completionTokens = chunk.usage.completion_tokens || 0;
+        }
+      }
+      return {
+        output: output || (refusal ? `[REFUSAL]: ${refusal}` : ""),
+        promptTokens,
+        completionTokens,
+        model: responseModel,
+        finishReason,
+        providerRequestId: responseId ? `openai:resp:${responseId}` : undefined,
+      };
+    } catch (error: unknown) {
+      lastFeatureError = error;
+      if (features.responseFormat && isStructuredOutputUnsupportedError(error)) {
+        features.responseFormat = false;
+        console.warn(`[AI] structured output unsupported for model "${model}" — retrying same model without responseFormat`);
+        continue;
+      }
+      if (features.reasoningEffort && isReasoningEffortUnsupportedError(error)) {
+        features.reasoningEffort = false;
+        console.warn(`[AI] reasoning_effort unsupported for model "${model}" — retrying same model without it`);
+        continue;
+      }
+      if (features.temperature && isTemperatureUnsupportedError(error)) {
+        features.temperature = false;
+        console.warn(`[AI] temperature unsupported for model "${model}" — retrying same model without it`);
+        continue;
+      }
+      throw error;
+    }
+  }
+  throw lastFeatureError;
+}
+
 async function doCall(
   client: OpenAI,
   messages: ModelMessage[],
@@ -197,8 +296,14 @@ async function doCall(
   maxTokens: number,
   signal: AbortSignal,
   responseFormat?: SynthesisJsonResponseFormat,
-  temperature?: number
+  temperature?: number,
+  onProgress?: (delta: string) => void,
 ): Promise<ModelCallResult> {
+  if (onProgress) {
+    return doStreamingCall(
+      client, messages, model, maxTokens, signal, onProgress, responseFormat, temperature,
+    );
+  }
   // Normalizer hook — future model-generation parameter differences are fixed
   // here. Pass real computed params; always use the returned (normalized) value.
   const normalizedParams: OpenAICallParams = normalizeOpenAIParams(model, { maxTokens, responseFormat });
@@ -323,12 +428,13 @@ async function doCallWithRetry(
   attempts: number,
   baseDelayMs: number,
   responseFormat?: SynthesisJsonResponseFormat,
-  temperature?: number
+  temperature?: number,
+  onProgress?: (delta: string) => void,
 ): Promise<ModelCallResult> {
   let lastErr: unknown;
   for (let attempt = 0; attempt < attempts; attempt++) {
     try {
-      return await doCall(client, messages, model, maxTokens, signal, responseFormat, temperature);
+      return await doCall(client, messages, model, maxTokens, signal, responseFormat, temperature, onProgress);
     } catch (err) {
       if (signal.aborted || (err instanceof Error && err.name === "AbortError")) throw err;
       lastErr = err;
@@ -373,7 +479,8 @@ export async function callOpenAI(
   // replicate the same output for the same input. Undefined preserves API
   // default (1.0). Only used for primary synthesis calls; all other
   // callOpenAI callers omit this and retain default behaviour.
-  temperature?: number
+  temperature?: number,
+  onProgress?: (delta: string) => void,
 ): Promise<ModelCallResult> {
   // Task #1752 — BYOK fast path: if the caller supplied a user OpenAI key,
   // create a per-call client and use it directly. This bypasses the operator
@@ -395,7 +502,7 @@ export async function callOpenAI(
     }
     const byokClient = new OpenAI({ apiKey: userApiKey, maxRetries: 0, timeout: CALL_TIMEOUT_MS });
     try {
-      return await doCallWithRetry(byokClient, messages, model, maxTokens, controller.signal, REPLIT_RETRY_ATTEMPTS, REPLIT_RETRY_BASE_DELAY_MS, responseFormat, temperature);
+      return await doCallWithRetry(byokClient, messages, model, maxTokens, controller.signal, REPLIT_RETRY_ATTEMPTS, REPLIT_RETRY_BASE_DELAY_MS, responseFormat, temperature, onProgress);
     } catch (error: unknown) {
       if (controller.signal.aborted || (error instanceof Error && error.name === "AbortError")) {
         if (externalSignal?.aborted) {
@@ -445,6 +552,7 @@ export async function callOpenAI(
               controller.signal,
               responseFormat,
               temperature,
+              onProgress,
             );
             if (managedResult.output.trim().length === 0 && fallbackClient) {
               console.warn(
@@ -462,6 +570,7 @@ export async function callOpenAI(
                   REPLIT_RETRY_BASE_DELAY_MS,
                   responseFormat,
                   temperature,
+                  onProgress,
                 );
               } catch (directErr: unknown) {
                 // The managed credential may still be perfectly capable of a
@@ -512,6 +621,7 @@ export async function callOpenAI(
                   REPLIT_RETRY_BASE_DELAY_MS,
                   responseFormat,
                   temperature,
+                  onProgress,
                 );
               } catch (directErr: unknown) {
                 // Preserve the MANAGED model-access classification. If the
@@ -535,13 +645,13 @@ export async function callOpenAI(
               }
               if (fallbackClient) {
                 console.warn(`[AI] Replit integration error (${getErrStatus(err)}) — falling back to direct key`);
-                return await doCallWithRetry(fallbackClient, messages, model, maxTokens, controller.signal, REPLIT_RETRY_ATTEMPTS, REPLIT_RETRY_BASE_DELAY_MS, responseFormat, temperature);
+                return await doCallWithRetry(fallbackClient, messages, model, maxTokens, controller.signal, REPLIT_RETRY_ATTEMPTS, REPLIT_RETRY_BASE_DELAY_MS, responseFormat, temperature, onProgress);
               }
             }
 
             if (isQuotaOrAuthError(err) && fallbackClient) {
               console.warn(`[AI] Replit integration error (${getErrStatus(err)}) — falling back to direct key`);
-              return await doCallWithRetry(fallbackClient, messages, model, maxTokens, controller.signal, REPLIT_RETRY_ATTEMPTS, REPLIT_RETRY_BASE_DELAY_MS, responseFormat, temperature);
+              return await doCallWithRetry(fallbackClient, messages, model, maxTokens, controller.signal, REPLIT_RETRY_ATTEMPTS, REPLIT_RETRY_BASE_DELAY_MS, responseFormat, temperature, onProgress);
             }
 
             throw err;
@@ -551,15 +661,15 @@ export async function callOpenAI(
       } else {
         if (fallbackClient) {
           console.log(`[AI] Replit integration in cooldown (${Math.round((replitCooldownUntil - Date.now()) / 1000)}s remaining) — using direct key`);
-          return await doCallWithRetry(fallbackClient, messages, model, maxTokens, controller.signal, REPLIT_RETRY_ATTEMPTS, REPLIT_RETRY_BASE_DELAY_MS, responseFormat, temperature);
+          return await doCallWithRetry(fallbackClient, messages, model, maxTokens, controller.signal, REPLIT_RETRY_ATTEMPTS, REPLIT_RETRY_BASE_DELAY_MS, responseFormat, temperature, onProgress);
         }
         console.log(`[AI] Replit integration in cooldown but no fallback — attempting Replit anyway`);
-        return await doCall(replitClient, messages, model, maxTokens, controller.signal, responseFormat, temperature);
+        return await doCall(replitClient, messages, model, maxTokens, controller.signal, responseFormat, temperature, onProgress);
       }
     }
 
     if (fallbackClient) {
-      return await doCallWithRetry(fallbackClient, messages, model, maxTokens, controller.signal, REPLIT_RETRY_ATTEMPTS, REPLIT_RETRY_BASE_DELAY_MS, responseFormat, temperature);
+      return await doCallWithRetry(fallbackClient, messages, model, maxTokens, controller.signal, REPLIT_RETRY_ATTEMPTS, REPLIT_RETRY_BASE_DELAY_MS, responseFormat, temperature, onProgress);
     }
 
     throw new Error("No OpenAI client available - configure AI_INTEGRATIONS_OPENAI_API_KEY or OpenAI env var");

@@ -440,6 +440,11 @@ export interface ProviderCallOptions {
    */
   signal?: AbortSignal;
   /**
+   * Optional visible-content progress hook. Providers invoke it only for
+   * actual streamed text deltas; callers must not infer completion from it.
+   */
+  onProgress?: (delta: string) => void;
+  /**
    * Task #1752 — explicit BYOK OpenAI user API key for call sites that
    * always target OpenAI and need to bill the user rather than the operator
    * (e.g. the inter-phase semantic verifier).
@@ -506,7 +511,7 @@ async function dispatchProviderCall(
   options: ProviderCallOptions,
   effectiveModel: string,
 ): Promise<ModelCallResult> {
-  const { provider, messages, maxTokens, userApiKey, signal, openAiUserApiKey, governorTier, structuredOutputSchema, temperature } = options;
+  const { provider, messages, maxTokens, userApiKey, signal, openAiUserApiKey, governorTier, structuredOutputSchema, temperature, onProgress } = options;
   switch (provider) {
     case "openai": {
       // Task #1924 — o3 escalation is resolved BEFORE fingerprinting in
@@ -525,7 +530,8 @@ async function dispatchProviderCall(
         structuredOutputSchema
           ? { type: "json_schema" as const, json_schema: { name: structuredOutputSchema.name, schema: structuredOutputSchema.schema, strict: true } }
           : undefined,
-        temperature);
+        temperature,
+        onProgress);
     }
     case "anthropic": {
       const apiKey = userApiKey ?? resolveServerApiKey(provider);
@@ -693,6 +699,31 @@ async function callModelExact(options: ProviderCallOptions): Promise<ModelCallRe
   } finally {
     if (_batchTokenRelease) _batchTokenRelease(); // replenish token for sequential retries
   }
+}
+
+/**
+ * OpenAI-only path for the inter-phase semantic verifier.
+ *
+ * This deliberately enters through callModelExact rather than calling OpenAI
+ * directly, retaining inspection, in-flight coalescing, provider-slot
+ * admission, and global-throttle ordering while opting out of the runtime
+ * cross-provider waterfall.
+ */
+export async function callSemanticVerifierModel(
+  options: Omit<ProviderCallOptions, "provider" | "modelSelectionMode" | "providerFallback">,
+): Promise<ModelCallResult> {
+  return callModelExact({
+    ...options,
+    provider: "openai",
+    model: options.model ?? OPENAI_DEFAULT_MODEL,
+    modelSelectionMode: "exact",
+    providerFallback: false,
+    role: options.role ?? "semantic_verifier",
+    // A coalesced waiter cannot receive the originator's live deltas. Keep
+    // ordinary verifier calls coalesced, but make progress-bearing calls their
+    // own execution so every supplied callback observes its own stream.
+    noCoalesce: options.noCoalesce ?? Boolean(options.onProgress),
+  });
 }
 
 

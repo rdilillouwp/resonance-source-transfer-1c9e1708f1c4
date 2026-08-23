@@ -735,7 +735,7 @@ export interface IStorage {
     execution: Omit<PhaseExecution, "id" | "createdAt" | "updatedAt">,
     capturedGeneration?: number,
   ): Promise<PhaseExecution>;
-  updatePhaseExecution(id: number, status: string, retries: number, externalConstraintRetries?: number, stepHash?: string, stepHashTimestamp?: string, phaseInputHash?: string, phaseOutputHash?: string, proofVersion?: number, providerUsed?: string, infrastructureRetries?: number, coherenceScore?: number, semanticVerdict?: string, terminalAttemptStatus?: "canonical" | "superseded" | null, capturedGeneration?: number): Promise<PhaseExecution>;
+  updatePhaseExecution(id: number, status: string, retries: number, externalConstraintRetries?: number, stepHash?: string, stepHashTimestamp?: string, phaseInputHash?: string, phaseOutputHash?: string, proofVersion?: number, providerUsed?: string, infrastructureRetries?: number, coherenceScore?: number | null, semanticVerdict?: string, terminalAttemptStatus?: "canonical" | "superseded" | null, capturedGeneration?: number): Promise<PhaseExecution>;
   getPhaseExecutions(sessionId: number): Promise<PhaseExecution[]>;
   persistPhaseDisposition(params: PersistPhaseDispositionParams): Promise<PersistPhaseDispositionResult>;
   getPhaseDispositionsForPlan(scope: PhaseDispositionScope): Promise<PhaseDisposition[]>;
@@ -3796,7 +3796,7 @@ export class DatabaseStorage implements IStorage {
     return created;
   }
 
-  async updatePhaseExecution(id: number, status: string, retries: number, externalConstraintRetries?: number, stepHash?: string, stepHashTimestamp?: string, phaseInputHash?: string, phaseOutputHash?: string, proofVersion?: number, providerUsed?: string, infrastructureRetries?: number, coherenceScore?: number, semanticVerdict?: string, terminalAttemptStatus?: "canonical" | "superseded" | null, capturedGeneration?: number): Promise<PhaseExecution> {
+  async updatePhaseExecution(id: number, status: string, retries: number, externalConstraintRetries?: number, stepHash?: string, stepHashTimestamp?: string, phaseInputHash?: string, phaseOutputHash?: string, proofVersion?: number, providerUsed?: string, infrastructureRetries?: number, coherenceScore?: number | null, semanticVerdict?: string, terminalAttemptStatus?: "canonical" | "superseded" | null, capturedGeneration?: number): Promise<PhaseExecution> {
     // A terminal-looking executor status is provisional until semantic rerun /
     // verification and phase completion have settled.  Callers must explicitly
     // mark the winning attempt canonical (or an earlier attempt superseded);

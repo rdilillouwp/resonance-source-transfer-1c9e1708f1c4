@@ -40,6 +40,7 @@ import type { ModelCallResult } from "../../server/lib/runtime/providers/openai"
 // ── Mock callModel before any module imports that reference it ─────────────
 vi.mock("../../server/lib/runtime/providers", () => ({
   callModel: vi.fn(),
+  callSemanticVerifierModel: vi.fn(),
 }));
 
 // ── Mock phase-degradation-tracker to prevent any DB/storage access ────────
@@ -47,7 +48,7 @@ vi.mock("../../server/lib/runtime/phase-degradation-tracker", () => ({
   recordPhaseDegradation: vi.fn(),
 }));
 
-import { callModel } from "../../server/lib/runtime/providers";
+import { callModel, callSemanticVerifierModel } from "../../server/lib/runtime/providers";
 import {
   parseStructuredEvaluatorResponse,
   runStructuredEvaluator,
@@ -56,6 +57,8 @@ import { runQualityGate } from "../../server/lib/runtime/quality-gate";
 import {
   runInterPhaseSemanticVerification,
   _resetVerificationCacheForTesting,
+  isSemanticRepairableResult,
+  buildCanonicalSemanticVerificationContext,
 } from "../../server/lib/runtime/semantic-verifier";
 
 // ── Helpers ────────────────────────────────────────────────────────────────
@@ -257,35 +260,48 @@ describe("Q-3: runQualityGate — valid evaluator response → processed normall
 // ── S-1/S-2: runInterPhaseSemanticVerification — non-valid classification ──
 
 const SV_SESSION_ID = 99001;
-const SV_PHASE = "phase_5";
+const SV_PHASE = "phase_2";
 const SV_CURRENT = "A".repeat(500);
 const SV_PRIOR = "B".repeat(200);
 const SV_INPUT = "Should I accept the job offer?";
 const SV_TOTAL_PHASES = 8; // > MIN_PHASES_FOR_VERIFICATION (4)
 
-describe("S-1: runInterPhaseSemanticVerification — empty response → repairable with degradation", () => {
+function semanticContext(currentOutput = SV_CURRENT) {
+  return buildCanonicalSemanticVerificationContext({
+    currentPhaseId: SV_PHASE,
+    currentOutput,
+    priorOutputs: { phase_1: SV_PRIOR },
+    phaseOrder: ["phase_1", SV_PHASE],
+    userInput: SV_INPUT,
+  });
+}
+
+describe("S-1: runInterPhaseSemanticVerification — unavailable provider responses", () => {
   beforeEach(() => {
-    vi.mocked(callModel).mockReset();
+    vi.mocked(callSemanticVerifierModel).mockReset();
     _resetVerificationCacheForTesting();
   });
 
-  it("empty provider output → verdict=repairable with degradation.used=true (no exception)", async () => {
-    vi.mocked(callModel).mockResolvedValue(
+  it("empty provider output → scoreless unavailable result that cannot trigger repair", async () => {
+    vi.mocked(callSemanticVerifierModel).mockResolvedValue(
       makeModelResult({ output: "", finishReason: "stop" }),
     );
 
     const result = await runInterPhaseSemanticVerification(
       SV_SESSION_ID, SV_PHASE, SV_CURRENT, SV_PRIOR, SV_INPUT, SV_TOTAL_PHASES,
+      undefined, undefined, undefined, semanticContext(),
     );
 
-    // Must not throw — repairable is the fail-open fallback.
-    expect(result.verdict).toBe("repairable");
-    // degradation must be set so phase-controller can record required-enforcement gap.
+    expect(result.availability).toBe("unavailable");
+    expect(result.verdict).toBe("unavailable");
+    expect(result.unavailableReason).toBe("empty_response");
+    expect("coherenceScore" in result).toBe(false);
     expect(result.degradation?.used).toBe(true);
+    expect(isSemanticRepairableResult(result)).toBe(false);
   });
 
-  it("json_not_found (provider returns prose) → repairable with degradation (no exception)", async () => {
-    vi.mocked(callModel).mockResolvedValue(
+  it("json_not_found (provider returns prose) → unavailable with no semantic judgment", async () => {
+    vi.mocked(callSemanticVerifierModel).mockResolvedValue(
       makeModelResult({
         output: "I cannot evaluate the coherence of this output at this time.",
         finishReason: "stop",
@@ -294,29 +310,52 @@ describe("S-1: runInterPhaseSemanticVerification — empty response → repairab
 
     const result = await runInterPhaseSemanticVerification(
       SV_SESSION_ID, SV_PHASE, SV_CURRENT, SV_PRIOR, SV_INPUT, SV_TOTAL_PHASES,
+      undefined, undefined, undefined, semanticContext(),
     );
 
-    expect(result.verdict).toBe("repairable");
+    expect(result.availability).toBe("unavailable");
+    expect(result.verdict).toBe("unavailable");
+    expect(result.unavailableReason).toBe("json_not_found");
     expect(result.degradation?.used).toBe(true);
+    expect(isSemanticRepairableResult(result)).toBe(false);
   });
 
-  it("truncated response (finishReason=length) → repairable with degradation (no exception)", async () => {
-    vi.mocked(callModel).mockResolvedValue(
+  it("truncated response (finishReason=length) → unavailable with no semantic judgment", async () => {
+    vi.mocked(callSemanticVerifierModel).mockResolvedValue(
       makeModelResult({ output: '{"coherence_score": 8, "verdict":', finishReason: "length" }),
     );
 
     const result = await runInterPhaseSemanticVerification(
       SV_SESSION_ID, SV_PHASE, SV_CURRENT, SV_PRIOR, SV_INPUT, SV_TOTAL_PHASES,
+      undefined, undefined, undefined, semanticContext(),
     );
 
-    expect(result.verdict).toBe("repairable");
+    expect(result.availability).toBe("unavailable");
+    expect(result.verdict).toBe("unavailable");
+    expect(result.unavailableReason).toBe("truncated_response");
     expect(result.degradation?.used).toBe(true);
+    expect(isSemanticRepairableResult(result)).toBe(false);
+  });
+
+  it("provider rejection → unavailable with no score or repair eligibility", async () => {
+    vi.mocked(callSemanticVerifierModel).mockRejectedValue(new Error("upstream provider unavailable"));
+
+    const result = await runInterPhaseSemanticVerification(
+      SV_SESSION_ID, SV_PHASE, SV_CURRENT, SV_PRIOR, SV_INPUT, SV_TOTAL_PHASES,
+      undefined, undefined, undefined, semanticContext(),
+    );
+
+    expect(result.availability).toBe("unavailable");
+    expect(result.verdict).toBe("unavailable");
+    expect(result.unavailableReason).toBe("provider_error");
+    expect("coherenceScore" in result).toBe(false);
+    expect(isSemanticRepairableResult(result)).toBe(false);
   });
 });
 
 describe("S-2: runInterPhaseSemanticVerification — valid response → correct result", () => {
   beforeEach(() => {
-    vi.mocked(callModel).mockReset();
+    vi.mocked(callSemanticVerifierModel).mockReset();
     _resetVerificationCacheForTesting();
   });
 
@@ -330,15 +369,17 @@ describe("S-2: runInterPhaseSemanticVerification — valid response → correct 
       failure_context: "",
     });
 
-    vi.mocked(callModel).mockResolvedValue(
+    vi.mocked(callSemanticVerifierModel).mockResolvedValue(
       makeModelResult({ output: validResponse, finishReason: "stop" }),
     );
 
     const result = await runInterPhaseSemanticVerification(
       SV_SESSION_ID, SV_PHASE, SV_CURRENT, SV_PRIOR, SV_INPUT, SV_TOTAL_PHASES,
+      undefined, undefined, undefined, semanticContext(),
     );
 
     expect(result.verdict).toBe("pass");
+    expect(result.availability).toBe("available");
     expect(result.coherenceScore).toBe(9);
     expect(result.contradictionDetected).toBe(false);
     expect(result.degradation).toBeUndefined();
@@ -346,7 +387,7 @@ describe("S-2: runInterPhaseSemanticVerification — valid response → correct 
 
   it("valid major_failure verdict → verdict=major_failure on first call (no retry-degradation)", async () => {
     // First call returns major_failure; retry (if triggered) returns pass.
-    vi.mocked(callModel)
+    vi.mocked(callSemanticVerifierModel)
       .mockResolvedValueOnce(
         makeModelResult({
           output: JSON.stringify({
@@ -376,10 +417,12 @@ describe("S-2: runInterPhaseSemanticVerification — valid response → correct 
 
     const result = await runInterPhaseSemanticVerification(
       SV_SESSION_ID, SV_PHASE, SV_CURRENT, SV_PRIOR, SV_INPUT, SV_TOTAL_PHASES,
+      undefined, undefined, undefined, semanticContext(),
     );
 
     // After retry resolves to pass, the final result is pass — no exception propagated.
     expect(result.verdict).toBe("pass");
+    expect(result.availability).toBe("available");
     expect(result.degradation).toBeUndefined();
   });
 
@@ -390,6 +433,6 @@ describe("S-2: runInterPhaseSemanticVerification — valid response → correct 
     );
     // No callModel invocation needed — early return.
     expect(result.verdict).toBe("skip");
-    expect(callModel).not.toHaveBeenCalled();
+    expect(callSemanticVerifierModel).not.toHaveBeenCalled();
   });
 });
