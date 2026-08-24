@@ -6016,5 +6016,83 @@
     "contexts": [
       "synthesizedOutput: \"\","
     ]
+  },
+  {
+    "file": "server/lib/runtime/phase-controller.ts",
+    "lines": [
+      12803,
+      12804
+    ],
+    "authority": "preflight infrastructure-withhold terminal-outcome construction",
+    "classification": "not-applicable (new withheld terminal-envelope construction)",
+    "justification": "These null fields are part of a newly constructed TerminalOutcome for a budget-preflight infrastructure failure. They do not clear or replace an accepted candidate: the outcome is created with sourceAnswerType \"runtime_error\", a withheld publication state, and a user-visible failure summary before persistence.",
+    "contexts": [
+      "standardOutput: null,",
+      "protocolOutput: null,"
+    ]
+  },
+  {
+    "file": "server/routes.ts",
+    "lines": [
+      18769,
+      18781,
+      18786
+    ],
+    "authority": "comparison status-poll response projection and unvalidated-preview suppression",
+    "classification": "not-applicable (read-side projection and preview safety suppression)",
+    "justification": "protocolOutput is a local response variable in the comparison status-poll handler. The first assignment projects an existing deliverable body for a non-admin caller; the latter two suppress an unvalidated phase-log preview when it contains a decision scaffold or refusal. None mutates stored output or discards a completed canonical answer.",
+    "contexts": [
+      "protocolOutput = compDelivery?.kind === \"deliverable\" ? compDelivery.body : null;",
+      "protocolOutput = null;",
+      "protocolOutput = null;"
+    ]
+  },
+  {
+    "file": "server/routes.ts",
+    "lines": [
+      19240
+    ],
+    "authority": "baseline-quarantine diagnostic",
+    "classification": "not-applicable (log message only, not an assignment)",
+    "justification": "The scanner matches the text \"standardOutput=null\" inside this console.warn template literal. The statement only records why the baseline-quarantine guard returns a 409 response; it does not assign, clear, or replace an answer field.",
+    "contexts": [
+      "console.warn(`[BASELINE-QUARANTINE-STATUS] Session ${sessionId}: refusing to serve — standardOutput=null with no acknowledged degradation marker (persistedBaselineSourceType=${persistedBaselineSourceType ?? \"null\"}, status=${session.status})`);"
+    ]
+  },
+  {
+    "file": "server/routes.ts",
+    "lines": [
+      20322
+    ],
+    "authority": "admin forensic canonical non-delivery projection",
+    "classification": "not-applicable (read-side publication projection)",
+    "justification": "This local response DTO assignment reflects an already-committed V2 terminal non-delivery outcome in the administrator forensic view. It neither persists a change nor makes a new answer-discard decision.",
+    "contexts": [
+      "protocolOutput = null;"
+    ]
+  },
+  {
+    "file": "server/routes.ts",
+    "lines": [
+      20357
+    ],
+    "authority": "admin forensic canonical non-delivery projection",
+    "classification": "not-applicable (read-side publication projection)",
+    "justification": "This local response DTO assignment reflects an already-committed V2 terminal non-delivery outcome in the administrator forensic view. It neither persists a change nor makes a new answer-discard decision.",
+    "contexts": [
+      "protocolOutput = null;"
+    ]
+  },
+  {
+    "file": "server/routes.ts",
+    "lines": [
+      20535
+    ],
+    "authority": "baseline-quarantine diagnostic",
+    "classification": "not-applicable (log message only, not an assignment)",
+    "justification": "The scanner matches the text \"standardOutput=null\" inside this console.warn template literal. The statement only records why the baseline-quarantine guard returns a 409 response; it does not assign, clear, or replace an answer field.",
+    "contexts": [
+      "console.warn(`[BASELINE-QUARANTINE] Session ${sessionId}: refusing to serve — standardOutput=null with no acknowledged degradation marker (baselineSourceType=${baselineSourceTypeForGuard ?? \"null\"}, status=${session.status})`);"
+    ]
   }
 ]

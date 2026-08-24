@@ -466,6 +466,43 @@ export const phaseDispositions = pgTable("phase_dispositions", {
 }));
 
 /**
+ * Immutable repair receipts.  The repaired bytes live here rather than in the
+ * legacy phase_executions snapshot, which remains the checkpointed original.
+ */
+export const semanticRepairAttempts = pgTable("semantic_repair_attempts", {
+  id: serial("id").primaryKey(),
+  sessionId: integer("session_id").references(() => sessions.id, { onDelete: "cascade" }).notNull(),
+  planId: text("plan_id").notNull(),
+  planRevision: integer("plan_revision").notNull(),
+  routeExecutionGeneration: integer("route_execution_generation").notNull(),
+  phaseId: text("phase_id").notNull(),
+  phaseExecutionId: integer("phase_execution_id").references(() => phaseExecutions.id, { onDelete: "restrict" }).notNull(),
+  repairAttemptId: text("repair_attempt_id").notNull(),
+  originalPhaseOutputHash: text("original_phase_output_hash").notNull(),
+  repairContent: text("repair_content").notNull(),
+  repairOutputHash: text("repair_output_hash").notNull(),
+  repairProof: jsonb("repair_proof").notNull(),
+  validator: jsonb("validator").notNull(),
+  provenance: jsonb("provenance").notNull(),
+  safeMetadata: jsonb("safe_metadata").notNull(),
+  recordedAt: timestamp("recorded_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+}, (table) => ({
+  attemptUnique: uniqueIndex("semantic_repair_attempts_scope_attempt_unique").on(
+    table.sessionId, table.planId, table.planRevision, table.routeExecutionGeneration,
+    table.phaseId, table.repairAttemptId,
+  ),
+  scopeIdx: index("idx_semantic_repair_attempts_scope").on(
+    table.sessionId, table.planId, table.planRevision, table.routeExecutionGeneration, table.phaseId,
+  ),
+  canonicalOriginalUnique: uniqueIndex("semantic_repair_attempts_canonical_original_unique").on(
+    table.sessionId, table.planId, table.planRevision, table.routeExecutionGeneration,
+    table.phaseId, table.originalPhaseOutputHash,
+  ),
+  originalHashShape: check("semantic_repair_attempts_original_hash_shape", sql`${table.originalPhaseOutputHash} ~ '^[0-9a-f]{64}$'`),
+  repairHashShape: check("semantic_repair_attempts_repair_hash_shape", sql`${table.repairOutputHash} ~ '^[0-9a-f]{64}$'`),
+}));
+
+/**
  * Internal-only append-only details for a canonical phase settlement. The
  * index signature preserves legacy auxiliary keys while cognitiveAssessment
  * remains the sole cognitive-treatment payload. It is never a public DTO.
@@ -990,6 +1027,7 @@ export type SessionInput = typeof sessionInputs.$inferSelect;
 export type InsertSessionInput = z.infer<typeof insertSessionInputSchema>;
 export type PhaseExecution = typeof phaseExecutions.$inferSelect;
 export type PhaseDisposition = typeof phaseDispositions.$inferSelect;
+export type SemanticRepairAttempt = typeof semanticRepairAttempts.$inferSelect;
 export interface AuditLogDetails {
   phaseId?: string;
   phaseName?: string;

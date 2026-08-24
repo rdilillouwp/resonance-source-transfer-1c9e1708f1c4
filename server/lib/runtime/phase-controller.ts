@@ -11575,6 +11575,11 @@ export interface RunSessionToCompletionResult {
  * All fields are optional for backward-compatibility; absent = previous behavior.
  */
 export interface RunToCompletionOpts {
+  /**
+   * Immutable recovery-claim generation. A recovery worker must not acquire a
+   * lease or perform preflight writes after its claim has been superseded.
+   */
+  expectedExecutionGeneration?: number;
   // ── Passthrough args for advanceSession ─────────────────────────────────────
   /** Raw image data URL threaded into every advanceSession call. */
   imageData?: string;
@@ -11773,6 +11778,14 @@ export async function runSessionToCompletion(
   signal?: AbortSignal,
   opts?: RunToCompletionOpts,
 ): Promise<RunSessionToCompletionResult> {
+  // Validate recovery authority before the release-plan gate, which can itself
+  // persist planning state. Normal launches intentionally retain legacy behavior.
+  if (opts?.expectedExecutionGeneration !== undefined) {
+    const observedGeneration = await storage.getRouteExecutionGeneration(sessionId);
+    if (observedGeneration !== opts.expectedExecutionGeneration) {
+      return { finalized: true, hardlocked: false, phaseEvents: [] };
+    }
+  }
   const { ensureRequiredCollectivePlanBeforeExecution } = await import("./release-stabilization");
   const _releasePlanAuthority = await ensureRequiredCollectivePlanBeforeExecution({
     storage,
@@ -11780,13 +11793,21 @@ export async function runSessionToCompletion(
     phaseRoute,
     routeProfile: (await getCachedSession(sessionId))?.routeProfile ?? null,
     source: "runSessionToCompletion_pre_execution_gate",
+    expectedExecutionGeneration: opts?.expectedExecutionGeneration,
   });
   phaseRoute = [..._releasePlanAuthority.phaseIds];
 
   // Capture the durable execution generation before acquiring the heartbeat
   // lease. Canonical terminal persistence advances this generation atomically;
   // every subsequent heartbeat/write from this worker must match it.
-  const executionGeneration = await storage.getRouteExecutionGeneration(sessionId);
+  const executionGeneration = opts?.expectedExecutionGeneration ??
+    await storage.getRouteExecutionGeneration(sessionId);
+  if (opts?.expectedExecutionGeneration !== undefined) {
+    const observedGeneration = await storage.getRouteExecutionGeneration(sessionId);
+    if (observedGeneration !== executionGeneration) {
+      return { finalized: true, hardlocked: false, phaseEvents: [] };
+    }
+  }
   const writeGenerationFencedHeartbeat = (entry: Parameters<typeof storage.createAuditLog>[0]) =>
     storage.createAuditLogIfGenerationMatches(sessionId, executionGeneration, entry);
 
@@ -11930,7 +11951,12 @@ export async function runSessionToCompletion(
       for (let attempt = 1; attempt <= maxCoordinatorAttempts; attempt++) {
         try {
           return await runSessionToCompletionInner(
-            sessionId, protocol, userInput, provider, phaseRoute, userApiKey, inputContentType, signal, heartbeatAwareOpts,
+            sessionId, protocol, userInput, provider, phaseRoute, userApiKey, inputContentType, signal, {
+              ...heartbeatAwareOpts,
+              // The recovery claim is immutable for the full coordinator
+              // lifetime. Never let the inner loop adopt a newer owner.
+              expectedExecutionGeneration: executionGeneration,
+            },
           );
         } catch (error) {
           if (
@@ -12118,6 +12144,9 @@ async function runSessionToCompletionInner(
   // real parallel dispatch via Promise.all without further controller changes.
   const {
     computeParallelGroups,
+    createDependencyReadyTickets,
+    createPersistedDependencyReadyTickets,
+    matchesPersistedDependencyReadyTicket,
     isPreSynthesisSchedulerBoundary,
     rebuildPendingPhaseGroups,
   } = await import("./phase-dependency-map");
@@ -12186,10 +12215,21 @@ async function runSessionToCompletionInner(
   if (!_sessionAtLoopStart) {
     throw new Error(`[COLLECTIVE_PLAN_PREEXECUTION_BLOCKED] Session ${sessionId} does not exist`);
   }
-  const _coordinatorGeneration =
+  const _observedCoordinatorGeneration =
     (typeof (_sessionAtLoopStart as unknown as Record<string, unknown>).routeExecutionGeneration === "number"
       ? (_sessionAtLoopStart as unknown as Record<string, unknown>).routeExecutionGeneration as number
       : 0);
+  const _coordinatorGeneration = opts?.expectedExecutionGeneration ?? _observedCoordinatorGeneration;
+  if (
+    opts?.expectedExecutionGeneration !== undefined &&
+    _observedCoordinatorGeneration !== _coordinatorGeneration
+  ) {
+    throw new SessionExecutionFenceLostError(
+      sessionId,
+      _coordinatorGeneration,
+      "runSessionToCompletionInner.loop_start",
+    );
+  }
   const _writePhaseRouteForGeneration = async (
     nextPhaseRoute: string[],
     source: string,
@@ -12254,7 +12294,7 @@ async function runSessionToCompletionInner(
       source: "legacy_phase_route_recovery",
       capturedAt: _collectivePlanSeal.sealedAt,
     });
-    await patchAdaptiveIntelligence(sessionId, {
+    await storage.updateSessionAdaptiveIntelligence(sessionId, {
       collectivePhasePlan: _collectivePlanRuntime as unknown as Record<string, unknown>,
       collectivePlanId: _collectivePlanSeal.planId,
       collectivePlanSeal: _collectivePlanSeal as unknown as Record<string, unknown>,
@@ -12263,22 +12303,28 @@ async function runSessionToCompletionInner(
       collectivePlanRecoveredFrom: "session.phaseRoute",
       collectivePlanExecution: _recoveredSnapshot as unknown as Record<string, unknown>,
       collectivePlanExecutionStatus: _recoveredSnapshot.status,
-    });
+    }, opts?.expectedExecutionGeneration);
     phaseRoute = [..._collectivePlanRuntime.phaseIds];
     await _writePhaseRouteForGeneration(phaseRoute, "collective_plan_recovery");
     clearSessionCache(sessionId);
     invalidatePhaseSnapshot(sessionId);
-    await storage.createAuditLog({
+    const _recoveryAudit = await storage.createAuditLogIfGenerationMatches(
       sessionId,
-      action: "collective_plan_recovered_from_phase_route",
-      details: {
+      _coordinatorGeneration,
+      {
+        action: "collective_plan_recovered_from_phase_route",
+        details: {
         source: "runSessionToCompletionInner",
         phaseIds: phaseRoute,
         phaseCount: phaseRoute.length,
         phaseIdsSha256: _collectivePlanSeal.phaseIdsSha256,
         sealedAt: _collectivePlanSeal.sealedAt,
+        },
       },
-    });
+    );
+    if (!_recoveryAudit.written) {
+      throw new SessionExecutionFenceLostError(sessionId, _coordinatorGeneration, "collective-plan-recovery-audit");
+    }
   } else {
     if (!_collectivePlanSeal) {
       if (_collectivePlanRequired) {
@@ -12292,17 +12338,23 @@ async function runSessionToCompletionInner(
         );
       }
       _collectivePlanSeal = createCollectivePlanSeal(_collectivePlanRuntime, "existing_plan_recovery");
-      await patchAdaptiveIntelligence(sessionId, {
+      await storage.updateSessionAdaptiveIntelligence(sessionId, {
         collectivePlanId: _collectivePlanSeal.planId,
         collectivePlanSeal: _collectivePlanSeal as unknown as Record<string, unknown>,
         collectivePlanRecovered: true,
         collectivePlanRecoveredFrom: "adaptiveIntelligence.collectivePhasePlan",
-      });
-      await storage.createAuditLog({
+      }, opts?.expectedExecutionGeneration);
+      const _sealAudit = await storage.createAuditLogIfGenerationMatches(
         sessionId,
-        action: "collective_plan_existing_plan_sealed",
-        details: _collectivePlanSeal as unknown as Record<string, unknown>,
-      }).catch(() => {});
+        _coordinatorGeneration,
+        {
+          action: "collective_plan_existing_plan_sealed",
+          details: _collectivePlanSeal as unknown as Record<string, unknown>,
+        },
+      );
+      if (!_sealAudit.written) {
+        throw new SessionExecutionFenceLostError(sessionId, _coordinatorGeneration, "collective-plan-existing-seal-audit");
+      }
     }
 
     const _sealVerification = verifyCollectivePlanSeal(_collectivePlanRuntime, _collectivePlanSeal);
@@ -12331,11 +12383,11 @@ async function runSessionToCompletionInner(
           `[COLLECTIVE_PLAN_PREEXECUTION_BLOCKED] Session ${sessionId} collectivePlanId does not match its seal`,
         );
       }
-      await patchAdaptiveIntelligence(sessionId, {
+      await storage.updateSessionAdaptiveIntelligence(sessionId, {
         collectivePlanId: _collectivePlanSeal.planId,
         collectivePlanRecovered: true,
         collectivePlanRecoveredFrom: "collectivePlanSeal.planId",
-      });
+      }, opts?.expectedExecutionGeneration);
     }
 
     const _suppliedRouteReconciliation = reconcilePhaseRouteToCollectivePlan(
@@ -12388,10 +12440,12 @@ async function runSessionToCompletionInner(
       invalidatePhaseSnapshot(sessionId);
     }
     if (!_suppliedRouteReconciliation.exactMatch || !_persistedRouteReconciliation.exactMatch) {
-      await storage.createAuditLog({
+      const _routeReconcileAudit = await storage.createAuditLogIfGenerationMatches(
         sessionId,
-        action: "collective_plan_route_reconciled",
-        details: {
+        _coordinatorGeneration,
+        {
+          action: "collective_plan_route_reconciled",
+          details: {
           source: _collectivePlanRequired
             ? "runSessionToCompletionInner_dual_seal_recovery"
             : "runSessionToCompletionInner_legacy_recovery",
@@ -12403,8 +12457,12 @@ async function runSessionToCompletionInner(
           orderMismatch: _persistedRouteReconciliation.orderMismatch,
           authoritativePhaseIds: phaseRoute,
           planId: _collectivePlanSeal.planId,
+          },
         },
-      });
+      );
+      if (!_routeReconcileAudit.written) {
+        throw new SessionExecutionFenceLostError(sessionId, _coordinatorGeneration, "collective-plan-route-reconciled-audit");
+      }
     }
   }
 
@@ -12558,14 +12616,14 @@ async function runSessionToCompletionInner(
       // process dies before phase_route is updated, the next execution owner
       // reconciles the DB route to this sealed plan revision. The execution plan
       // cannot remain on an older route/eligibility hash.
-      await patchAdaptiveIntelligence(sessionId, {
+      await storage.updateSessionAdaptiveIntelligence(sessionId, {
         collectivePhasePlan: nextPlan as unknown as Record<string, unknown>,
         collectivePlanId: nextSeal.planId,
         collectivePlanSeal: nextSeal as unknown as Record<string, unknown>,
         ...(nextExecutionPlan
           ? { executionPlan: nextExecutionPlan as unknown as Record<string, unknown> }
           : {}),
-      });
+      }, opts?.expectedExecutionGeneration);
       _collectivePlanSeal = nextSeal;
       await _writePhaseRouteForGeneration(reconciled.phaseIds, `${source}:extension_commit`);
       clearSessionCache(sessionId);
@@ -12577,10 +12635,12 @@ async function runSessionToCompletionInner(
       for (const phase of _executionPlanRuntime?.phaseEligibility ?? []) {
         _prerequisites.set(phase.phaseId, phase.prerequisitePhaseIds);
       }
-      await storage.createAuditLog({
+      const _extensionAudit = await storage.createAuditLogIfGenerationMatches(
         sessionId,
-        action: "collective_plan_runtime_extended",
-        details: {
+        _coordinatorGeneration,
+        {
+          action: "collective_plan_runtime_extended",
+          details: {
           source,
           addedPhaseIds: requestedPhaseIds,
           triggeringEvidence,
@@ -12591,8 +12651,12 @@ async function runSessionToCompletionInner(
           supersededExecutionPlanId,
           executionPlanId: nextExecutionPlan?.planId ?? null,
           executionPlanRevision: nextExecutionPlan?.planRevision ?? null,
+          },
         },
-      }).catch(() => {});
+      );
+      if (!_extensionAudit.written) {
+        throw new SessionExecutionFenceLostError(sessionId, _coordinatorGeneration, "collective-plan-extension-audit");
+      }
       return reconciled.phaseIds;
     } catch (error) {
       if (isSessionExecutionFenceLostError(error)) throw error;
@@ -12613,14 +12677,20 @@ async function runSessionToCompletionInner(
       source,
     };
     await _persistCollectiveExecutionSnapshot(source, "infra", errorEvidence);
-    await storage.createAuditLog({
+    const _infraAbortAudit = await storage.createAuditLogIfGenerationMatches(
       sessionId,
-      action: "collective_plan_infra_abort",
-      details: {
+      _coordinatorGeneration,
+      {
+        action: "collective_plan_infra_abort",
+        details: {
         source,
         ...details,
       },
-    }).catch(() => {});
+      },
+    );
+    if (!_infraAbortAudit.written) {
+      throw new SessionExecutionFenceLostError(sessionId, _coordinatorGeneration, "collective-plan-infra-abort-audit");
+    }
   };
 
   const _prerequisites = new Map<string, readonly string[]>(
@@ -12804,6 +12874,9 @@ async function runSessionToCompletionInner(
   const _expoTier: GovernorTier = ((_sessionAtLoopStart?.adaptiveIntelligence as AdaptiveIntelligenceShape | null)
     ?.governorTier as GovernorTier | undefined) ?? "LOW";
   let _activeGroupQueueIndex = -1;
+  // This is intentionally not a route index: retries/recovery can launch the
+  // same group more than once, so a route position cannot identify a launch.
+  let _dependencyLaunchAttempt = 0;
 
   const _rebuildPendingSchedulerFrontier = (): void => {
     const pendingGroups = rebuildPendingPhaseGroups({
@@ -12933,7 +13006,88 @@ async function runSessionToCompletionInner(
       || process.env.DISABLE_PARALLEL_PHASE_GROUPS === "1";
     // Use _effectiveGroup.length (not group.length) so a partial-group resume
     // that leaves only 1 remaining member falls through to the serial path.
-    const useParallel = !_disableParallel && _effectiveGroup.length > 1;
+    // A group annotation alone is not authority to overlap: every consumer of
+    // cognitive state must see the atomic cognitive commit from this captured
+    // generation.  Absence/ambiguity intentionally selects the existing serial
+    // path, preserving provider admission, fences, and cancellation behavior.
+    // Re-read immediately before dispatch.  The loop-start AI blob is only a
+    // scheduling hint and may belong to a replaced execution generation.
+    const _dispatchSnapshot = await _readExecutionSession(
+      `dependency_snapshot:${_effectiveGroup[0] ?? "unknown"}`,
+    );
+    const _dispatchGeneration = typeof (_dispatchSnapshot as Record<string, unknown> | null)
+      ?.routeExecutionGeneration === "number"
+      ? ((_dispatchSnapshot as Record<string, unknown>).routeExecutionGeneration as number)
+      : -1;
+    const _dispatchCognitive = ((_dispatchSnapshot?.adaptiveIntelligence as AdaptiveIntelligenceShape | null)
+      ?.cognitiveModelingResult ?? null) as Record<string, unknown> | null;
+    const _commit = _dispatchCognitive?.artifactCommit as Record<string, unknown> | undefined;
+    const _commitGeneration = typeof _commit?.generation === "number" ? _commit.generation : -1;
+    const _commitStatus = _dispatchCognitive?.status === "complete" && _commit?.disposition === "committed"
+      ? "committed" as const
+      : _dispatchCognitive?.status === "timed_out" ? "timed_out" as const
+      : _dispatchCognitive?.status === "failed" ? "failed" as const
+      : _dispatchCognitive?.cognitiveTier === "bypass" ? "bypassed" as const
+      : "missing" as const;
+    const _artifactReceipts = Object.fromEntries([
+      "cognitive.problemModel", "cognitive.hypotheses", "cognitive.adversarial",
+      "cognitive.uncertaintyMap", "cognitive.knowledgeConfidence",
+      "cognitive.evidenceGrounding", "cognitive.consequenceSimulation",
+    ].map((node) => [node, {
+      generation: _commitGeneration,
+      status: _commitStatus,
+      immutable: _commitStatus === "committed",
+    }])) as Partial<Record<import("./phase-dependency-map").DependencyNode,
+      import("./phase-dependency-map").DependencyArtifactReceipt>>;
+    const _dependencyTickets = createDependencyReadyTickets({
+      phaseIds: _effectiveGroup,
+      capturedGeneration: _coordinatorGeneration,
+      cognitiveArtifactStates: {},
+      artifactReceipts: _artifactReceipts,
+      prerequisitePhaseIds: _prerequisites,
+    });
+    let _dependenciesReady = _dispatchGeneration === _coordinatorGeneration &&
+      _dependencyTickets.every((ticket) => ticket.ready);
+    // Receipt persistence is an authorization boundary, not best-effort
+    // telemetry.  A failed/fenced write must choose the existing serial path.
+    const _ticketAttempt = ++_dependencyLaunchAttempt;
+    const _ticketPrefix = `${_coordinatorGeneration}:${_ticketAttempt}:${_effectiveGroup.join(",")}`;
+    const _persistedTickets = createPersistedDependencyReadyTickets({
+      ticketPrefix: _ticketPrefix,
+      generation: _coordinatorGeneration,
+      attempt: _ticketAttempt,
+      tickets: _dependencyTickets,
+      groupPhaseIds: _effectiveGroup,
+      prerequisitePhaseIds: _prerequisites,
+      artifactReceipts: _artifactReceipts,
+    });
+    try {
+      for (const ticket of _persistedTickets) {
+        const receipt = await storage.createAuditLogIfGenerationMatches(sessionId, _coordinatorGeneration, {
+          action: "dependency_ready_ticket",
+          details: { ...ticket },
+        });
+        if (!receipt.written) throw new Error("generation_fenced_ticket_write");
+      }
+    } catch {
+      _dependenciesReady = false;
+    }
+    let useParallel = !_disableParallel && _effectiveGroup.length > 1 && _dependenciesReady;
+    const _dependencyReceiptId = `dependency_ready:${_coordinatorGeneration}:${_ticketAttempt}`;
+    void storage.createAuditLogIfGenerationMatches(sessionId, _coordinatorGeneration, {
+      action: "runtime_timing",
+      details: {
+        receiptId: _dependencyReceiptId,
+        causalParentReceiptIds: [],
+        dimension: "dependency_ready",
+        startMs: Date.now(),
+        endMs: Date.now(),
+        generation: _coordinatorGeneration,
+        snapshotGeneration: _dispatchGeneration,
+        ready: _dependenciesReady,
+        ticketCount: _dependencyTickets.length,
+      },
+    }).catch(() => {});
 
     // ── Pre-dispatch heartbeat + decision-override guard ─────────────────────
     // This MUST run before both the parallel and serial paths.  In particular,
@@ -12972,8 +13126,62 @@ async function runSessionToCompletionInner(
       }
     }
 
+    // Guards can await and a takeover can occur while they run. Re-read both
+    // the durable ticket and artifact evidence at the actual launch boundary;
+    // a missing/changed receipt is never an excuse to overlap.
+    if (useParallel) {
+      const _boundarySession = await _readExecutionSession(
+        `dependency_boundary:${_effectiveGroup[0] ?? "unknown"}`,
+      );
+      const _boundaryGeneration = typeof (_boundarySession as Record<string, unknown> | null)
+        ?.routeExecutionGeneration === "number"
+        ? ((_boundarySession as Record<string, unknown>).routeExecutionGeneration as number)
+        : -1;
+      const _boundaryCognitive = ((_boundarySession?.adaptiveIntelligence as AdaptiveIntelligenceShape | null)
+        ?.cognitiveModelingResult ?? null) as Record<string, unknown> | null;
+      const _boundaryCommit = _boundaryCognitive?.artifactCommit as Record<string, unknown> | undefined;
+      const _boundaryStatus = _boundaryCognitive?.status === "complete" && _boundaryCommit?.disposition === "committed"
+        ? "committed" as const : "missing" as const;
+      const _boundaryArtifacts = Object.fromEntries(Object.keys(_artifactReceipts).map((node) => [node, {
+        generation: typeof _boundaryCommit?.generation === "number" ? _boundaryCommit.generation : -1,
+        status: _boundaryStatus,
+        immutable: _boundaryStatus === "committed",
+      }])) as typeof _artifactReceipts;
+      const _boundaryTickets = createDependencyReadyTickets({
+        phaseIds: _effectiveGroup, capturedGeneration: _coordinatorGeneration,
+        cognitiveArtifactStates: {}, artifactReceipts: _boundaryArtifacts,
+        prerequisitePhaseIds: _prerequisites,
+      });
+      let _durableTicketsPresent = false;
+      try {
+        const _ticketLogs = await storage.getAuditLogs(sessionId, 5000);
+        const _durableTicketById = new Map(_ticketLogs
+          .filter(log => log.action === "dependency_ready_ticket")
+          .map(log => [((log.details as Record<string, unknown> | null)?.ticketId), log.details] as const)
+          .filter((entry): entry is readonly [string, Record<string, unknown> | null] => typeof entry[0] === "string"));
+        _durableTicketsPresent = _persistedTickets.every(ticket => {
+          const persisted = _durableTicketById.get(ticket.ticketId) as Record<string, unknown> | null | undefined;
+          return matchesPersistedDependencyReadyTicket(persisted, ticket);
+        });
+      } catch {
+        _durableTicketsPresent = false;
+      }
+      if (_boundaryGeneration !== _coordinatorGeneration ||
+          !_durableTicketsPresent || !_boundaryTickets.every(ticket => ticket.ready)) {
+        useParallel = false;
+        void storage.createAuditLogIfGenerationMatches(sessionId, _coordinatorGeneration, {
+          action: "runtime_timing",
+          details: {
+            dimension: "dependency_ready", startMs: Date.now(), endMs: Date.now(),
+            generation: _coordinatorGeneration, ready: false, reason: "generation_mismatch_before_dispatch",
+          },
+        }).catch(() => {});
+      }
+    }
+
     const runOneSingle = async (phaseId: string, phaseIdx: number) => {
       const startTs = Date.now();
+      const receiptId = `phase_generation:${_coordinatorGeneration}:${_ticketAttempt}:${phaseId}:serial`;
       const llmCallsBefore = getActiveLlmCallCount();
       // Serial dispatch must execute the phase selected by the group scheduler,
       // not whatever stale currentPhaseIndex happens to remain in the session.
@@ -12987,10 +13195,21 @@ async function runSessionToCompletionInner(
       );
       const llmCallsAfter = getActiveLlmCallCount();
       const executionStatus = classifySchedulerPhaseResult(result);
+      const endTs = Date.now();
+      // Bounded, content-free receipt.  Generation fencing keeps a stale
+      // worker from attributing work to a replacement execution generation.
+      void storage.createAuditLogIfGenerationMatches(sessionId, _coordinatorGeneration, {
+        action: "runtime_timing",
+        details: {
+          receiptId, causalParentReceiptIds: [_dependencyReceiptId],
+          dimension: "phase_generation", startMs: startTs, endMs: endTs,
+          generation: _coordinatorGeneration, attempt: _ticketAttempt, phaseId, dispatch: "serial",
+        },
+      }).catch(() => {});
       return {
         phaseId,
         status: executionStatus,
-        durationMs: Date.now() - startTs,
+        durationMs: endTs - startTs,
         llmCalls: llmCallsAfter - llmCallsBefore,
         hardlocked: result.hardlocked,
         hardlockReason: result.hardlockReason,
@@ -13011,6 +13230,7 @@ async function runSessionToCompletionInner(
 
     const runOneParallel = async (phaseId: string, phaseIdx: number) => {
       const startTs = Date.now();
+      const receiptId = `phase_generation:${_coordinatorGeneration}:${_ticketAttempt}:${phaseId}:parallel`;
       const llmCallsBefore = getActiveLlmCallCount();
       const result = await advanceSession(
         sessionId, protocol, userInput, provider, userApiKey, inputContentType,
@@ -13020,10 +13240,19 @@ async function runSessionToCompletionInner(
       );
       const llmCallsAfter = getActiveLlmCallCount();
       const executionStatus = classifySchedulerPhaseResult(result);
+      const endTs = Date.now();
+      void storage.createAuditLogIfGenerationMatches(sessionId, _coordinatorGeneration, {
+        action: "runtime_timing",
+        details: {
+          receiptId, causalParentReceiptIds: [_dependencyReceiptId],
+          dimension: "phase_generation", startMs: startTs, endMs: endTs,
+          generation: _coordinatorGeneration, attempt: _ticketAttempt, phaseId, dispatch: "parallel",
+        },
+      }).catch(() => {});
       return {
         phaseId,
         status: executionStatus,
-        durationMs: Date.now() - startTs,
+        durationMs: endTs - startTs,
         llmCalls: llmCallsAfter - llmCallsBefore,
         hardlocked: result.hardlocked,
         hardlockReason: result.hardlockReason,
@@ -15000,6 +15229,12 @@ async function advanceSessionInner(
 
   const phaseIds = phases.map((p: any) => p.id);
   let sessionAI = (session?.adaptiveIntelligence as AdaptiveIntelligenceShape) || {};
+  // Cognitive products are only overlap inputs after this generation-scoped
+  // immutable commit receipt is persisted with the atomic product bundle.
+  const cognitiveArtifactGeneration = typeof (session as Record<string, unknown> | null)
+    ?.routeExecutionGeneration === "number"
+    ? ((session as Record<string, unknown>).routeExecutionGeneration as number)
+    : -1;
   const currentStateForGov = sessionAI.decisionState as DecisionState | undefined;
   const persistedTier = sessionAI.governorTier as GovernorTier | undefined;
   const governorTier: GovernorTier = persistedTier ?? governorClassifyInput(userInput).tier;
@@ -15689,6 +15924,7 @@ async function advanceSessionInner(
             ...(consequenceSimulation ? { consequenceSimulation } : {}),
             ...(epistemicGroundingState ? { epistemicGrounding: epistemicGroundingState } : {}),
             cognitiveModelingResult: {
+              artifactCommit: { generation: cognitiveArtifactGeneration, disposition: "committed" },
               cognitiveTier: cognitiveRouting.cognitiveTier,
               routingReason: cognitiveRouting.reason,
               status: cognitiveStatus,
@@ -15809,6 +16045,7 @@ async function advanceSessionInner(
           console.warn(`[COGNITIVE-TIMEOUT] Session ${sessionId}: Pipeline timed out after ${COGNITIVE_TIMEOUT_MS / 1000}s — proceeding with fallback`);
           const _cognitiveTimeoutPatch: Partial<AdaptiveIntelligenceShape> = {
             cognitiveModelingResult: {
+              artifactCommit: { generation: cognitiveArtifactGeneration, disposition: "timed_out" },
               cognitiveTier: cognitiveRouting.cognitiveTier,
               routingReason: cognitiveRouting.reason,
               status: "timed_out" as const,
@@ -15852,6 +16089,7 @@ async function advanceSessionInner(
       } else {
         await patchAdaptiveIntelligence(sessionId, {
           cognitiveModelingResult: {
+            artifactCommit: { generation: cognitiveArtifactGeneration, disposition: "bypassed" },
             cognitiveTier: "bypass",
             status: "complete",
             blockers: [],
@@ -15873,6 +16111,7 @@ async function advanceSessionInner(
 
       await patchAdaptiveIntelligence(sessionId, {
         cognitiveModelingResult: {
+          artifactCommit: { generation: cognitiveArtifactGeneration, disposition: "failed" },
           cognitiveTier: cognitiveRouting.cognitiveTier,
           status: "failed",
           blockers: [`Cognitive layer infrastructure failure: ${cogErrMsg.slice(0, 300)}`],
@@ -18486,19 +18725,218 @@ async function advanceSessionInner(
           throwIfAbortRequested(signal, `semantic-verifier.initial-complete:${currentPhase.id}`);
         }
 
-        if (isSemanticRepairableResult(semanticResult) && result.output) {
-          // executePhase persists into the same mutable phase-execution row before
-          // a candidate has been validated or selected. It cannot safely serve as
-          // a correction executor. Preserve the completed artifact until the
-          // separate, candidate-only correction pipeline can perform an atomic
-          // validated replacement.
-          await _logSemanticExecutionEvent("semantic_repair_deferred", {
-            phaseId: currentPhase.id,
-            originalVerdict: semanticResult.verdict,
-            coherenceScore: semanticResult.coherenceScore,
-            reason: semanticResult.reason,
-            disposition: "original_preserved_no_candidate_executor",
-          });
+        // A repair is a separate, receipt-backed artifact: never call executePhase
+        // again here, because that would mutate the original phase checkpoint before
+        // the replacement has independently passed both validators.
+        const originalSemanticResult = semanticResult;
+        const originalSemanticOutput = result.output;
+        const originalSemanticOutputHash = hashText(originalSemanticOutput);
+        if (isSemanticRepairableResult(semanticResult) && originalSemanticOutput) {
+          try {
+            const originalCanonicalContext = buildCanonicalSemanticVerificationContext({
+              currentPhaseId: currentPhase.id,
+              currentOutput: originalSemanticOutput,
+              priorOutputs,
+              phaseOrder: phaseOrderForVerification,
+              userInput,
+            });
+            const phaseExecsForRepair = await storage.getPhaseExecutions(sessionId);
+            const originalPhaseExecution = phaseExecsForRepair.find(pe =>
+              pe.phaseId === currentPhase.id &&
+              pe.phaseOutputHash === originalSemanticOutputHash,
+            );
+            const planId = typeof ctx.executionPlanId === "string" ? ctx.executionPlanId.trim() : "";
+            const planRevision = ctx.executionPlanRevision;
+
+            if (!originalCanonicalContext.ok || !originalPhaseExecution || !planId ||
+                !Number.isInteger(planRevision) || !planRevision || planRevision < 1) {
+              await _logSemanticExecutionEvent("semantic_repair_retained_original", {
+                phaseId: currentPhase.id,
+                originalArtifactHash: originalSemanticOutputHash,
+                reason: !originalCanonicalContext.ok
+                  ? "original_canonical_context_unavailable"
+                  : !originalPhaseExecution ? "original_phase_execution_unavailable" : "plan_scope_unavailable",
+              });
+            } else {
+              // A sealed receipt wins before any provider work. This is both the
+              // restart recovery path and the competing-repair exclusion path.
+              const existingRepair = await storage.resolveCanonicalSemanticRepairAttempt({
+                sessionId, planId, planRevision,
+                routeExecutionGeneration: _capturedRouteGeneration,
+                phaseId: currentPhase.id,
+                originalPhaseOutputHash: originalSemanticOutputHash,
+              });
+              if (existingRepair.status === "found") {
+                const proof = existingRepair.repairAttempt.repairProof as Record<string, unknown>;
+                semanticResult = {
+                  availability: "available",
+                  verdict: "pass",
+                  coherenceScore: typeof proof.verifierCoherenceScore === "number"
+                    ? proof.verifierCoherenceScore : 10,
+                  contradictionDetected: false,
+                  unsupportedInference: false,
+                  reason: "Accepted semantic repair rehydrated from canonical receipt",
+                };
+                result = {
+                  ...result,
+                  output: existingRepair.repairAttempt.repairContent,
+                };
+                await _logSemanticExecutionEvent("semantic_repair_reused", {
+                  phaseId: currentPhase.id,
+                  originalArtifactHash: originalSemanticOutputHash,
+                  repairOutputHash: existingRepair.repairAttempt.repairOutputHash,
+                });
+              } else if (existingRepair.status === "invalid") {
+                await _logSemanticExecutionEvent("semantic_repair_retained_original", {
+                  phaseId: currentPhase.id,
+                  originalArtifactHash: originalSemanticOutputHash,
+                  reason: existingRepair.reason,
+                });
+              } else {
+                const { generateSemanticRepairCandidate } = await import("./semantic-repair-candidate");
+                const candidate = await generateSemanticRepairCandidate({
+                  phaseContext: ctx,
+                  originalOutput: originalSemanticOutput,
+                  semanticFinding: originalSemanticResult.reason,
+                });
+              if (!candidate.validation.passed || !candidate.artifactTextValid) {
+                await _logSemanticExecutionEvent("semantic_repair_retained_original", {
+                  phaseId: currentPhase.id,
+                  originalArtifactHash: originalSemanticOutputHash,
+                  reason: "candidate_validation_failed",
+                  validatorPassed: candidate.validation.passed,
+                  artifactTextValid: candidate.artifactTextValid,
+                });
+              } else {
+                const candidateCanonicalContext = buildCanonicalSemanticVerificationContext({
+                  currentPhaseId: currentPhase.id,
+                  currentOutput: candidate.output,
+                  priorOutputs,
+                  phaseOrder: phaseOrderForVerification,
+                  userInput,
+                });
+                const sameDependencies = candidateCanonicalContext.ok &&
+                  JSON.stringify(candidateCanonicalContext.context.dependencyArtifacts) ===
+                    JSON.stringify(originalCanonicalContext.context.dependencyArtifacts);
+                if (!candidateCanonicalContext.ok || !sameDependencies) {
+                  await _logSemanticExecutionEvent("semantic_repair_retained_original", {
+                    phaseId: currentPhase.id,
+                    originalArtifactHash: originalSemanticOutputHash,
+                    reason: !candidateCanonicalContext.ok
+                      ? "candidate_canonical_context_unavailable"
+                      : "dependency_manifest_changed",
+                  });
+                } else {
+                  const candidateVerification = await runInterPhaseSemanticVerification(
+                    sessionId,
+                    currentPhase.id,
+                    candidate.output,
+                    priorOutputSummary,
+                    userInput,
+                    totalPhasesInRoute,
+                    provider === "openai" ? userApiKey : undefined,
+                    _parPolicyCtx,
+                    signal,
+                    candidateCanonicalContext,
+                  );
+                  if (candidateVerification.availability !== "available" ||
+                      candidateVerification.verdict !== "pass") {
+                    await _logSemanticExecutionEvent("semantic_repair_retained_original", {
+                      phaseId: currentPhase.id,
+                      originalArtifactHash: originalSemanticOutputHash,
+                      reason: "candidate_semantic_verification_failed",
+                      candidateAvailability: candidateVerification.availability,
+                      candidateVerdict: candidateVerification.verdict,
+                    });
+                  } else {
+                    const candidateOutputHash = hashText(candidate.output);
+                    const repairAttemptId = `semantic-repair-${originalSemanticOutputHash.slice(0, 16)}-${candidateOutputHash.slice(0, 16)}`;
+                    const committedRepair = await storage.commitSemanticRepairAttempt({
+                      sessionId,
+                      planId,
+                      planRevision,
+                      routeExecutionGeneration: _capturedRouteGeneration,
+                      phaseId: currentPhase.id,
+                      phaseExecutionId: originalPhaseExecution.id,
+                      repairAttemptId,
+                      originalPhaseOutputHash: originalSemanticOutputHash,
+                      repairContent: candidate.output,
+                      repairOutputHash: candidateOutputHash,
+                      repairProof: {
+                        // Historical verifier outcome belongs to provenance;
+                        // it must not drive post-acceptance enforcement.
+                        originalVerifierVerdict: originalSemanticResult.verdict,
+                        originalVerifierAvailability: originalSemanticResult.availability,
+                        originalVerifierCoherenceScore: originalSemanticResult.availability === "available"
+                          ? originalSemanticResult.coherenceScore : null,
+                        verifierVerdict: candidateVerification.verdict,
+                        verifierCoherenceScore: candidateVerification.coherenceScore,
+                        originalManifestHash: originalCanonicalContext.context.manifestHash,
+                        candidateManifestHash: candidateCanonicalContext.context.manifestHash,
+                        dependencyManifest: originalCanonicalContext.context.dependencyArtifacts,
+                      },
+                      validator: {
+                        passed: candidate.validation.passed,
+                        hardlocked: candidate.validation.hardlocked,
+                        ruleResults: candidate.validation.rules.map(rule => ({
+                          ruleId: rule.ruleId, passed: rule.passed, severity: rule.severity,
+                        })),
+                      },
+                      provenance: {
+                        provider: candidate.provider,
+                        model: candidate.model,
+                        candidateOutputHash,
+                      },
+                      safeMetadata: {
+                        semanticRepair: true,
+                        candidateManifestHash: candidateCanonicalContext.context.manifestHash,
+                      },
+                    });
+                    // The durable phase row remains the original checkpoint. Only
+                    // this in-memory result advances through the normal merge path.
+                    const acceptedRepair = committedRepair.repairAttempt;
+                    result = {
+                      ...result,
+                      output: acceptedRepair.repairContent,
+                      validatorResults: candidate.validation,
+                      provider: candidate.provider,
+                      model: candidate.model,
+                    };
+                    // Downstream enforcement, semantic history, prerequisites,
+                    // and synthesis must describe the accepted bytes. The
+                    // original verifier result remains in originalSemanticResult
+                    // and is persisted only as historical repair provenance.
+                    semanticResult = acceptedRepair.repairOutputHash === candidateOutputHash
+                      ? candidateVerification
+                      : {
+                        availability: "available",
+                        verdict: "pass",
+                        coherenceScore: typeof (acceptedRepair.repairProof as Record<string, unknown>).verifierCoherenceScore === "number"
+                          ? (acceptedRepair.repairProof as Record<string, unknown>).verifierCoherenceScore as number : 10,
+                        contradictionDetected: false,
+                        unsupportedInference: false,
+                        reason: "Concurrent accepted semantic repair rehydrated from canonical receipt",
+                      };
+                    await _logSemanticExecutionEvent("semantic_repair_accepted", {
+                      phaseId: currentPhase.id,
+                      originalArtifactHash: originalSemanticOutputHash,
+                      repairOutputHash: candidateOutputHash,
+                    });
+                  }
+                }
+              }
+              }
+            }
+          } catch (repairErr: unknown) {
+            // A repair failure is deliberately fail-closed to the original
+            // artifact; this includes a generation/plan fence conflict.
+            await _logSemanticExecutionEvent("semantic_repair_retained_original", {
+              phaseId: currentPhase.id,
+              originalArtifactHash: originalSemanticOutputHash,
+              reason: "repair_commit_or_generation_failed",
+              errorClass: repairErr instanceof Error ? repairErr.name : "unknown",
+            }).catch(() => { /* original artifact remains authoritative */ });
+          }
         }
 
         throwIfAbortRequested(signal, `semantic-verifier.before-persist:${currentPhase.id}`);
@@ -18507,7 +18945,10 @@ async function advanceSessionInner(
         if (currentPhaseExec) {
           // Also persist the verified output hash so cross-restart durable idempotency
           // check (above) can detect a duplicate completion on the same output.
-          const verifiedOutputHash = hashText(result.output);
+          // semanticResult is the verdict for the immutable original checkpoint.
+          // A committed repair has its own receipt and must never overwrite that
+          // checkpoint hash or semantic snapshot.
+          const verifiedOutputHash = originalSemanticOutputHash;
           await storage.updatePhaseExecution(
             currentPhaseExec.id,
             currentPhaseExec.status,
@@ -18515,8 +18956,8 @@ async function advanceSessionInner(
             undefined, undefined, undefined, undefined,
             verifiedOutputHash,
             undefined, undefined, undefined,
-            semanticResult.availability === "available" ? semanticResult.coherenceScore : null,
-            semanticResult.verdict,
+            originalSemanticResult.availability === "available" ? originalSemanticResult.coherenceScore : null,
+            originalSemanticResult.verdict,
             "canonical",
             _capturedRouteGeneration,
           );
@@ -18576,18 +19017,20 @@ async function advanceSessionInner(
         await _logSemanticExecutionEvent("semantic_verification_complete", {
           receiptVersion: "semantic-verifier-v1",
           phaseId: currentPhase.id,
-          originalArtifactHash: hashText(result.output),
+          // This receipt describes the verifier's original checkpoint verdict,
+          // even when the in-memory artifact has subsequently been repaired.
+          originalArtifactHash: originalSemanticOutputHash,
           dependencyManifestHash: semanticManifestHash,
           durationMs: Date.now() - semanticVerificationStartedAt,
           provider: "openai",
           coherenceScore: semanticCoherenceScore,
-          verdict: semanticResult.verdict,
-          availability: semanticResult.availability,
-          contradictionDetected: semanticResult.availability === "available"
-            ? semanticResult.contradictionDetected
+          verdict: originalSemanticResult.verdict,
+          availability: originalSemanticResult.availability,
+          contradictionDetected: originalSemanticResult.availability === "available"
+            ? originalSemanticResult.contradictionDetected
             : null,
-          unsupportedInference: semanticResult.availability === "available"
-            ? semanticResult.unsupportedInference
+          unsupportedInference: originalSemanticResult.availability === "available"
+            ? originalSemanticResult.unsupportedInference
             : null,
         });
 
@@ -19705,6 +20148,15 @@ async function gatherPriorSpines(
   if (currentPhaseIndex === 0) return priorContext;
 
   const logs = await storage.getAuditLogs(sessionId);
+  // Receipts carry accepted repair bytes outside audit logs (which must never
+  // contain raw output). Rehydrate them by sealed scope and original hash so
+  // restart/prerequisite/synthesis context uses the accepted artifact.
+  const priorSession = await storage.getSession(sessionId);
+  const priorPlan = (priorSession?.adaptiveIntelligence as AdaptiveIntelligenceShape | null)
+    ?.executionPlan as SessionExecutionPlan | undefined;
+  const priorExecutions = priorPlan?.planId
+    ? await storage.getPhaseExecutions(sessionId)
+    : [];
 
   const PHASE_NAME_MAP: Record<string, string> = {
     "Phase I": "phase_1", "Phase II": "phase_2", "Phase III": "phase_3",
@@ -19812,6 +20264,22 @@ async function gatherPriorSpines(
     const canonicalLog = logs.find(
       l => l.action === "phase_passed" && detailsHasPhaseId(l.details, phase.id)
     );
+    const originalExecution = priorExecutions.find(execution =>
+      execution.phaseId === phase.id &&
+      typeof execution.phaseOutputHash === "string" &&
+      /^[0-9a-f]{64}$/i.test(execution.phaseOutputHash),
+    );
+    const repaired = priorPlan?.planId && priorSession &&
+      originalExecution?.phaseOutputHash
+      ? await storage.resolveCanonicalSemanticRepairAttempt({
+        sessionId,
+        planId: priorPlan.planId,
+        planRevision: priorPlan.planRevision ?? 1,
+        routeExecutionGeneration: priorSession.routeExecutionGeneration,
+        phaseId: phase.id,
+        originalPhaseOutputHash: originalExecution.phaseOutputHash,
+      })
+      : null;
 
     let spine: RuntimeSpine | undefined;
     if (spineLog?.details) {
@@ -19820,6 +20288,15 @@ async function gatherPriorSpines(
     }
     if (!spine && canonicalLog?.output) {
       spine = extractSpineFromOutput(phase.id, phase.name, canonicalLog.output, [], []);
+    }
+    if (!spine && repaired?.status === "found") {
+      spine = extractSpineFromOutput(
+        phase.id,
+        phase.name,
+        repaired.repairAttempt.repairContent,
+        [],
+        [],
+      );
     }
 
     if (!spine) {

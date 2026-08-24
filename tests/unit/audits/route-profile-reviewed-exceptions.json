@@ -702,6 +702,15 @@
     "note": "Display/report/telemetry/labeling use of routeProfile: this site renders, logs, maps-for-UI, or persists a label/lookup key and does not gate execution-tier, budget, phase-family, or enforcement behavior. Confirmed by reading the full enclosing function; no lockedRouteFamily precedence is applicable because no enforcement decision is made here."
   },
   {
+    "file": "server/lib/runtime/semantic-repair-candidate.ts",
+    "line": 31,
+    "column": 55,
+    "name": "routeProfile",
+    "context": "phaseContext.effectiveRouteFamily ?? phaseContext.routeProfile;",
+    "category": "precedence-pattern-not-regex-recognized",
+    "note": "Candidate generation first uses the immutable effectiveRouteFamily carried by the phase context. The legacy routeProfile is used only when no effective family exists, preserving the same fallback behavior as the normal phase prompt builder. The scanner sees the fallback field read but cannot prove the nullish-precedence rule. This value is prompt context, not an independent routing or enforcement decision."
+  },
+  {
     "file": "shared/public-mappings.ts",
     "line": 232,
     "column": 68,

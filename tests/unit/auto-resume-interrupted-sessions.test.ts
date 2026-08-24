@@ -33,6 +33,7 @@ vi.mock("../../server/storage", () => ({
     getAuditLogs: vi.fn().mockResolvedValue([]),
     updateSessionStatus: vi.fn().mockResolvedValue(undefined),
     tryUpdateSessionStatus: vi.fn(),
+    claimInterruptedRecovery: vi.fn(),
     getProtocols: vi.fn().mockResolvedValue([]),
     loadProtocolForSession: vi.fn().mockResolvedValue(null),
     findActiveSessionByUserSession: vi.fn().mockResolvedValue(null),
@@ -228,6 +229,10 @@ beforeEach(() => {
     session: makeSession(),
     reason: "guard_blocked",
   });
+  mockStorage.claimInterruptedRecovery.mockResolvedValue({
+    claimed: false,
+    reason: "generation_changed",
+  });
 });
 
 afterEach(() => {
@@ -376,20 +381,58 @@ describe("resumeInterruptedSessionCore — explicit interrupted resume claim", (
       input: "durable original input",
       receiptValidated: true,
     });
-    mockStorage.tryUpdateSessionStatus.mockResolvedValue({ updated: true, session: resumed });
+    mockStorage.getAuditLogs.mockResolvedValue([
+      { action: "phase_passed", createdAt: new Date(Date.now() - 2 * 60 * 60 * 1000) },
+    ]);
+    mockStorage.claimInterruptedRecovery.mockResolvedValue({
+      claimed: true, session: resumed, oldGeneration: 0, newGeneration: 1,
+    });
 
     const result = await resumeInterruptedSessionCore(42, "resume", startLoop);
 
     expect(result).toEqual({ ok: true });
-    expect(mockStorage.tryUpdateSessionStatus).toHaveBeenCalledWith(
+    expect(mockStorage.claimInterruptedRecovery).toHaveBeenCalledWith(
       42,
-      "in_progress",
-      interrupted.currentPhaseIndex,
-      "interrupted",
+      expect.objectContaining({
+        mode: "resume",
+        expectedGeneration: 0,
+        resumePhaseIndex: interrupted.currentPhaseIndex,
+      }),
     );
     expect(startLoop).toHaveBeenCalledOnce();
     expect(startLoop.mock.calls[0][0]).toBe(42);
     expect(startLoop.mock.calls[0][1]).toBe("durable original input");
+    // The committed claim generation, not a later mutable row read, is the
+    // authority token passed into the recovered worker.
+    expect(startLoop.mock.calls[0][7]).toBe(1);
+  });
+
+  it("allows simultaneous recovery authorities to launch exactly one worker", async () => {
+    const interrupted = makeSession();
+    const startLoop = vi.fn().mockResolvedValue(undefined);
+    mockStorage.getSession.mockResolvedValue(interrupted);
+    mockStorage.getProtocols.mockResolvedValue([{ id: 1, name: "Protocol", version: "1.0" }]);
+    mockStorage.getCanonicalSessionInput.mockResolvedValue({
+      disposition: "found", input: "durable original input", receiptValidated: true,
+    });
+    mockStorage.getAuditLogs.mockResolvedValue([
+      { action: "phase_passed", createdAt: new Date(Date.now() - 2 * 60 * 60 * 1000) },
+    ]);
+    // Model startup, admin, and watchdog reaching the shared claim at the
+    // same time.  Only the transaction winner receives an ownership epoch.
+    mockStorage.claimInterruptedRecovery
+      .mockResolvedValueOnce({ claimed: true, session: { ...interrupted, status: "in_progress" }, oldGeneration: 0, newGeneration: 1 })
+      .mockResolvedValue({ claimed: false, reason: "generation_changed" });
+
+    const results = await Promise.all([
+      resumeInterruptedSessionCore(42, "resume", startLoop),
+      resumeInterruptedSessionCore(42, "resume", startLoop),
+      resumeInterruptedSessionCore(42, "resume", startLoop),
+    ]);
+
+    expect(results.filter(result => result.ok)).toHaveLength(1);
+    expect(startLoop).toHaveBeenCalledTimes(1);
+    expect(startLoop.mock.calls[0][7]).toBe(1);
   });
 
   it("does not start execution when the interrupted-status CAS loses", async () => {
@@ -402,16 +445,49 @@ describe("resumeInterruptedSessionCore — explicit interrupted resume claim", (
       input: "durable original input",
       receiptValidated: true,
     });
-    mockStorage.tryUpdateSessionStatus.mockResolvedValue({
-      updated: false,
-      session: { ...interrupted, status: "in_progress" },
-      reason: "guard_blocked",
+    mockStorage.getAuditLogs.mockResolvedValue([
+      { action: "phase_passed", createdAt: new Date(Date.now() - 2 * 60 * 60 * 1000) },
+    ]);
+    mockStorage.claimInterruptedRecovery.mockResolvedValue({
+      claimed: false,
+      reason: "generation_changed",
     });
 
     const result = await resumeInterruptedSessionCore(42, "resume", startLoop);
 
-    expect(result).toEqual({ ok: false, reason: "claim_failed:guard_blocked" });
+    expect(result).toEqual({ ok: false, reason: "claim_failed:generation_changed" });
     expect(startLoop).not.toHaveBeenCalled();
+    expect(mockStorage.updateSessionAdaptiveIntelligence).not.toHaveBeenCalled();
+  });
+
+  it("does not clear closing synthesis state before a lost claim", async () => {
+    const interrupted = makeSession({
+      phaseRoute: ["phase_1", "phase_18", "phase_19", "phase_20"],
+      currentPhaseIndex: 3,
+      adaptiveIntelligence: {
+        promptHash: "abc",
+        lockedRouteFamily: "GENERAL",
+        synthesizedOutput: "partial",
+        publicDecisionOutput: "partial decision",
+      },
+    });
+    mockStorage.getSession.mockResolvedValue(interrupted);
+    mockStorage.getProtocols.mockResolvedValue([{ id: 1, name: "Protocol", version: "1.0" }]);
+    mockStorage.getCanonicalSessionInput.mockResolvedValue({
+      disposition: "found", input: "durable original input", receiptValidated: true,
+    });
+    mockStorage.getAuditLogs.mockResolvedValue([
+      { action: "phase_passed", createdAt: new Date(Date.now() - 2 * 60 * 60 * 1000) },
+    ]);
+    mockStorage.claimInterruptedRecovery.mockResolvedValue({ claimed: false, reason: "generation_changed" });
+
+    await resumeInterruptedSessionCore(42, "resume", vi.fn());
+
+    expect(mockStorage.claimInterruptedRecovery).toHaveBeenCalledWith(42, expect.objectContaining({
+      resumePhaseIndex: 1,
+      clearPartialSynthesis: true,
+    }));
+    expect(mockStorage.updateSessionAdaptiveIntelligence).not.toHaveBeenCalled();
   });
 
   it("refuses to resume a non-interrupted active row", async () => {

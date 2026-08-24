@@ -131,6 +131,207 @@ export interface PhaseDependency {
 }
 
 /**
+ * A small, serializable proof captured immediately before optional overlap.
+ * It deliberately contains identifiers and state only: prompts, model output,
+ * and provider responses never belong in scheduler telemetry.
+ */
+export interface DependencyReadyTicket {
+  phaseId: string;
+  capturedGeneration: number;
+  ready: boolean;
+  reason: "ready" | "unknown_phase" | "mutable_cognitive_read" | "group_conflict" | "unmet_prerequisite" | "missing_artifact" | "generation_mismatch" | "nonterminal_artifact";
+  reads: readonly DependencyNode[];
+}
+
+/**
+ * Content-free durable form of a scheduler readiness decision.  This is kept
+ * here (rather than in the controller) so its sanitisation and revalidation
+ * rules are shared by every optional-overlap caller.
+ */
+export interface PersistedDependencyReadyTicket {
+  ticketId: string;
+  generation: number;
+  attempt: number;
+  phaseId: string;
+  groupPhaseIds: readonly string[];
+  reads: readonly DependencyNode[];
+  prerequisites: readonly string[];
+  artifacts: Readonly<Record<string, DependencyArtifactReceipt>>;
+  ready: boolean;
+  decision: "allow_overlap" | "serial";
+  rejectionReason: DependencyReadyTicket["reason"] | "persistence_failed" | "revalidation_failed";
+}
+
+/** Reject fields outside the deliberately small, content-free receipt shape. */
+export function createPersistedDependencyReadyTickets(args: {
+  ticketPrefix: string;
+  generation: number;
+  attempt: number;
+  tickets: readonly DependencyReadyTicket[];
+  groupPhaseIds: readonly string[];
+  prerequisitePhaseIds?: ReadonlyMap<string, readonly string[]>;
+  artifactReceipts: Partial<Record<DependencyNode, DependencyArtifactReceipt>>;
+}): PersistedDependencyReadyTicket[] {
+  return args.tickets.map((ticket) => {
+    const artifacts: Record<string, DependencyArtifactReceipt> = {};
+    for (const read of ticket.reads) {
+      if (read === "user.input") continue;
+      const receipt = args.artifactReceipts[read];
+      if (receipt) artifacts[read] = {
+        generation: receipt.generation,
+        status: receipt.status,
+        immutable: receipt.immutable,
+      };
+    }
+    return {
+      ticketId: `${args.ticketPrefix}:${ticket.phaseId}`,
+      generation: args.generation,
+      attempt: args.attempt,
+      phaseId: ticket.phaseId,
+      groupPhaseIds: [...args.groupPhaseIds],
+      reads: [...ticket.reads],
+      prerequisites: [...(args.prerequisitePhaseIds?.get(ticket.phaseId) ?? [])],
+      artifacts,
+      ready: ticket.ready,
+      decision: ticket.ready ? "allow_overlap" : "serial",
+      rejectionReason: ticket.ready ? "ready" : ticket.reason,
+    };
+  });
+}
+
+/**
+ * Verify the complete, content-free launch proof after guards have run.  A
+ * partial comparison is unsafe: changing group membership, a read, a
+ * prerequisite, or even one artifact's generation could turn a previously
+ * valid optional overlap into an unproven one.
+ */
+export function matchesPersistedDependencyReadyTicket(
+  candidate: unknown,
+  expected: PersistedDependencyReadyTicket,
+): boolean {
+  if (!candidate || typeof candidate !== "object" || Array.isArray(candidate)) return false;
+  const actual = candidate as Record<string, unknown>;
+  const exactStringArray = (value: unknown, wanted: readonly string[]) =>
+    Array.isArray(value) && value.length === wanted.length &&
+    value.every((entry, index) => entry === wanted[index]);
+  if (
+    actual.ticketId !== expected.ticketId ||
+    actual.generation !== expected.generation ||
+    actual.attempt !== expected.attempt ||
+    actual.phaseId !== expected.phaseId ||
+    actual.ready !== expected.ready ||
+    actual.decision !== expected.decision ||
+    actual.rejectionReason !== expected.rejectionReason ||
+    !exactStringArray(actual.groupPhaseIds, expected.groupPhaseIds) ||
+    !exactStringArray(actual.reads, expected.reads) ||
+    !exactStringArray(actual.prerequisites, expected.prerequisites) ||
+    !actual.artifacts || typeof actual.artifacts !== "object" || Array.isArray(actual.artifacts)
+  ) return false;
+  const artifacts = actual.artifacts as Record<string, unknown>;
+  const expectedKeys = Object.keys(expected.artifacts).sort();
+  if (!exactStringArray(Object.keys(artifacts).sort(), expectedKeys)) return false;
+  return expectedKeys.every((key) => {
+    const receipt = artifacts[key];
+    const wanted = expected.artifacts[key];
+    return !!receipt && typeof receipt === "object" && !Array.isArray(receipt) &&
+      (receipt as Record<string, unknown>).generation === wanted.generation &&
+      (receipt as Record<string, unknown>).status === wanted.status &&
+      (receipt as Record<string, unknown>).immutable === wanted.immutable;
+  });
+}
+
+export type DependencyArtifactState = "immutable" | "mutable" | "unfinished" | "unknown";
+export type DependencyArtifactTerminalStatus = "committed" | "failed" | "timed_out" | "bypassed" | "ambiguous" | "missing";
+
+/**
+ * Durable, generation-fenced input proof.  This is intentionally a metadata
+ * receipt, never the artifact value: scheduler telemetry must not carry prompts
+ * or model output.  `committed` is the only state which can authorize overlap.
+ */
+export interface DependencyArtifactReceipt {
+  generation: number;
+  status: DependencyArtifactTerminalStatus;
+  immutable: boolean;
+}
+
+/**
+ * Creates conservative readiness tickets for an already-audited group.  The
+ * scheduler has already serially crossed the decision-state boundary; this
+ * function additionally refuses overlap whenever a cognitive input is not an
+ * immutable, committed artifact.  Unknown phases never receive a ticket.
+ */
+export function createDependencyReadyTickets(args: {
+  phaseIds: readonly string[];
+  capturedGeneration: number;
+  cognitiveArtifactStates: Partial<Record<DependencyNode, DependencyArtifactState>>;
+  prerequisitePhaseIds?: ReadonlyMap<string, readonly string[]>;
+  /** Preferred authoritative proof.  The old state map remains for old callers. */
+  artifactReceipts?: Partial<Record<DependencyNode, DependencyArtifactReceipt>>;
+  /** Terminal receipts for prerequisites outside this candidate group. */
+  prerequisiteReceipts?: ReadonlyMap<string, DependencyArtifactReceipt>;
+}): DependencyReadyTicket[] {
+  const group = new Set(args.phaseIds);
+  return args.phaseIds.map((phaseId) => {
+    const dependency = PHASE_DEPENDENCY_MAP[phaseId];
+    if (!dependency) {
+      return { phaseId, capturedGeneration: args.capturedGeneration, ready: false, reason: "unknown_phase", reads: [] };
+    }
+    const prerequisites = args.prerequisitePhaseIds?.get(phaseId) ?? [];
+    if (prerequisites.some((id) => group.has(id))) {
+      return { phaseId, capturedGeneration: args.capturedGeneration, ready: false, reason: "unmet_prerequisite", reads: dependency.reads };
+    }
+    // A declared prerequisite is not satisfied merely because it is absent from
+    // this group.  It needs a terminal immutable receipt from *this* execution
+    // generation; stale success, timeout/failure, and ambiguity all fail closed.
+    for (const prerequisite of prerequisites) {
+      const receipt = args.prerequisiteReceipts?.get(prerequisite);
+      if (!receipt || receipt.status !== "committed" || !receipt.immutable) {
+        return { phaseId, capturedGeneration: args.capturedGeneration, ready: false, reason: "unmet_prerequisite", reads: dependency.reads };
+      }
+      if (receipt.generation !== args.capturedGeneration) {
+        return { phaseId, capturedGeneration: args.capturedGeneration, ready: false, reason: "generation_mismatch", reads: dependency.reads };
+      }
+    }
+    if (args.phaseIds.some((other) => other !== phaseId && phasesConflict(phaseId, other))) {
+      return { phaseId, capturedGeneration: args.capturedGeneration, ready: false, reason: "group_conflict", reads: dependency.reads };
+    }
+    for (const read of dependency.reads) {
+      // user.input is the sealed run input, not a generated artifact.
+      if (read === "user.input") continue;
+      const receipt = args.artifactReceipts?.[read];
+      if (receipt) {
+        if (receipt.generation !== args.capturedGeneration) {
+          return { phaseId, capturedGeneration: args.capturedGeneration, ready: false, reason: "generation_mismatch", reads: dependency.reads };
+        }
+        if (receipt.status !== "committed" || !receipt.immutable) {
+          return {
+            phaseId, capturedGeneration: args.capturedGeneration, ready: false,
+            reason: receipt.status === "missing" ? "missing_artifact" : "nonterminal_artifact", reads: dependency.reads,
+          };
+        }
+        continue;
+      }
+      // Compatibility path is deliberately limited to cognitive reads.  It
+      // cannot prove a generation and is therefore never used when receipts
+      // were supplied by the real dispatcher.
+      if (read.startsWith("cognitive.") && args.cognitiveArtifactStates[read] !== "immutable") {
+        return { phaseId, capturedGeneration: args.capturedGeneration, ready: false, reason: "mutable_cognitive_read", reads: dependency.reads };
+      }
+      if (args.artifactReceipts) {
+        return { phaseId, capturedGeneration: args.capturedGeneration, ready: false, reason: "missing_artifact", reads: dependency.reads };
+      }
+    }
+    return {
+      phaseId,
+      capturedGeneration: args.capturedGeneration,
+      ready: true,
+      reason: "ready",
+      reads: dependency.reads,
+    };
+  });
+}
+
+/**
  * Hand-curated dependency map for the core decision phases (1–16) plus
  * explicit singleton declarations for packaging phases (17–24), psych phases,
  * and ethics phases.

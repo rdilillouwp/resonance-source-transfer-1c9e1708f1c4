@@ -1,4 +1,5 @@
 import { createHash } from "crypto";
+import { SessionExecutionFenceLostError } from "./execution-generation-fence";
 
 /**
  * Final release stabilization contract.
@@ -264,9 +265,25 @@ export async function ensureRequiredCollectivePlanBeforeExecution(args: {
   phaseRoute: readonly string[];
   routeProfile?: string | null;
   source?: string;
+  /**
+   * Recovery workers supply their claim generation.  This gate runs before
+   * dispatch, so its plan/seal upgrade must be part of that same ownership
+   * fence rather than a read-then-unqualified-write window.
+   */
+  expectedExecutionGeneration?: number;
 }): Promise<{ phaseIds: string[]; required: boolean; planId?: string }> {
   const session = await args.storage.getSession(args.sessionId);
   if (!session) throw new Error(`session ${args.sessionId} not found before collective-plan seal`);
+  if (
+    args.expectedExecutionGeneration !== undefined &&
+    (session.routeExecutionGeneration ?? 0) !== args.expectedExecutionGeneration
+  ) {
+    throw new SessionExecutionFenceLostError(
+      args.sessionId,
+      args.expectedExecutionGeneration,
+      "ensureRequiredCollectivePlanBeforeExecution.read",
+    );
+  }
   const route = [...args.phaseRoute];
   if (isExpressPhaseRoute(route, args.routeProfile ?? session.routeProfile ?? null)) {
     return { phaseIds: route, required: false };
@@ -295,20 +312,64 @@ export async function ensureRequiredCollectivePlanBeforeExecution(args: {
     collectivePhasePlan: authority.plan,
     collectivePlanExecution: authority.execution,
     collectivePlanLegacyRecoveryUpgradedAt: new Date().toISOString(),
-  });
-  await args.storage.updateSessionPhaseRoute(args.sessionId, authority.phaseIds);
-  await args.storage.createAuditLog({
-    sessionId: args.sessionId,
-    action: "collective_plan_required_before_execution",
-    details: {
-      source: args.source ?? "pre_execution_required_plan_gate",
-      collectivePlanId: authority.planId,
-      seal: authority.seal,
-      phaseIds: authority.phaseIds,
-    },
-  });
+  }, args.expectedExecutionGeneration);
+  const routeWritten = args.expectedExecutionGeneration === undefined
+    ? (await args.storage.updateSessionPhaseRoute(args.sessionId, authority.phaseIds), true)
+    : await args.storage.updateSessionPhaseRouteIfGenerationMatches(
+      args.sessionId,
+      args.expectedExecutionGeneration,
+      authority.phaseIds,
+    );
+  if (!routeWritten) {
+    throw new SessionExecutionFenceLostError(
+      args.sessionId,
+      args.expectedExecutionGeneration!,
+      "ensureRequiredCollectivePlanBeforeExecution.phase_route",
+    );
+  }
+  const auditWrite = args.expectedExecutionGeneration === undefined
+    ? (await args.storage.createAuditLog({
+      sessionId: args.sessionId,
+      action: "collective_plan_required_before_execution",
+      details: {
+        source: args.source ?? "pre_execution_required_plan_gate",
+        collectivePlanId: authority.planId,
+        seal: authority.seal,
+        phaseIds: authority.phaseIds,
+      },
+    }), { written: true })
+    : await args.storage.createAuditLogIfGenerationMatches(
+      args.sessionId,
+      args.expectedExecutionGeneration,
+      {
+        action: "collective_plan_required_before_execution",
+        details: {
+          source: args.source ?? "pre_execution_required_plan_gate",
+          collectivePlanId: authority.planId,
+          seal: authority.seal,
+          phaseIds: authority.phaseIds,
+        },
+      },
+    );
+  if (!auditWrite.written) {
+    throw new SessionExecutionFenceLostError(
+      args.sessionId,
+      args.expectedExecutionGeneration!,
+      "ensureRequiredCollectivePlanBeforeExecution.audit",
+    );
+  }
 
   const verified = await args.storage.getSession(args.sessionId);
+  if (
+    args.expectedExecutionGeneration !== undefined &&
+    (verified?.routeExecutionGeneration ?? 0) !== args.expectedExecutionGeneration
+  ) {
+    throw new SessionExecutionFenceLostError(
+      args.sessionId,
+      args.expectedExecutionGeneration,
+      "ensureRequiredCollectivePlanBeforeExecution.verify",
+    );
+  }
   const verifiedAi = (verified?.adaptiveIntelligence ?? {}) as Record<string, any>;
   const verifiedIds = verifiedAi.collectivePhasePlan?.phaseIds;
   if (verifiedAi.collectivePlanRequired !== true || !verifiedAi.collectivePlanSeal ||

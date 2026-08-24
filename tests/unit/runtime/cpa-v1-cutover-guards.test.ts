@@ -113,7 +113,7 @@ describe("CPA-V1 cutover guards", () => {
     expect(atomicIndex).toBe(-1);
   });
 
-  it("startup stuck-session recovery finalizes through CPA with no legacy fallback", () => {
+  it("interrupted-session startup recovery never rescues finalizing rows", () => {
     const source = readSource("server/index.ts");
     const loopIndex = source.indexOf("for (const s of stuckSessions)");
     const finalizingIndex = source.indexOf('if (s.status === "finalizing")', loopIndex);
@@ -123,9 +123,8 @@ describe("CPA-V1 cutover guards", () => {
     expect(loopIndex).toBeGreaterThanOrEqual(0);
     expect(finalizingIndex).toBeGreaterThan(loopIndex);
     expect(branchEnd).toBeGreaterThan(finalizingIndex);
-    expect(branch).toMatch(/runCanonicalPublicationForSession/);
-    expect(branch).toMatch(/canonicalPublicationDecisionId: persisted\.canonicalPublicationDecisionId/);
-    expect(branch).not.toMatch(/canonicalPublicationAuthorityV1\)|if \(v2Enabled\)|_v2Persist|storage\.atomicFinalizeSession|updateSessionStatus/);
+    expect(branch).toMatch(/excluded from interrupted-session recovery/);
+    expect(branch).not.toMatch(/runCanonicalPublicationForSession|reclaimStale|createAuditLog|updateSessionStatus/);
   });
 
   it("periodic finalization watchdog uses CPA for both rescue actions with no raw fallback", () => {

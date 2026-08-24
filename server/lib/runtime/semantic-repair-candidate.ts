@@ -24,13 +24,18 @@ export async function generateSemanticRepairCandidate(input: {
   semanticFinding: string;
 }): Promise<SemanticRepairCandidate> {
   const { phaseContext, originalOutput, semanticFinding } = input;
+  // Candidate generation must retain the canonical route lock used by the
+  // original phase. A legacy routeProfile is only a fallback when no effective
+  // route family was resolved.
+  const authoritativeRouteProfile =
+    phaseContext.effectiveRouteFamily ?? phaseContext.routeProfile;
   const messages = buildPhasePrompt(
     phaseContext.phaseDefinition,
     phaseContext.userInput,
     phaseContext.priorOutputs,
     phaseContext.imageData,
     phaseContext.analysisType,
-    phaseContext.routeProfile,
+    authoritativeRouteProfile,
     phaseContext.hardeningContextBlock,
     undefined,
     phaseContext.effectiveRouteFamily ?? null,

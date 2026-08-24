@@ -31,6 +31,10 @@ import { api } from "@shared/routes";
 import { ALL_PHASE_IDS, PHASE_NAME_MAP, REASONING_ESCALATION_EXTRA_CREDIT_COST } from "@shared/constants";
 import { evaluateSessionLiveness, getLatestSessionLiveness } from "@shared/session-liveness";
 import {
+  classifyInterruptedRecovery,
+  type InterruptedRecoveryAction,
+} from "@shared/interrupted-recovery-classification";
+import {
   getCanonicalFinalAnswer,
   getCanonicalFinalAnswerSource,
   getCanonicalPublicationState,
@@ -1147,12 +1151,84 @@ async function runSequentialLoop(
   resolvedApiKey: string | undefined,
   protocolDef: { id: number; name: string; version: string; definition: { phases: any[] } },
   inputContentType: "interpretive" | "factual" = "interpretive",
-  notifyEmail?: string | null
+  notifyEmail?: string | null,
+  recoveryGeneration?: number,
+): Promise<void> {
+  // A recovery claim is a lease, not an admission read.  Bind its generation
+  // across the complete async call graph so storage turns every supported
+  // session/audit/AI/synthesis write into a conditional SQL mutation.  Normal
+  // workers intentionally retain their historical, unfenced behavior.
+  // The implementation retains stopIfRecoveryAuthorityLost("preflight"),
+  // stopIfRecoveryAuthorityLost("post-executor pass"), and
+  // stopIfRecoveryAuthorityLost("post-loop") guards; this lease additionally
+  // closes the guard-to-write TOCTOU gap. Heartbeats use
+  // touchLastPhaseCompletedIfGenerationMatches.
+  if (recoveryGeneration === undefined) {
+    return runSequentialLoopUnfenced(
+      sessionId, input, provider, resolvedApiKey, protocolDef,
+      inputContentType, notifyEmail, recoveryGeneration,
+    );
+  }
+  return storage.runWithRecoveryWriteFence(
+    sessionId,
+    recoveryGeneration,
+    () => runSequentialLoopUnfenced(
+      sessionId, input, provider, resolvedApiKey, protocolDef,
+      inputContentType, notifyEmail, recoveryGeneration,
+    ),
+  );
+}
+
+async function runSequentialLoopUnfenced(
+  sessionId: number,
+  input: string,
+  provider: string,
+  resolvedApiKey: string | undefined,
+  protocolDef: { id: number; name: string; version: string; definition: { phases: any[] } },
+  inputContentType: "interpretive" | "factual" = "interpretive",
+  notifyEmail?: string | null,
+  recoveryGeneration?: number,
 ): Promise<void> {
   if (activeSequentialLoops.has(sessionId)) {
     console.log(`[SEQ] Session ${sessionId} loop already active — skipping duplicate start`);
     return;
   }
+  // A claimed recovery carries an immutable authority token. Do not let a
+  // superseded worker make even the loop's initial observability write.
+  if (recoveryGeneration !== undefined) {
+    const authority = await storage.getSession(sessionId);
+    if (
+      authority?.status !== "in_progress" ||
+      (authority.routeExecutionGeneration ?? 0) !== recoveryGeneration
+    ) {
+      console.warn(`[SEQ] Session ${sessionId} recovery authority lost before launch`);
+      return;
+    }
+  }
+  // Recovery claims are an execution authority, not merely an admission check.
+  // Keep the currently-owned generation for the complete outer lifecycle too:
+  // runSessionToCompletion fences its own writes, but this function also does
+  // preflight, route-restart, telemetry, and post-loop persistence.
+  //
+  // A legitimate decision-route hard restart advances this value below.  Every
+  // other generation change means another owner superseded this recovery and it
+  // must make no further mutation.
+  let recoveryAuthorityGeneration = recoveryGeneration;
+  const hasRecoveryAuthority = async (): Promise<boolean> => {
+    if (recoveryAuthorityGeneration === undefined) return true;
+    const current = await storage.getSession(sessionId);
+    // Status legitimately moves through finalizing/completed during this same
+    // claimed run. Generation is the durable ownership token after launch;
+    // requiring in_progress here would incorrectly reject those valid
+    // lifecycle transitions.
+    return !!current && (current.routeExecutionGeneration ?? 0) === recoveryAuthorityGeneration;
+  };
+  const stopIfRecoveryAuthorityLost = async (stage: string): Promise<boolean> => {
+    if (await hasRecoveryAuthority()) return false;
+    console.warn(`[SEQ] Session ${sessionId} recovery authority lost at ${stage}; stopping before mutation`);
+    return true;
+  };
+
   activeSequentialLoops.add(sessionId);
   const sessionAbort = new AbortController();
   registerSessionAbortController(sessionId, sessionAbort);
@@ -1166,7 +1242,7 @@ async function runSequentialLoop(
   // terminal session has provider observability fields in adaptiveIntelligence.
   // This is fire-and-forget: we never block phase execution on this write.
   const _providerForAI = provider || "openai";
-  storage.updateSessionAdaptiveIntelligence(sessionId, {
+  if (recoveryGeneration === undefined) storage.updateSessionAdaptiveIntelligence(sessionId, {
     primaryProvider: _providerForAI,
     validatedProvider: _providerForAI,
     fallbackEligible: false,
@@ -1241,6 +1317,7 @@ async function runSequentialLoop(
     // that is already over the cap does not spin up the executor at all.
     {
       const _preSession = await storage.getSession(sessionId);
+      if (await stopIfRecoveryAuthorityLost("preflight")) return;
       const _preSessElapsed = Date.now() - sessionCreatedAt;
       if (_preSession && _preSession.status === "in_progress") {
         if (SESSION_INACTIVITY_CAP_MS !== null) {
@@ -1341,6 +1418,7 @@ async function runSequentialLoop(
         | undefined;
 
       const _seqOpts: import("./lib/runtime/phase-controller").RunToCompletionOpts = {
+        ...(recoveryAuthorityGeneration !== undefined ? { expectedExecutionGeneration: recoveryAuthorityGeneration } : {}),
         invariantExtractMode: (_seqCollectivePlan?.isExpress !== true && !_seqShouldSkipInvariant)
           ? "enabled" as const
           : "disabled" as const,
@@ -1374,6 +1452,7 @@ async function runSequentialLoop(
         //      atomicIncrementGenerationAndUpdateRoute happens AFTER the executor
         //      returns, in the outer hard-restart block below).
         prePhaseGuard: async (phaseId: string, phaseIndex: number): Promise<"continue" | "abort" | "restart"> => {
+          if (await stopIfRecoveryAuthorityLost("pre-phase guard")) return "abort";
           const _guardSess = await storage.getSession(sessionId);
           const _guardAI = (_guardSess?.adaptiveIntelligence as AdaptiveIntelligenceShape) || {};
 
@@ -1583,6 +1662,12 @@ async function runSequentialLoop(
         // sees a live session. Mirrors the touchLastPhaseCompleted call that
         // was at the top of each for-loop iteration in the old path.
         onGroupHeartbeat: (_groupPhaseIds: string[], _firstIndex: number) => {
+          if (recoveryAuthorityGeneration !== undefined) {
+            storage.touchLastPhaseCompletedIfGenerationMatches(sessionId, recoveryAuthorityGeneration).catch((err: unknown) =>
+              console.warn(`[SEQ] Failed to touch lastPhaseCompletedAt for session ${sessionId}:`, err)
+            );
+            return;
+          }
           storage.touchLastPhaseCompleted(sessionId).catch((err: unknown) =>
             console.warn(`[SEQ] Failed to touch lastPhaseCompletedAt for session ${sessionId}:`, err)
           );
@@ -1625,6 +1710,10 @@ async function runSequentialLoop(
         }
         throw _seqRunErr;
       }
+
+      // Do not let a recovery run perform outer-loop bookkeeping after an
+      // executor returned under an authority that has since been superseded.
+      if (await stopIfRecoveryAuthorityLost("post-executor pass")) return;
 
       // B-2 fix: if canonical terminal lock fired during execution, flag it.
       // The finalization-gate already owns all post-terminal work; the
@@ -1675,8 +1764,16 @@ async function runSequentialLoop(
         // Step 1: Fused transaction (generation + route).  Must succeed before
         // any replacement-route work is dispatched.  Failure → abort the restart.
         try {
-          const _genResult = await storage.atomicIncrementGenerationAndUpdateRoute(sessionId, routePhases);
+          if (await stopIfRecoveryAuthorityLost("route restart")) return;
+          const _genResult = await storage.atomicIncrementGenerationAndUpdateRoute(
+            sessionId,
+            routePhases,
+            recoveryAuthorityGeneration,
+          );
           _restartGeneration = _genResult.newGeneration;
+          // This is the one intentional transition owned by this loop.  Future
+          // passes and all post-loop writes are fenced to the committed value.
+          recoveryAuthorityGeneration = _restartGeneration;
           await storage.createAuditLog({
             sessionId,
             action: "restart_generation_committed",
@@ -1735,12 +1832,15 @@ async function runSequentialLoop(
       }
     } while (_seqHardRestartNeeded);
 
+    if (await stopIfRecoveryAuthorityLost("post-loop")) return;
+
     if (terminalLockStoppedExecution) {
       console.log(`[SEQ] Session ${sessionId}: canonical terminal lock stopped execution; skipping post-loop failure/recovery work.`);
       return;
     }
 
     if (timedOutPhases.length > 0) {
+      if (await stopIfRecoveryAuthorityLost("timed-out summary")) return;
       console.log(`[SEQ] Session ${sessionId} completed with ${timedOutPhases.length} timed-out phase(s): ${timedOutPhases.join(", ")}`);
       await storage.createAuditLog({
         sessionId,
@@ -1774,6 +1874,7 @@ async function runSequentialLoop(
       const finalExecs = await storage.getPhaseExecutions(sessionId);
       for (const exec of finalExecs) {
         if (exec.status === "executing" || exec.status === "retrying" || exec.status === "running") {
+          if (await stopIfRecoveryAuthorityLost("timed-out phase persistence")) return;
           await storage.updatePhaseExecution(exec.id, "timed_out", exec.retries ?? 0);
           console.log(`[SEQ] Session ${sessionId}: Marked stuck phase ${exec.phaseId} as timed_out (was ${exec.status})`);
         }
@@ -1782,6 +1883,7 @@ async function runSequentialLoop(
 
     const finalSession = await storage.getSession(sessionId);
     if (finalSession && finalSession.status === "in_progress") {
+      if (await stopIfRecoveryAuthorityLost("finalization status")) return;
       // If the canonical executor deferred to a peer, that peer owns the contended
       // phase and remaining execution. Finalizing here would race it, regardless of
       // whether this owner completed earlier phases before the handoff.
@@ -1836,6 +1938,7 @@ async function runSequentialLoop(
     // resulting audit noise can mask real issues.  The IIFE will run the decision phases
     // and the constraint engine will be triggered correctly from within advanceSessionInner.
     if (!_deferredToAutoRun) try {
+      if (await stopIfRecoveryAuthorityLost("constraint-selection post-loop work")) return;
       const csSession = await storage.getSession(sessionId);
       const csAI = (csSession?.adaptiveIntelligence as AdaptiveIntelligenceShape) || {};
       let csState = csAI.decisionState as import("./lib/runtime/decision-state").DecisionState | undefined;
@@ -1866,6 +1969,7 @@ async function runSequentialLoop(
 
         let updatedState = { ...csState };
 
+        if (await stopIfRecoveryAuthorityLost("constraint-selection execution")) return;
         const selectionResult = await runConstraintSelectionEngine(
           sessionId,
           updatedState,
@@ -1895,6 +1999,7 @@ async function runSequentialLoop(
         console.log(`[SEQ-CONSTRAINT] Session ${sessionId}: Selection complete — dominant="${selectionResult.constraintSelection.dominant?.slice(0, 60)}", candidates=${selectionResult.constraintSelection.candidates.length}, rounds=${selectionResult.constraintSelection.eliminations.length}`);
 
         // Task #755: emit narration for constraint extraction outcome
+        if (await stopIfRecoveryAuthorityLost("constraint-selection narration")) return;
         await recordRuntimeNarration(sessionId, {
           id: `constraint_extraction_${Date.now()}`,
           kind: "constraint_extraction",
@@ -1911,6 +2016,7 @@ async function runSequentialLoop(
         });
 
         if (csPsychOutputs.length > 0 && updatedState.constraintSelection && !updatedState.constraintSelection.reselectionTriggered) {
+          if (await stopIfRecoveryAuthorityLost("psych constraint reselection")) return;
           const psychResult = await runPsychBoundaryGate(
             sessionId,
             updatedState,
@@ -1949,6 +2055,7 @@ async function runSequentialLoop(
               console.error(`[SEQ-CONSTRAINT] Session ${sessionId}: Global recompute cap (2) already reached at gate retry — skipping`);
             } else {
               const newSeqGateGlobalCount = seqGateGlobalCount + 1;
+              if (await stopIfRecoveryAuthorityLost("constraint-selection retry")) return;
               const retryResult = await runConstraintSelectionEngine(
                 sessionId,
                 updatedState,
@@ -1972,6 +2079,7 @@ async function runSequentialLoop(
           }
         }
 
+        if (await stopIfRecoveryAuthorityLost("constraint-selection persistence")) return;
         await storage.updateSessionAdaptiveIntelligence(sessionId, {
           decisionState: updatedState,
         });
@@ -1989,9 +2097,11 @@ async function runSequentialLoop(
     const finalStatus = finalSess?.status || "completed";
 
     if (finalStatus === "finalizing" || finalStatus === "completed" || finalStatus === "completed_with_errors") {
+      if (await stopIfRecoveryAuthorityLost("analysis pipeline")) return;
       try {
         try {
           const { runEmergenceDetection } = await import("./lib/runtime/emergence-detector");
+            if (await stopIfRecoveryAuthorityLost("emergence detection")) return;
           await runEmergenceDetection(sessionId);
           await storage.createAuditLog({ sessionId, action: "analysis_pipeline_completed", details: { engine: "emergence_detection", trigger: "sequencer_completion" } });
         } catch (err: any) {
@@ -2000,6 +2110,7 @@ async function runSequentialLoop(
         }
         try {
           const { runCrossRunPatternDetection } = await import("./lib/runtime/cross-run-pattern-engine");
+            if (await stopIfRecoveryAuthorityLost("cross-run pattern detection")) return;
           await runCrossRunPatternDetection(sessionId);
           await storage.createAuditLog({ sessionId, action: "analysis_pipeline_completed", details: { engine: "cross_run_pattern_detection", trigger: "sequencer_completion" } });
         } catch (err: any) {
@@ -2008,6 +2119,7 @@ async function runSequentialLoop(
         }
         try {
           const { postRunPatternExtraction } = await import("./lib/runtime/resonance-pattern-registry");
+            if (await stopIfRecoveryAuthorityLost("resonance pattern extraction")) return;
           await postRunPatternExtraction(sessionId);
           await storage.createAuditLog({ sessionId, action: "analysis_pipeline_completed", details: { engine: "resonance_pattern_extraction", trigger: "sequencer_completion" } });
         } catch (err: any) {
@@ -2020,6 +2132,7 @@ async function runSequentialLoop(
             const memUserSess = await storage.getUserSessionById(memSession.userSessionId);
             if (memUserSess?.memoryEnabled) {
               const { extractMemoryEntries } = await import("./lib/memory-gate");
+              if (await stopIfRecoveryAuthorityLost("memory extraction")) return;
               await extractMemoryEntries(sessionId, memSession.inviteCodeId);
               await storage.createAuditLog({ sessionId, action: "memory_entries_extracted", details: { inviteCodeId: memSession.inviteCodeId, trigger: "sequencer_completion" } });
             }
@@ -2038,6 +2151,7 @@ async function runSequentialLoop(
               // Invariant check: completedCount must not exceed routePhaseCount at finalization.
               // Atomically persist the final adapted route alongside the completed status
               // so sessions.phaseRoute is always the canonical source for routePhaseCount.
+              if (await stopIfRecoveryAuthorityLost("atomic finalization")) return;
               const finalizeResult = await gatedAtomicFinalize(sessionId, routePhases.length, routePhases);
               if (!finalizeResult.success) {
                 const isSynthesisMissing = finalizeResult.reason?.includes("synthesizedOutput") || finalizeResult.reason?.includes("NULL or empty");
@@ -2061,6 +2175,7 @@ async function runSequentialLoop(
     }
 
     try {
+      if (await stopIfRecoveryAuthorityLost("finalization gate")) return;
       const gateCheckSession = await storage.getSession(sessionId);
       if (gateCheckSession && (gateCheckSession.status === "completed" || gateCheckSession.status === "completed_with_errors")) {
         const _gateCheckAI = (gateCheckSession.adaptiveIntelligence as AdaptiveIntelligenceShape) || {};
@@ -2174,6 +2289,7 @@ async function runSequentialLoop(
     }
 
     try {
+      if (await stopIfRecoveryAuthorityLost("verification-id persistence")) return;
       const verifySession = await storage.getSession(sessionId);
       if (verifySession && (verifySession.status === "completed" || verifySession.status === "completed_with_errors") && !verifySession.verificationId) {
         const vid = createHash("sha256")
@@ -2187,6 +2303,7 @@ async function runSequentialLoop(
     }
 
     try {
+      if (await stopIfRecoveryAuthorityLost("decision-proof persistence")) return;
       const proofSession = await storage.getSession(sessionId);
       if (proofSession && (proofSession.status === "completed" || proofSession.status === "completed_with_errors")) {
         const proofPhaseExecs = await storage.getPhaseExecutions(sessionId).catch(() => []);
@@ -2271,6 +2388,7 @@ async function runSequentialLoop(
 
     const preSynthSession = await storage.getSession(sessionId);
     if (preSynthSession && (preSynthSession.status === "completed" || preSynthSession.status === "completed_with_errors" || preSynthSession.status === "finalizing") && !preSynthSession.synthesizedOutput) {
+      if (await stopIfRecoveryAuthorityLost("fallback synthesis")) return;
       console.log(`[SYNTHESIS] Session ${sessionId}: triggered from runSequentialLoop completion (fallback — synthesizedOutput was null)`);
       try {
         const { synthesizeWithContradictionDetection } = await import("./lib/runtime/final-answer-synthesizer");
@@ -2332,6 +2450,7 @@ async function runSequentialLoop(
             preSynthesisDecisionType: preSynthDecisionType,
           });
           const _synthFallbackDurationMs = Date.now() - _synthFallbackStartMs;
+          if (await stopIfRecoveryAuthorityLost("fallback synthesis persistence")) return;
           await storage.updateSessionSynthesizedOutput(sessionId, synthResult.synthesizedOutput);
           if (synthResult.contradictionFlags && synthResult.contradictionFlags.length > 0) {
             await storage.updateSessionAdaptiveIntelligence(sessionId, { contradictionFlags: synthResult.contradictionFlags });
@@ -3391,39 +3510,22 @@ export async function runClarificationWatchdogTick(): Promise<{ processed: numbe
 // terminal (never downgraded to restart_fresh) because a session that has
 // already failed the same phase repeatedly is more likely stuck in a bad loop
 // than merely interrupted.
-type ResumeAction = "resume" | "restart_fresh" | "skip";
+type ResumeAction = InterruptedRecoveryAction;
 const RESUME_RETRY_ANOMALY_THRESHOLD = 5;
 const RESUME_STALE_HEARTBEAT_MS = 60 * 60 * 1000; // 1 hour
 
 function classifyResumeAction(
   session: import("@shared/schema").Session,
-  logs: Array<{ action: string }>,
+  logs: Array<{ action: string; createdAt?: Date | string | null }>,
 ): { action: ResumeAction; reason: string } {
-  const retryCount = logs.filter(l => l.action === "phase_retried").length;
-  if (retryCount > RESUME_RETRY_ANOMALY_THRESHOLD) {
-    return { action: "skip", reason: `retry_count_anomaly:${retryCount}` };
-  }
-
-  const execDrift = !!session.executionVersion && session.executionVersion !== CURRENT_EXECUTION_VERSION;
-  const protoDrift = !!session.protocolVersion && session.protocolVersion !== CURRENT_PROTOCOL_VERSION;
-  if (execDrift || protoDrift) {
-    return {
-      action: "restart_fresh",
-      reason: `version_drift:exec=${session.executionVersion ?? "null"}->${CURRENT_EXECUTION_VERSION},proto=${session.protocolVersion ?? "null"}->${CURRENT_PROTOCOL_VERSION}`,
-    };
-  }
-
-  const lastActivityRaw = session.lastPhaseCompletedAt as unknown;
-  const lastActivityMs = lastActivityRaw ? new Date(lastActivityRaw as string).getTime() : NaN;
-  if (!Number.isFinite(lastActivityMs)) {
-    return { action: "restart_fresh", reason: "stale_heartbeat:missing" };
-  }
-  const ageMs = Date.now() - lastActivityMs;
-  if (ageMs > RESUME_STALE_HEARTBEAT_MS) {
-    return { action: "restart_fresh", reason: `stale_heartbeat:${ageMs}ms` };
-  }
-
-  return { action: "resume", reason: "eligible" };
+  const classification = classifyInterruptedRecovery(session, logs, {
+    execution: CURRENT_EXECUTION_VERSION,
+    protocol: CURRENT_PROTOCOL_VERSION,
+  }, {
+    staleAfterMs: RESUME_STALE_HEARTBEAT_MS,
+    retryAnomalyThreshold: RESUME_RETRY_ANOMALY_THRESHOLD,
+  });
+  return { action: classification.action, reason: classification.reason };
 }
 
 // Task #1730 (Item 4): Shared interrupted-session resume primitive.
@@ -3494,7 +3596,23 @@ export async function resumeInterruptedSessionCore(
     return { ok: true, reason: "loop_already_active" };
   }
 
-  const originalStatus = session.status;
+  // Every caller (startup, admin, watchdog and direct APIs) is classified here.
+  // A requested mode is advisory only; allowing it to override this decision
+  // would let a direct endpoint bypass a trusted checkpoint or fresh lease.
+  const recoveryLogs = await storage.getAuditLogs(sessionId, 200);
+  const classification = classifyInterruptedRecovery(session, recoveryLogs, {
+    execution: CURRENT_EXECUTION_VERSION,
+    protocol: CURRENT_PROTOCOL_VERSION,
+  }, {
+    staleAfterMs: RESUME_STALE_HEARTBEAT_MS,
+    retryAnomalyThreshold: RESUME_RETRY_ANOMALY_THRESHOLD,
+  });
+  if (classification.action === "skip") return { ok: false, reason: classification.reason };
+  mode = classification.action;
+  const recoveryLiveness = getLatestSessionLiveness(recoveryLogs, Date.now());
+  // The classifier's non-skip result guarantees this, but keeping the value
+  // explicit protects audit provenance from malformed storage adapters.
+  if (!recoveryLiveness) return { ok: false, reason: "liveness_unavailable:legacy_or_missing" };
 
   const protocols = await storage.getProtocols();
   if (!protocols.length) return { ok: false, reason: "no_protocol" };
@@ -3511,6 +3629,7 @@ export async function resumeInterruptedSessionCore(
   if (!recoveredInput.input) return { ok: false, reason: `no_recoverable_input:${recoveredInput.source}` };
 
   let resumeIndex = session.currentPhaseIndex ?? 0;
+  let clearPartialSynthesis = false;
 
   if (mode === "restart_fresh") {
     // T004 — this session was flagged version-drifted or stale by
@@ -3542,44 +3661,39 @@ export async function resumeInterruptedSessionCore(
       console.log(
         `[RESUME-CORE] Session ${sessionId}: currentPhase=${currentPhaseId} is in CLOSING_SEQUENCE — backing to index ${resumeIndex} (phase=${phaseRoute[resumeIndex]}) and clearing partial synthesis state`,
       );
-      // Clear partial synthesis fields so the resumed loop re-enters cleanly.
-      // spec: "clear synthesizedOutput and publicDecisionOutput in adaptiveIntelligence"
-      const _currentAI = (session.adaptiveIntelligence ?? {}) as Record<string, unknown>;
-      const _cleanedAI = { ..._currentAI };
-      delete _cleanedAI.synthesizedOutput;
-      delete _cleanedAI.publicDecisionOutput;
-      await storage.updateSessionAdaptiveIntelligence(sessionId, _cleanedAI).catch(err =>
-        console.error(`[RESUME-CORE] Session ${sessionId}: failed to clear synthesis state:`, err?.message ?? err),
-      );
+      // This cleanup is part of the claim transaction. A failed/lost claim
+      // therefore leaves the parked session byte-for-byte untouched.
+      clearPartialSynthesis = true;
     }
   }
 
-  // T004 — atomic claim: CAS on session.status so two overlapping resume triggers
-  // (e.g. an admin resume racing a concurrent startup sweep, or duplicate app
-  // instances) cannot both start a runSequentialLoop for the same session.
-  const claim = await storage.tryUpdateSessionStatus(sessionId, "in_progress", resumeIndex, originalStatus);
-  if (!claim.updated) {
-    return { ok: false, reason: `claim_failed:${claim.reason ?? "status_changed"}` };
-  }
-
-  if (mode === "restart_fresh") {
-    // Discard stale phase route + adaptive-intelligence state (route-family
-    // lock, prompt hash, prior synthesis, etc.) and re-stamp the version
-    // columns to what will actually execute, so downstream proof-chain
-    // hashing/verification reflects the real run rather than the interrupted one.
-    await storage.updateSessionPhaseRoute(sessionId, []).catch(err =>
-      console.error(`[RESUME-CORE] Session ${sessionId}: failed to clear phaseRoute for restart_fresh:`, err?.message ?? err),
-    );
-    await storage.resetSessionAdaptiveIntelligence(sessionId).catch(err =>
-      console.error(`[RESUME-CORE] Session ${sessionId}: failed to clear adaptiveIntelligence for restart_fresh:`, err?.message ?? err),
-    );
-    await storage.updateSessionVersions(sessionId, CURRENT_EXECUTION_VERSION, CURRENT_PROTOCOL_VERSION).catch(err =>
-      console.error(`[RESUME-CORE] Session ${sessionId}: failed to re-stamp versions for restart_fresh:`, err?.message ?? err),
-    );
+  const recoveryClaim = await storage.claimInterruptedRecovery(sessionId, {
+    mode,
+    expectedGeneration: session.routeExecutionGeneration ?? 0,
+    resumePhaseIndex: resumeIndex,
+    reason: mode === "restart_fresh" ? "recovery_restart_fresh" : "recovery_resume",
+    // The input has a validated durable receipt.  Resume retains immutable,
+    // generation-scoped phase and accepted semantic-repair receipts.
+    checkpoint: {
+      disposition: mode === "resume" ? "preserve_trusted_checkpoints" : "new_generation_required",
+      provenance: classification.trustedCheckpoint ? "trusted_durable_checkpoint" : "checkpoint_unavailable",
+    },
+    liveness: {
+      provenance: "canonical_audit_liveness",
+      action: recoveryLiveness.action,
+      at: recoveryLiveness.at,
+      ageMs: recoveryLiveness.ageMs,
+    },
+    executionVersion: CURRENT_EXECUTION_VERSION,
+    protocolVersion: CURRENT_PROTOCOL_VERSION,
+    clearPartialSynthesis,
+  });
+  if (!recoveryClaim.claimed) {
+    return { ok: false, reason: `claim_failed:${recoveryClaim.reason}` };
   }
 
   const provider = (session.provider as string) || "openai";
-  startLoop(sessionId, recoveredInput.input, provider, undefined, protocolDef, "interpretive").catch(err => {
+  startLoop(sessionId, recoveredInput.input, provider, undefined, protocolDef, "interpretive", undefined, recoveryClaim.newGeneration).catch(err => {
     console.error(`[RESUME-CORE] Loop error for session ${sessionId}:`, err);
   });
 
@@ -4296,94 +4410,20 @@ export async function registerRoutes(
           }
           sessionsToAutoResume.length = 0;
         }
-        const protocol = protocols[0];
-        const protocolJson = loadProtocolDefinition();
-        const protocolDef = protocols.length ? {
-          id: protocol.id,
-          name: protocol.name,
-          version: protocol.version,
-          definition: { phases: protocolJson.phases },
-        } : null;
-
-        for (const { session: s, input, provider } of sessionsToAutoResume) {
+        for (const { session: s, provider } of sessionsToAutoResume) {
           try {
-            // Task #2233: conditional write — this session was transitioned to
-            // 'interrupted' by the conditional collect step above; only resume
-            // it if it is STILL interrupted. An unconditional write here could
-            // clobber a terminal state written by a concurrent sweep between
-            // collection and resume.
-            const resumeTransition = await db.update(sessions)
-              .set({ status: "in_progress", updatedAt: new Date() })
-              .where(and(eq(sessions.id, s.id), eq(sessions.status, "interrupted")))
-              .returning({ id: sessions.id });
-            if (resumeTransition.length === 0) {
-              console.log(`[startup] Session ${s.id}: auto-resume skipped (status changed since collection)`);
+            // Claim + launch are centralized: no startup path may reset
+            // checkpoints, transition interrupted rows, or start a worker on
+            // uncommitted authority. The primitive re-reads canonical input.
+            const resumed = await resumeInterruptedSessionCore(s.id, "resume");
+            if (!resumed.ok) {
+              console.log(`[startup] Session ${s.id}: auto-resume skipped (${resumed.reason})`);
               continue;
             }
-
-            await db.execute(sql`
-              UPDATE phase_executions SET status = 'pending', updated_at = CURRENT_TIMESTAMP
-              WHERE session_id = ${s.id} AND status = 'failed'
-                AND phase_id IN (
-                  SELECT phase_id FROM phase_executions
-                  WHERE session_id = ${s.id}
-                  AND status = 'failed'
-                  AND phase_id NOT IN (
-                    SELECT phase_id FROM phase_executions
-                    WHERE session_id = ${s.id} AND status = 'passed'
-                  )
-                )
-            `);
-
             await storage.createAuditLog({
               sessionId: s.id,
               action: "session_auto_resumed",
-              details: {
-                sessionId: s.id,
-                resumeFromPhaseIndex: s.currentPhaseIndex,
-                provider,
-                trigger: "server_restart",
-              },
-            });
-
-            console.log(`[startup] Session ${s.id}: Auto-resuming from phase ${s.currentPhaseIndex} (provider: ${provider})`);
-
-            runSequentialLoop(s.id, input, provider, undefined, protocolDef!, "interpretive").catch(async (err) => {
-              console.error(`[startup] Auto-resume failed for session ${s.id}:`, err);
-              // Task #1626: replace raw db.update(interrupted) with canonical terminal closure so
-              // publication_state is always set. Session is in_progress (set above) when this fires,
-              // so ensureCanonicalTerminalClosure will act on it. If the session was already closed
-              // by a concurrent path, the idempotency re-read inside the closure function skips safely.
-              try {
-                const closureResult = await ensureCanonicalTerminalClosure({
-                  sessionId: s.id,
-                  reason: "startup_resume_failed",
-                  source: "startup_auto_resume_loop_catch",
-                  originalError: err instanceof Error ? err : new Error(String(err)),
-                  phaseIndex: s.currentPhaseIndex ?? 0,
-                }).catch(ce => {
-                  console.error(`[startup] ensureCanonicalTerminalClosure failed for session ${s.id}:`, ce);
-                  return null;
-                });
-                if (closureResult?.persisted !== true) {
-                  console.error(
-                    `[startup] Session ${s.id}: auto-resume-loop failure receipt was not confirmed; ` +
-                    `refund and success audit suppressed`,
-                  );
-                  return;
-                }
-                if (!refundedSessionIds.has(s.id)) {
-                  await storage.restoreSessionCredits(s.id);
-                  refundedSessionIds.add(s.id);
-                }
-                await storage.createAuditLog({
-                  sessionId: s.id,
-                  action: "session_interrupted_by_restart",
-                  details: { sessionId: s.id, lastPhaseIndex: s.currentPhaseIndex, autoResumeFailed: true, error: String(err) },
-                });
-              } catch (fallbackErr) {
-                console.error(`[startup] Fallback handling failed for session ${s.id}:`, fallbackErr);
-              }
+              details: { sessionId: s.id, resumeFromPhaseIndex: s.currentPhaseIndex, provider, trigger: "server_restart" },
             });
           } catch (resumeErr) {
             console.error(`[startup] Failed to set up auto-resume for session ${s.id}:`, resumeErr);
@@ -4499,10 +4539,18 @@ export async function registerRoutes(
         definition: { phases: protocolJson.phases },
       };
       const stuckSessions = await storage.getSessionsByProfile("sequential_test");
-      const resumable = stuckSessions.filter(s => s.status === "in_progress");
+      const resumable = stuckSessions.filter(s => s.status === "interrupted");
       if (resumable.length === 0) return;
       console.log(`[SEQ] Found ${resumable.length} orphaned sequential_test session(s) — resuming...`);
       for (const s of resumable) {
+        // Sequential test recovery follows the same parked-row claim protocol
+        // as production recovery. Never attach a worker to an in-progress row
+        // observed during boot.
+        const claimResult = await resumeInterruptedSessionCore(s.id, "resume");
+        if (!claimResult.ok) {
+          console.log(`[SEQ] Session ${s.id}: recovery skipped (${claimResult.reason})`);
+          continue;
+        }
         const logs = await storage.getAuditLogs(s.id, 200);
         const inputLog = logs.find(l => l.action === "session_input");
         if (!inputLog?.prompt) {
@@ -4565,9 +4613,8 @@ export async function registerRoutes(
             }
           })().catch(err => console.error(`[standard-output] Unhandled error in standard output IIFE for session ${s.id}:`, err));
         }
-        runSequentialLoop(s.id, input, provider, undefined, protocolDef, "interpretive").catch(err => {
-          console.error(`[SEQ] Resume error for session ${s.id}:`, err);
-        });
+        // resumeInterruptedSessionCore launched the generation-fenced protocol
+        // worker after committing its claim.
       }
     } catch (err) {
       console.error("[SEQ] Startup recovery error:", err);
@@ -4965,54 +5012,17 @@ export async function registerRoutes(
             }
 
             const phaseIndex = s.currentPhaseIndex ?? 0;
-            console.warn(`[WATCHDOG] Session ${s.id} loop died — restarting from phase ${phaseIndex}`);
-
+            // Park first, then delegate to the one generation-bound recovery
+            // authority.  A watchdog must never launch a loop from its stale
+            // snapshot: loss/failure leaves this row interrupted and loop-free.
+            const parked = await storage.tryUpdateSessionStatus(s.id, "interrupted", phaseIndex, "in_progress");
             let restartSucceeded = false;
-            try {
-              const inputLog = recentLogs.find(l => l.action === "session_input");
-              if (!inputLog?.prompt) {
-                console.warn(`[WATCHDOG] Session ${s.id} has no input log — cannot restart, marking failed`);
-              } else {
-                const protocols = await storage.getProtocols();
-                const protocol = protocols.find(p => p.id === s.protocolId) || protocols[0];
-                if (!protocol) {
-                  console.warn(`[WATCHDOG] Session ${s.id} has no protocol — cannot restart, marking failed`);
-                } else {
-                  const protocolJson = loadProtocolDefinition();
-                  const protocolDef = {
-                    id: protocol.id,
-                    name: protocol.name,
-                    version: protocol.version,
-                    definition: { phases: protocolJson.phases },
-                  };
-                  const provider = (s.provider as string) || "openai";
-
-                  await storage.createAuditLog({
-                    sessionId: s.id,
-                    action: "watchdog_loop_restart",
-                    details: {
-                      phaseIndex,
-                      provider,
-                      previousStatus: s.status,
-                      timestamp: Date.now(),
-                    },
-                  });
-
-                  const restartContentType = detectInputContentType(inputLog.prompt);
-                  runSequentialLoop(s.id, inputLog.prompt, provider, undefined, protocolDef, restartContentType).catch(err => {
-                    console.error(`[WATCHDOG] Restart failed for session ${s.id}:`, err);
-                  });
-                  await new Promise(resolve => setTimeout(resolve, 2000));
-                  if (activeSequentialLoops.has(s.id)) {
-                    restartSucceeded = true;
-                    console.log(`[WATCHDOG] Session ${s.id} loop restarted from phase ${phaseIndex}`);
-                  } else {
-                    console.warn(`[WATCHDOG] Session ${s.id} loop restart launched but not registered after 2s — treating as failed`);
-                  }
-                }
+            if (parked.updated) {
+              const recovery = await resumeInterruptedSessionCore(s.id, "restart_fresh");
+              restartSucceeded = recovery.ok && recovery.reason !== "loop_already_active";
+              if (!restartSucceeded) {
+                console.warn(`[WATCHDOG] Session ${s.id} recovery claim not launched: ${recovery.reason ?? "unknown"}`);
               }
-            } catch (restartErr) {
-              console.error(`[WATCHDOG] Failed to restart loop for session ${s.id}:`, restartErr);
             }
 
             if (!restartSucceeded) {
@@ -7196,62 +7206,20 @@ export async function registerRoutes(
       if (!(await requireAdminToken(req, res))) return;
 
       const sessionId = Number(req.params.id);
-      const session = await storage.getSession(sessionId);
-      if (!session) {
-        return res.status(404).json({ message: "Session not found" });
-      }
-
-      if (!["in_progress", "running", "failed"].includes(session.status)) {
-        return res.status(400).json({
-          message: `Session status is "${session.status}". Only "in_progress", "running", or "failed" sessions can be force-resumed.`,
+      // Admin authority does not bypass recovery ownership.  A parked
+      // interrupted row must pass the same liveness check and atomic claim as
+      // startup recovery; active, failed, and finalizing rows are never launched
+      // directly from this endpoint.
+      const resumed = await resumeInterruptedSessionCore(sessionId);
+      if (!resumed.ok) {
+        const status = resumed.reason === "session_not_found" ? 404 : 409;
+        return res.status(status).json({
+          message: `Session was not resumed: ${resumed.reason}`,
+          reason: resumed.reason,
         });
       }
 
-      if (activeSequentialLoops.has(sessionId)) {
-        return res.status(409).json({
-          message: `Session ${sessionId} still has an active loop. Use force-fail first, then resume.`,
-        });
-      }
-
-      await storage.updateSessionStatus(sessionId, "in_progress", session.currentPhaseIndex ?? 0, true);
-      await storage.touchSessionHeartbeat(sessionId);
-
-      await storage.createAuditLog({
-        sessionId,
-        action: "admin_force_resume",
-        details: {
-          previousStatus: session.status,
-          phaseIndex: session.currentPhaseIndex,
-          timestamp: Date.now(),
-        },
-      });
-
-      const protocol = session.protocolId
-        ? await storage.getProtocol(session.protocolId)
-        : (await storage.getProtocols())[0];
-
-      let loopRestarted = false;
-      if (protocol) {
-        const protocolJson = loadProtocolDefinition();
-        const protocolDef = {
-          id: protocol.id,
-          name: protocol.name,
-          version: protocol.version,
-          definition: { phases: protocolJson.phases },
-        };
-
-        const logs = await storage.getAuditLogs(sessionId, 200);
-        const inputLog = logs.find(l => l.action === "session_input");
-        if (inputLog?.prompt) {
-          const provider = session.provider || "openai";
-          loopRestarted = true;
-          runSequentialLoop(sessionId, inputLog.prompt, provider, undefined, protocolDef, "interpretive").catch(err => {
-            console.error(`[ADMIN] Force-resume loop error for session ${sessionId}:`, err);
-          });
-        }
-      }
-
-      if (loopRestarted) {
+      if (resumed.reason !== "loop_already_active") {
         // Task #696: guard against duplicate emails if an admin retries the resume action.
         // Uses the same createAuditLogIfAbsent dedup pattern as the watchdog (task #693) and
         // admin force-fail (task #695) paths so that at most one notification is ever sent
@@ -7259,19 +7227,16 @@ export async function registerRoutes(
         const resumeEmailClaimed = await storage.createAuditLogIfAbsent({
           sessionId,
           action: "stuck_session_email_sent",
-          details: { sentAt: Date.now(), via: "admin_force_resume" },
+          details: { sentAt: Date.now(), via: "admin_interrupted_recovery_claim" },
         });
         if (resumeEmailClaimed) {
           sendStuckSessionNotification(sessionId, "auto_recovered").catch(e => {
             console.error(`[EMAIL] Stuck recovery notification error for session ${sessionId}:`, e);
           });
         }
-        console.log(`[ADMIN] Session ${sessionId} force-resumed from phase ${session.currentPhaseIndex}`);
-        res.json({ resumed: true, sessionId, phaseIndex: session.currentPhaseIndex });
-      } else {
-        console.warn(`[ADMIN] Session ${sessionId} status reset to in_progress but loop could not be restarted (missing input log or protocol)`);
-        res.json({ resumed: false, sessionId, phaseIndex: session.currentPhaseIndex, message: "Session status was reset but loop could not be restarted — missing original input or protocol." });
       }
+      console.log(`[ADMIN] Session ${sessionId} resumed through interrupted recovery claim`);
+      res.json({ resumed: true, sessionId, recovery: "interrupted_claimed" });
     } catch (err: any) {
       console.error(`[ADMIN] Failed to force-resume session ${req.params.id}:`, err);
       res.status(500).json({ message: "Internal server error." });

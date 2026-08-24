@@ -1,4 +1,5 @@
 import { db, retryQuery } from "./db";
+import { AsyncLocalStorage } from "node:async_hooks";
 import { REASONING_ESCALATION_EXTRA_CREDIT_COST } from "@shared/constants";
 import { compareRecoveryCode } from "./lib/auth/recovery-codes";
 import { normalizeLoopBound } from "./lib/util/normalize-loop-bound";
@@ -7,12 +8,12 @@ import { cleanOutputTail } from "./lib/runtime/output-tail-cleanup";
 import { featureFlags as __ff } from "./lib/runtime/feature-flags";
 import { phaseCognitiveAssessmentSchema } from "./lib/runtime/phase-applicability-contract";
 import { 
-  protocols, sessions, sessionInputs, phaseExecutions, phaseDispositions, auditLogs, feedback, ipBans, inviteCodes, userSessions, appSettings, logSessions, symbolExtractions, generatedAssets, outputBundles, adminAuthAttempts, emergentFunctions, emergentStressRuns,
+  protocols, sessions, sessionInputs, phaseExecutions, phaseDispositions, semanticRepairAttempts, auditLogs, feedback, ipBans, inviteCodes, userSessions, appSettings, logSessions, symbolExtractions, generatedAssets, outputBundles, adminAuthAttempts, emergentFunctions, emergentStressRuns,
   organizations, apiKeys, apiProtocolTiers, entitlements, apiCreditsLedger, parseRuns, parsePhaseEvents, apiBillingEvents, apiAccessRequests, paypalCustomers, paypalWebhookEvents, paypalCaptureAttempts,
   billingOrganizations, billingApiKeys, protocolTiers, billingEvents, creditsLedger,
   creditPacks,
   personalizedInvites,
-  type InsertProtocol, type Protocol, type Session, type InsertSession, type PhaseExecution, type PhaseDisposition, type PhaseDispositionDetails, type AuditLog, type InsertFeedback, type Feedback, type IpBan, type InviteCode, type UserSession, type LogSession, type InsertLogSession, type SymbolExtraction, type InsertSymbolExtraction, type GeneratedAsset, type InsertGeneratedAsset, type OutputBundleRecord, type InsertOutputBundle, type AdminAuthAttempt, type EmergentFunction, type InsertEmergentFunction, type EmergentStressRun, type InsertEmergentStressRun,
+  type InsertProtocol, type Protocol, type Session, type InsertSession, type PhaseExecution, type PhaseDisposition, type PhaseDispositionDetails, type SemanticRepairAttempt, type AuditLog, type InsertFeedback, type Feedback, type IpBan, type InviteCode, type UserSession, type LogSession, type InsertLogSession, type SymbolExtraction, type InsertSymbolExtraction, type GeneratedAsset, type InsertGeneratedAsset, type OutputBundleRecord, type InsertOutputBundle, type AdminAuthAttempt, type EmergentFunction, type InsertEmergentFunction, type EmergentStressRun, type InsertEmergentStressRun,
   type Organization, type InsertOrganization, type ApiKey, type InsertApiKey, type ApiProtocolTier, type InsertApiProtocolTier, type Entitlement, type InsertEntitlement, type ApiCreditsLedgerEntry, type InsertApiCreditsLedger, type ParseRun, type InsertParseRun, type ParsePhaseEvent, type InsertParsePhaseEvent, type ApiBillingEvent, type InsertApiBillingEvent, type ApiAccessRequest, type InsertApiAccessRequest, type PaypalCustomer, type InsertPaypalCustomer, type PaypalWebhookEvent, type InsertPaypalWebhookEvent, type PaypalCaptureAttempt, type InsertPaypalCaptureAttempt,
   type BillingOrganization, type InsertBillingOrg, type BillingApiKey, type ProtocolTier, type BillingEvent, type InsertBillingEvent, type CreditsLedgerEntry,
   type PersonalizedInvite, type InsertPersonalizedInvite,
@@ -530,11 +531,74 @@ function sanitizePhaseDispositionDetails(
   }
   return { ...record, cognitiveAssessment: parsed.data } as PhaseDispositionDetails;
 }
+
+const SHA256_HEX = /^[0-9a-f]{64}$/;
+const UNSAFE_RECEIPT_KEYS = new Set([
+  "prompt", "rawprompt", "output", "rawoutput", "modeloutput",
+  "response", "rawresponse", "content",
+]);
+
+/** Receipt JSON is intentionally metadata only: no prompt/model-output fields. */
+function assertSafeSemanticReceiptJson(value: unknown, field: string): void {
+  const visit = (candidate: unknown, path: string, depth: number): void => {
+    if (depth > 12) throw new Error(`[storage.commitSemanticRepairAttempt] ${field} is too deeply nested`);
+    if (candidate == null || typeof candidate === "boolean" || typeof candidate === "number") return;
+    if (typeof candidate === "string") {
+      if (candidate.length > 4096) throw new Error(`[storage.commitSemanticRepairAttempt] ${field} contains oversized receipt text`);
+      return;
+    }
+    if (Array.isArray(candidate)) {
+      if (candidate.length > 100) throw new Error(`[storage.commitSemanticRepairAttempt] ${field} contains too many receipt values`);
+      candidate.forEach((item, index) => visit(item, `${path}[${index}]`, depth + 1));
+      return;
+    }
+    if (!candidate || typeof candidate !== "object") {
+      throw new Error(`[storage.commitSemanticRepairAttempt] ${field} is not JSON-safe`);
+    }
+    for (const [key, child] of Object.entries(candidate as Record<string, unknown>)) {
+      if (UNSAFE_RECEIPT_KEYS.has(key.toLowerCase())) {
+        throw new Error(`[storage.commitSemanticRepairAttempt] ${field}.${key} may not contain raw prompt or model output`);
+      }
+      visit(child, `${path}.${key}`, depth + 1);
+    }
+  };
+  visit(value, field, 0);
+}
+
+function stableReceiptJson(value: unknown): string {
+  if (value == null || typeof value !== "object") return JSON.stringify(value);
+  if (Array.isArray(value)) return `[${value.map(stableReceiptJson).join(",")}]`;
+  const record = value as Record<string, unknown>;
+  return `{${Object.keys(record).sort().map((key) => `${JSON.stringify(key)}:${stableReceiptJson(record[key])}`).join(",")}}`;
+}
 export type PersistPhaseDispositionResult =
   | { status: "committed" | "already_committed"; disposition: PhaseDisposition }
   | { status: "stale_generation"; expectedGeneration: number; actualGeneration: number | null }
   | { status: "stale_plan"; expectedPlanId: string; actualPlanId: string | null; expectedPlanRevision: number; actualPlanRevision: number | null }
   | { status: "attempt_conflict"; canonical: PhaseDisposition };
+
+export interface CommitSemanticRepairAttemptParams extends PhaseDispositionScope {
+  phaseId: string;
+  phaseExecutionId: number;
+  repairAttemptId: string;
+  originalPhaseOutputHash: string;
+  repairContent: string;
+  repairOutputHash: string;
+  repairProof: Record<string, unknown>;
+  validator: Record<string, unknown>;
+  provenance: Record<string, unknown>;
+  /** Safe, non-prompt metadata copied to the phase_passed audit receipt. */
+  safeMetadata: Record<string, unknown>;
+}
+
+export type CommitSemanticRepairAttemptResult =
+  | { status: "committed"; repairAttempt: SemanticRepairAttempt; disposition: PhaseDisposition }
+  | { status: "already_committed"; repairAttempt: SemanticRepairAttempt; disposition: PhaseDisposition };
+
+export type CanonicalSemanticRepairResolution =
+  | { status: "found"; repairAttempt: SemanticRepairAttempt }
+  | { status: "missing" }
+  | { status: "invalid"; reason: string };
 
 export interface ReconcilePhaseDispositionsParams extends PhaseDispositionScope {
   plannedPhases: ReadonlyArray<{
@@ -561,7 +625,33 @@ export type CanonicalSessionInputReceipt =
   | { disposition: "invalid_receipt"; receiptValidated: false; reason: string }
   | { disposition: "error"; receiptValidated: false; reason: string };
 
+export type InterruptedRecoveryClaim = {
+  mode: "resume" | "restart_fresh";
+  expectedGeneration: number;
+  resumePhaseIndex: number;
+  reason: string;
+  liveness: Record<string, unknown>;
+  checkpoint: Record<string, unknown>;
+  executionVersion?: string;
+  protocolVersion?: string;
+  /** Closing-sequence recovery removes only incomplete presentation state. */
+  clearPartialSynthesis?: boolean;
+};
+
+export type InterruptedRecoveryClaimResult =
+  | { claimed: true; session: Session; oldGeneration: number; newGeneration: number }
+  | { claimed: false; reason: "not_interrupted" | "generation_changed" | "claim_error" };
+
+/**
+ * Recovery is a long-running operation, so a read-before-write check is not an
+ * ownership primitive.  The async-local fence carries the generation claimed by
+ * the recovery transaction to every storage write made by that recovery call
+ * graph.  Mutators below turn it into a SQL WHERE predicate at commit time.
+ */
+const recoveryWriteFence = new AsyncLocalStorage<{ sessionId: number; generation: number }>();
+
 export interface IStorage {
+  runWithRecoveryWriteFence<T>(sessionId: number, generation: number, operation: () => Promise<T>): Promise<T>;
   getProtocols(): Promise<Protocol[]>;
   getProtocol(id: number): Promise<Protocol | undefined>;
   createProtocol(protocol: InsertProtocol): Promise<Protocol>;
@@ -586,6 +676,12 @@ export interface IStorage {
    * so callers like the ghost watchdog have a positive signal to stop retrying.
    */
   tryUpdateSessionStatus(id: number, status: string, phaseIndex?: number, expectedStatus?: string): Promise<{ updated: boolean; session: Session; reason?: string }>;
+  /**
+   * The sole authority for moving a parked interrupted execution back to active.
+   * The row lock, status/generation validation, reset (when requested), durable
+   * provenance receipt, and active transition commit as one transaction.
+   */
+  claimInterruptedRecovery(sessionId: number, claim: InterruptedRecoveryClaim): Promise<InterruptedRecoveryClaimResult>;
   /**
    * Task #751: atomic write of the session_input audit row + flipping the
    * sessions.has_user_input column inside one transaction. Replaces audit-log
@@ -738,6 +834,11 @@ export interface IStorage {
   updatePhaseExecution(id: number, status: string, retries: number, externalConstraintRetries?: number, stepHash?: string, stepHashTimestamp?: string, phaseInputHash?: string, phaseOutputHash?: string, proofVersion?: number, providerUsed?: string, infrastructureRetries?: number, coherenceScore?: number | null, semanticVerdict?: string, terminalAttemptStatus?: "canonical" | "superseded" | null, capturedGeneration?: number): Promise<PhaseExecution>;
   getPhaseExecutions(sessionId: number): Promise<PhaseExecution[]>;
   persistPhaseDisposition(params: PersistPhaseDispositionParams): Promise<PersistPhaseDispositionResult>;
+  commitSemanticRepairAttempt(params: CommitSemanticRepairAttemptParams): Promise<CommitSemanticRepairAttemptResult>;
+  resolveCanonicalSemanticRepairAttempt(scope: PhaseDispositionScope & {
+    phaseId: string;
+    originalPhaseOutputHash: string;
+  }): Promise<CanonicalSemanticRepairResolution>;
   getPhaseDispositionsForPlan(scope: PhaseDispositionScope): Promise<PhaseDisposition[]>;
   reconcilePhaseDispositionsForPlan(params: ReconcilePhaseDispositionsParams): Promise<ReconcilePhaseDispositionsResult>;
 
@@ -1828,7 +1929,11 @@ export interface IStorage {
    * stamp.  Callers that previously used both methods in sequence must switch to this
    * combined method.  Throws on DB failure — the caller must abort the restart and withhold.
    */
-  atomicIncrementGenerationAndUpdateRoute(sessionId: number, newRoute: string[]): Promise<{ newGeneration: number }>;
+  atomicIncrementGenerationAndUpdateRoute(
+    sessionId: number,
+    newRoute: string[],
+    expectedGeneration?: number,
+  ): Promise<{ newGeneration: number }>;
 
   /**
    * Returns true when sessions.route_execution_generation equals capturedGeneration.
@@ -1919,6 +2024,19 @@ export interface IStorage {
 export type TransactionDB = Parameters<Parameters<typeof db.transaction>[0]>[0];
 
 export class DatabaseStorage implements IStorage {
+  async runWithRecoveryWriteFence<T>(
+    sessionId: number,
+    generation: number,
+    operation: () => Promise<T>,
+  ): Promise<T> {
+    return recoveryWriteFence.run({ sessionId, generation }, operation);
+  }
+
+  private recoveryFenceFor(sessionId: number): number | undefined {
+    const fence = recoveryWriteFence.getStore();
+    return fence?.sessionId === sessionId ? fence.generation : undefined;
+  }
+
   private sessionLocks = new Set<number>();
 
   async tryAcquireSessionLock(sessionId: number): Promise<boolean> {
@@ -2242,6 +2360,7 @@ export class DatabaseStorage implements IStorage {
     adminOverride: boolean = false,
     expectedStatus?: string,
   ): Promise<Session> {
+    const recoveryGeneration = this.recoveryFenceFor(id);
     // P0 single-writer boundary: this generic mutator is non-terminal only.
     // There is deliberately no adminOverride escape hatch. Migrations repair
     // historical rows with migration SQL; live terminal state always commits
@@ -2279,10 +2398,19 @@ export class DatabaseStorage implements IStorage {
       }
 
       const where = expectedStatus
-        ? and(eq(sessions.id, id), eq(sessions.status, expectedStatus))
+        ? and(
+            eq(sessions.id, id),
+            eq(sessions.status, expectedStatus),
+            ...(recoveryGeneration !== undefined
+              ? [eq(sessions.routeExecutionGeneration, recoveryGeneration)]
+              : []),
+          )
         : and(
             eq(sessions.id, id),
             sql`${sessions.status} NOT IN (${PROTECTED_TERMINAL_SQL_LIST})`,
+            ...(recoveryGeneration !== undefined
+              ? [eq(sessions.routeExecutionGeneration, recoveryGeneration)]
+              : []),
           );
       const [updated] = await db
         .update(sessions)
@@ -2294,6 +2422,12 @@ export class DatabaseStorage implements IStorage {
         .where(where)
         .returning();
       if (!updated) {
+        if (recoveryGeneration !== undefined) {
+          const [observedFence] = await db.select().from(sessions).where(eq(sessions.id, id));
+          if ((observedFence?.routeExecutionGeneration ?? null) !== recoveryGeneration) {
+            throw new SessionExecutionFenceLostError(id, recoveryGeneration, "storage.updateSessionStatus");
+          }
+        }
         const [observed] = await db.select().from(sessions).where(eq(sessions.id, id));
         if (observed) {
           throw new SessionStatusUpdateConflict(observed);
@@ -2353,6 +2487,90 @@ export class DatabaseStorage implements IStorage {
         };
       }
       throw error;
+    }
+  }
+
+  async claimInterruptedRecovery(
+    sessionId: number,
+    claim: InterruptedRecoveryClaim,
+  ): Promise<InterruptedRecoveryClaimResult> {
+    try {
+      return await db.transaction(async (tx): Promise<InterruptedRecoveryClaimResult> => {
+        // The lock is essential: a status-only CAS cannot protect reset writes
+        // which occur after it.  Keep the parked row untouched on every error.
+        await tx.execute(sql`SELECT id FROM sessions WHERE id = ${sessionId} FOR UPDATE`);
+        const [current] = await tx.select().from(sessions).where(eq(sessions.id, sessionId));
+        if (!current || current.status !== "interrupted") {
+          return { claimed: false, reason: "not_interrupted" };
+        }
+        if ((current.routeExecutionGeneration ?? 0) !== claim.expectedGeneration) {
+          return { claimed: false, reason: "generation_changed" };
+        }
+
+        const restartFresh = claim.mode === "restart_fresh";
+        const oldGeneration = current.routeExecutionGeneration ?? 0;
+        // A parked interrupted execution may still have an old process
+        // unwinding after its heartbeat was lost.  Resume is therefore a new
+        // worker ownership epoch too, not just restart_fresh.  Keeping the
+        // generation on resume would allow that old worker to pass every
+        // generation-qualified write fence after the new worker is launched.
+        //
+        // Trusted checkpoints are immutable evidence and are deliberately
+        // retained below; only authority to mutate the live execution moves to
+        // the new generation.
+        const newGeneration = oldGeneration + 1;
+        const cleanedAdaptiveIntelligence = (() => {
+          if (!claim.clearPartialSynthesis || restartFresh) return undefined;
+          const next = { ...((current.adaptiveIntelligence ?? {}) as Record<string, unknown>) };
+          delete next.synthesizedOutput;
+          delete next.publicDecisionOutput;
+          return next;
+        })();
+        const [updated] = await tx.update(sessions)
+          .set({
+            status: "in_progress",
+            currentPhaseIndex: claim.resumePhaseIndex,
+            // A fresh generation must not retain any mutable routing/checkpoint
+            // cursor. Immutable phase/repair receipts remain generation-scoped.
+            ...(restartFresh ? {
+              phaseRoute: [],
+              adaptiveIntelligence: {},
+              executionVersion: claim.executionVersion ?? current.executionVersion,
+              protocolVersion: claim.protocolVersion ?? current.protocolVersion,
+            } : {}),
+            ...(cleanedAdaptiveIntelligence ? { adaptiveIntelligence: cleanedAdaptiveIntelligence } : {}),
+            // Always advance ownership, including normal resume. See above.
+            routeExecutionGeneration: newGeneration,
+            updatedAt: new Date(),
+          })
+          .where(and(
+            eq(sessions.id, sessionId),
+            eq(sessions.status, "interrupted"),
+            eq(sessions.routeExecutionGeneration, oldGeneration),
+          ))
+          .returning();
+        if (!updated) return { claimed: false, reason: "generation_changed" };
+
+        // This receipt is written in the same transaction as the transition,
+        // rather than as best-effort audit provenance after a loop is launched.
+        await tx.insert(auditLogs).values({
+          sessionId,
+          action: "interrupted_recovery_claimed",
+          details: {
+            mode: claim.mode,
+            reason: claim.reason,
+            oldGeneration,
+            newGeneration,
+            checkpointDisposition: restartFresh ? "discard_generation_scoped_state" : "preserve_trusted_checkpoints",
+            liveness: claim.liveness,
+            checkpoint: claim.checkpoint,
+          },
+        });
+        return { claimed: true, session: updated, oldGeneration, newGeneration };
+      });
+    } catch (error) {
+      console.error(`[STORAGE] interrupted recovery claim failed for ${sessionId}:`, error);
+      return { claimed: false, reason: "claim_error" };
     }
   }
 
@@ -3730,6 +3948,7 @@ export class DatabaseStorage implements IStorage {
     execution: Omit<PhaseExecution, "id" | "createdAt" | "updatedAt">,
     capturedGeneration?: number,
   ): Promise<PhaseExecution> {
+    capturedGeneration ??= this.recoveryFenceFor(execution.sessionId);
     if (capturedGeneration !== undefined) {
       return db.transaction(async (tx: TransactionDB) => {
         const fence = await tx.execute(sql`
@@ -3797,6 +4016,11 @@ export class DatabaseStorage implements IStorage {
   }
 
   async updatePhaseExecution(id: number, status: string, retries: number, externalConstraintRetries?: number, stepHash?: string, stepHashTimestamp?: string, phaseInputHash?: string, phaseOutputHash?: string, proofVersion?: number, providerUsed?: string, infrastructureRetries?: number, coherenceScore?: number | null, semanticVerdict?: string, terminalAttemptStatus?: "canonical" | "superseded" | null, capturedGeneration?: number): Promise<PhaseExecution> {
+    if (capturedGeneration === undefined) {
+      const [phase] = await db.select({ sessionId: phaseExecutions.sessionId })
+        .from(phaseExecutions).where(eq(phaseExecutions.id, id));
+      if (phase) capturedGeneration = this.recoveryFenceFor(phase.sessionId);
+    }
     // A terminal-looking executor status is provisional until semantic rerun /
     // verification and phase completion have settled.  Callers must explicitly
     // mark the winning attempt canonical (or an earlier attempt superseded);
@@ -4016,6 +4240,13 @@ export class DatabaseStorage implements IStorage {
       const [canonical] = await tx.select().from(phaseDispositions)
         .where(and(scopePredicate, eq(phaseDispositions.isCanonical, true)))
         .limit(1);
+      // A semantically accepted repair is the sole settlement authority for
+      // this phase scope. Completion signals emitted after the repair (including
+      // restart recovery) describe the old execution checkpoint and must not
+      // supersede the repaired disposition.
+      if (canonical?.source === "semantic_repair") {
+        return { status: "already_committed" as const, disposition: canonical };
+      }
       const maxOrdinalRows = await tx.select({ maxOrdinal: sql<number>`COALESCE(MAX(${phaseDispositions.attemptOrdinal}), 0)` })
         .from(phaseDispositions)
         .where(scopePredicate);
@@ -4052,6 +4283,204 @@ export class DatabaseStorage implements IStorage {
       }).returning();
       return { status: "committed" as const, disposition: created };
     });
+  }
+
+  /**
+   * Atomically commit a semantically validated repair without mutating the
+   * original phase_executions checkpoint.  The session row lock is deliberately
+   * held across every fence, receipt, disposition, and audit write.
+   */
+  async commitSemanticRepairAttempt(
+    params: CommitSemanticRepairAttemptParams,
+  ): Promise<CommitSemanticRepairAttemptResult> {
+    if (
+      !params.planId.trim() || !params.phaseId.trim() || !params.repairAttemptId.trim() ||
+      params.planRevision < 1 || !SHA256_HEX.test(params.originalPhaseOutputHash) ||
+      !SHA256_HEX.test(params.repairOutputHash)
+    ) {
+      throw new Error("[storage.commitSemanticRepairAttempt] plan, phase, repair attempt, positive revision, and SHA-256 hashes are required");
+    }
+    if (createHash("sha256").update(params.repairContent, "utf8").digest("hex") !== params.repairOutputHash) {
+      throw new Error("[storage.commitSemanticRepairAttempt] repairContent does not match repairOutputHash");
+    }
+    for (const [field, value] of Object.entries({
+      repairProof: params.repairProof,
+      validator: params.validator,
+      provenance: params.provenance,
+      safeMetadata: params.safeMetadata,
+    })) assertSafeSemanticReceiptJson(value, field);
+
+    return db.transaction(async (tx: TransactionDB) => {
+      const fence = await tx.execute(sql`
+        SELECT
+          status AS "actualStatus",
+          route_execution_generation AS "actualGeneration",
+          adaptive_intelligence #>> '{executionPlan,planId}' AS "actualPlanId",
+          COALESCE(
+            (adaptive_intelligence #>> '{executionPlan,planRevision}')::integer,
+            CASE WHEN adaptive_intelligence #>> '{executionPlan,planId}' IS NOT NULL THEN 1 ELSE NULL END
+          ) AS "actualPlanRevision"
+        FROM sessions
+        WHERE id = ${params.sessionId}
+        FOR UPDATE
+      `);
+      const live = (fence.rows?.[0] ?? null) as {
+        actualStatus?: string | null; actualGeneration?: number | string | null;
+        actualPlanId?: string | null; actualPlanRevision?: number | string | null;
+      } | null;
+      const actualGeneration = live?.actualGeneration == null ? null : Number(live.actualGeneration);
+      if (!live || !live.actualStatus || !["in_progress", "running"].includes(live.actualStatus) ||
+          actualGeneration !== params.routeExecutionGeneration) {
+        throw new SessionExecutionFenceLostError(
+          params.sessionId, params.routeExecutionGeneration, "storage.commitSemanticRepairAttempt",
+        );
+      }
+      const actualPlanRevision = live.actualPlanRevision == null ? null : Number(live.actualPlanRevision);
+      if (live.actualPlanId !== params.planId || actualPlanRevision !== params.planRevision) {
+        throw new Error(
+          `[storage.commitSemanticRepairAttempt] execution plan fence lost for session ${params.sessionId}: ` +
+          `expected ${params.planId}@${params.planRevision}, got ${live.actualPlanId ?? "<none>"}@${actualPlanRevision ?? "<none>"}`,
+        );
+      }
+
+      const [execution] = await tx.select().from(phaseExecutions).where(and(
+        eq(phaseExecutions.id, params.phaseExecutionId),
+        eq(phaseExecutions.sessionId, params.sessionId),
+        eq(phaseExecutions.phaseId, params.phaseId),
+      )).limit(1);
+      if (!execution || execution.phaseOutputHash !== params.originalPhaseOutputHash) {
+        throw new Error("[storage.commitSemanticRepairAttempt] original phase execution output hash fence lost");
+      }
+
+      const receiptScope = and(
+        eq(semanticRepairAttempts.sessionId, params.sessionId),
+        eq(semanticRepairAttempts.planId, params.planId),
+        eq(semanticRepairAttempts.planRevision, params.planRevision),
+        eq(semanticRepairAttempts.routeExecutionGeneration, params.routeExecutionGeneration),
+        eq(semanticRepairAttempts.phaseId, params.phaseId),
+        eq(semanticRepairAttempts.repairAttemptId, params.repairAttemptId),
+      );
+      const [existing] = await tx.select().from(semanticRepairAttempts).where(receiptScope).limit(1);
+      const dispositionAttemptId = `semantic-repair:${params.repairAttemptId}`;
+      if (existing) {
+        const samePayload =
+          existing.phaseExecutionId === params.phaseExecutionId &&
+          existing.originalPhaseOutputHash === params.originalPhaseOutputHash &&
+          existing.repairContent === params.repairContent &&
+          existing.repairOutputHash === params.repairOutputHash &&
+          stableReceiptJson(existing.repairProof) === stableReceiptJson(params.repairProof) &&
+          stableReceiptJson(existing.validator) === stableReceiptJson(params.validator) &&
+          stableReceiptJson(existing.provenance) === stableReceiptJson(params.provenance) &&
+          stableReceiptJson(existing.safeMetadata) === stableReceiptJson(params.safeMetadata);
+        if (!samePayload) {
+          throw new Error("[storage.commitSemanticRepairAttempt] conflicting payload for existing repair attempt");
+        }
+        const [disposition] = await tx.select().from(phaseDispositions).where(and(
+          eq(phaseDispositions.sessionId, params.sessionId),
+          eq(phaseDispositions.planId, params.planId),
+          eq(phaseDispositions.planRevision, params.planRevision),
+          eq(phaseDispositions.routeExecutionGeneration, params.routeExecutionGeneration),
+          eq(phaseDispositions.phaseId, params.phaseId),
+          eq(phaseDispositions.attemptId, dispositionAttemptId),
+        )).limit(1);
+        if (!disposition) throw new Error("[storage.commitSemanticRepairAttempt] existing repair receipt has no disposition");
+        return { status: "already_committed", repairAttempt: existing, disposition };
+      }
+
+      const dispositionScope = and(
+        eq(phaseDispositions.sessionId, params.sessionId),
+        eq(phaseDispositions.planId, params.planId),
+        eq(phaseDispositions.planRevision, params.planRevision),
+        eq(phaseDispositions.routeExecutionGeneration, params.routeExecutionGeneration),
+        eq(phaseDispositions.phaseId, params.phaseId),
+      );
+      const [canonical] = await tx.select().from(phaseDispositions)
+        .where(and(dispositionScope, eq(phaseDispositions.isCanonical, true))).limit(1);
+      if (canonical?.source === "semantic_repair") {
+        // A concurrent generator lost the race. Return the existing canonical
+        // receipt so its caller can rehydrate those exact bytes rather than
+        // retaining or publishing its competing candidate.
+        const [accepted] = await tx.select().from(semanticRepairAttempts).where(and(
+          eq(semanticRepairAttempts.sessionId, params.sessionId),
+          eq(semanticRepairAttempts.planId, params.planId),
+          eq(semanticRepairAttempts.planRevision, params.planRevision),
+          eq(semanticRepairAttempts.routeExecutionGeneration, params.routeExecutionGeneration),
+          eq(semanticRepairAttempts.phaseId, params.phaseId),
+          eq(semanticRepairAttempts.originalPhaseOutputHash, params.originalPhaseOutputHash),
+        )).limit(1);
+        if (!accepted) throw new Error("[storage.commitSemanticRepairAttempt] semantic-repair disposition lacks receipt");
+        return { status: "already_committed", repairAttempt: accepted, disposition: canonical };
+      }
+      const ordinalRows = await tx.select({
+        maxOrdinal: sql<number>`COALESCE(MAX(${phaseDispositions.attemptOrdinal}), 0)`,
+      }).from(phaseDispositions).where(dispositionScope);
+      if (canonical) {
+        await tx.update(phaseDispositions).set({ isCanonical: false, supersededAt: new Date() })
+          .where(eq(phaseDispositions.id, canonical.id));
+      }
+      const [repairAttempt] = await tx.insert(semanticRepairAttempts).values({
+        sessionId: params.sessionId, planId: params.planId, planRevision: params.planRevision,
+        routeExecutionGeneration: params.routeExecutionGeneration, phaseId: params.phaseId,
+        phaseExecutionId: params.phaseExecutionId, repairAttemptId: params.repairAttemptId,
+        originalPhaseOutputHash: params.originalPhaseOutputHash, repairContent: params.repairContent,
+        repairOutputHash: params.repairOutputHash, repairProof: params.repairProof,
+        validator: params.validator, provenance: params.provenance, safeMetadata: params.safeMetadata,
+      }).returning();
+      const [disposition] = await tx.insert(phaseDispositions).values({
+        sessionId: params.sessionId, planId: params.planId, planRevision: params.planRevision,
+        routeExecutionGeneration: params.routeExecutionGeneration, phaseId: params.phaseId,
+        phaseExecutionId: params.phaseExecutionId, attemptId: dispositionAttemptId,
+        attemptOrdinal: Number(ordinalRows[0]?.maxOrdinal ?? 0) + 1, disposition: "passed",
+        isCanonical: true, source: "semantic_repair",
+        reason: "semantic repair independently validated",
+        details: {
+          repairAttemptId: params.repairAttemptId,
+          originalPhaseOutputHash: params.originalPhaseOutputHash,
+          repairOutputHash: params.repairOutputHash,
+        },
+      }).returning();
+      await tx.insert(auditLogs).values({
+        sessionId: params.sessionId, phaseExecutionId: params.phaseExecutionId, action: "phase_passed",
+        details: {
+          phaseId: params.phaseId, repairAttemptId: params.repairAttemptId,
+          semanticRepair: true, originalPhaseOutputHash: params.originalPhaseOutputHash,
+          repairOutputHash: params.repairOutputHash, ...params.safeMetadata,
+        },
+      });
+      return { status: "committed", repairAttempt, disposition };
+    });
+  }
+
+  async resolveCanonicalSemanticRepairAttempt(
+    scope: PhaseDispositionScope & { phaseId: string; originalPhaseOutputHash: string },
+  ): Promise<CanonicalSemanticRepairResolution> {
+    if (!SHA256_HEX.test(scope.originalPhaseOutputHash)) {
+      return { status: "invalid", reason: "original_hash_invalid" };
+    }
+    const [receipt] = await db.select().from(semanticRepairAttempts).where(and(
+      eq(semanticRepairAttempts.sessionId, scope.sessionId),
+      eq(semanticRepairAttempts.planId, scope.planId),
+      eq(semanticRepairAttempts.planRevision, scope.planRevision),
+      eq(semanticRepairAttempts.routeExecutionGeneration, scope.routeExecutionGeneration),
+      eq(semanticRepairAttempts.phaseId, scope.phaseId),
+      eq(semanticRepairAttempts.originalPhaseOutputHash, scope.originalPhaseOutputHash),
+    )).orderBy(desc(semanticRepairAttempts.id)).limit(1);
+    if (!receipt) return { status: "missing" };
+    if (createHash("sha256").update(receipt.repairContent, "utf8").digest("hex") !== receipt.repairOutputHash) {
+      return { status: "invalid", reason: "repair_content_hash_mismatch" };
+    }
+    const proof = receipt.repairProof as Record<string, unknown> | null;
+    const provenance = receipt.provenance as Record<string, unknown> | null;
+    if (
+      proof?.verifierVerdict !== "pass" ||
+      proof?.originalManifestHash == null ||
+      proof?.candidateManifestHash == null ||
+      (receipt.validator as Record<string, unknown> | null)?.passed !== true ||
+      provenance?.candidateOutputHash !== receipt.repairOutputHash
+    ) {
+      return { status: "invalid", reason: "repair_provenance_binding_invalid" };
+    }
+    return { status: "found", repairAttempt: receipt };
   }
 
   async getPhaseDispositionsForPlan(
@@ -4351,6 +4780,24 @@ export class DatabaseStorage implements IStorage {
   }
 
   async createAuditLog(log: Pick<AuditLog, "sessionId" | "action"> & Partial<Omit<AuditLog, "id" | "createdAt">>): Promise<AuditLog> {
+    const recoveryGeneration = log.sessionId == null ? undefined : this.recoveryFenceFor(log.sessionId);
+    if (recoveryGeneration !== undefined && log.sessionId != null) {
+      const result = await this.createAuditLogIfGenerationMatches(
+        log.sessionId,
+        recoveryGeneration,
+        (() => {
+          const { sessionId: _sessionId, ...audit } = log;
+          return audit;
+        })(),
+        true,
+      );
+      if (!result.written) {
+        throw new SessionExecutionFenceLostError(log.sessionId, recoveryGeneration, "storage.createAuditLog");
+      }
+      // The caller only uses this value for observability; preserve the legacy
+      // return shape without a second, unfenced lookup/write.
+      return { ...log, id: 0, createdAt: new Date() } as AuditLog;
+    }
     return retryQuery(async () => {
       const [created] = await db.insert(auditLogs).values(log as typeof auditLogs.$inferInsert).returning();
       return created as AuditLog;
@@ -5066,7 +5513,7 @@ export class DatabaseStorage implements IStorage {
     const inProgressSessions = await db.select().from(sessions)
       .where(and(
         sql`status IN ('in_progress', 'running')`,
-        sql`route_profile NOT IN ('sequential_test', 'test_mode')`
+        sql`route_profile NOT IN ('test_mode')`
       ))
       .orderBy(asc(sessions.createdAt))
       .limit(500);
@@ -6492,6 +6939,7 @@ export class DatabaseStorage implements IStorage {
   }
 
   async updateSessionSynthesizedOutput(sessionId: number, output: string, capturedGeneration?: number): Promise<{ written: boolean }> {
+    capturedGeneration ??= this.recoveryFenceFor(sessionId);
     // Task #834: tail-cleanup at synthesizer→storage boundary. Pure, idempotent,
     // conservative pass that strips stop-token residue (e.g. <|endoftext|>) and
     // trailing assistant-style coda lines ("I hope this helps.", etc.) from the
@@ -6719,6 +7167,7 @@ export class DatabaseStorage implements IStorage {
     currentPhaseIndex?: number;
     standardError?: string;
   }): Promise<TerminalTruthWriteReceipt> {
+    const recoveryGeneration = this.recoveryFenceFor(payload.sessionId);
     const ctx = `persistTerminalTruthAtomic(${payload.sessionId})`;
     const decisionId = payload.canonicalPublicationDecisionId.trim();
     if (!decisionId) {
@@ -6856,6 +7305,19 @@ export class DatabaseStorage implements IStorage {
         .where(eq(sessions.id, payload.sessionId))
         .for("update");
       if (!locked) throw new Error(`[storage:${ctx}] session does not exist`);
+      // The terminal tuple is a write, not a harmless idempotency probe.  A
+      // recovery that lost its generation may not publish/withhold on behalf of
+      // the replacement owner, even when its proposed tuple happens to match.
+      if (
+        recoveryGeneration !== undefined &&
+        (locked.routeExecutionGeneration ?? 0) !== recoveryGeneration
+      ) {
+        throw new SessionExecutionFenceLostError(
+          payload.sessionId,
+          recoveryGeneration,
+          "storage.persistTerminalTruthAtomic",
+        );
+      }
 
       if (locked.terminalDecisionId) {
         const sameDecision = locked.terminalDecisionId === decisionId;
@@ -9518,6 +9980,7 @@ export class DatabaseStorage implements IStorage {
   }
 
   async updateSessionAdaptiveIntelligence(sessionId: number, data: Partial<AdaptiveIntelligenceShape>, capturedGeneration?: number): Promise<void> {
+    capturedGeneration ??= this.recoveryFenceFor(sessionId);
     const [session] = await db.select().from(sessions).where(eq(sessions.id, sessionId));
     if (!session) return;
     const existing = (session.adaptiveIntelligence && typeof session.adaptiveIntelligence === "object")
@@ -11909,7 +12372,11 @@ export class DatabaseStorage implements IStorage {
     return { inserted };
   }
 
-  async atomicIncrementGenerationAndUpdateRoute(sessionId: number, newRoute: string[]): Promise<{ newGeneration: number }> {
+  async atomicIncrementGenerationAndUpdateRoute(
+    sessionId: number,
+    newRoute: string[],
+    expectedGeneration?: number,
+  ): Promise<{ newGeneration: number }> {
     return await db.transaction(async (tx) => {
       // Increment the generation counter and capture the new value.
       const genResult = await tx.execute(sql`
@@ -11917,10 +12384,17 @@ export class DatabaseStorage implements IStorage {
         SET route_execution_generation = route_execution_generation + 1,
             updated_at = NOW()
         WHERE id = ${sessionId}
+          ${expectedGeneration === undefined
+            ? sql``
+            : sql`AND route_execution_generation = ${expectedGeneration}`}
         RETURNING route_execution_generation
       `);
       if (!genResult.rows || genResult.rows.length === 0) {
-        throw new Error(`[REGEN] atomicIncrementGenerationAndUpdateRoute: session ${sessionId} not found`);
+        throw new Error(
+          expectedGeneration === undefined
+            ? `[REGEN] atomicIncrementGenerationAndUpdateRoute: session ${sessionId} not found`
+            : `[REGEN] atomicIncrementGenerationAndUpdateRoute: generation fence lost for session ${sessionId}`,
+        );
       }
       // Update the phase route in the same transaction so both commits are atomic.
       await tx.update(sessions)

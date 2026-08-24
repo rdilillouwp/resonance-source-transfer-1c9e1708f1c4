@@ -16,6 +16,9 @@ import {
   computeParallelGroups,
   phasesConflict,
   getPhaseDependency,
+  createDependencyReadyTickets,
+  createPersistedDependencyReadyTickets,
+  matchesPersistedDependencyReadyTicket,
 } from "../../server/lib/runtime/phase-dependency-map";
 import {
   runWithPartialBatchReservation,
@@ -275,6 +278,73 @@ describe("Task #1407 — adaptationSafe annotations drive live user parallelism"
       seen.add(p);
     }));
     expect(seen.size).toBe(route.length);
+  });
+});
+
+describe("dependency-ready tickets", () => {
+  const immutableCognitive = {
+    "cognitive.problemModel": "immutable",
+    "cognitive.hypotheses": "immutable",
+    "cognitive.adversarial": "immutable",
+  } as const;
+
+  it("blocks a consumer while adversarial output remains mutable", () => {
+    const tickets = createDependencyReadyTickets({
+      phaseIds: ["phase_6", "phase_7"],
+      capturedGeneration: 17,
+      cognitiveArtifactStates: { ...immutableCognitive, "cognitive.adversarial": "mutable" },
+    });
+    expect(tickets.find((ticket) => ticket.phaseId === "phase_6")).toMatchObject({
+      ready: false, reason: "mutable_cognitive_read", capturedGeneration: 17,
+    });
+  });
+
+  it("permits the existing audited overlap after cognitive commit", () => {
+    const tickets = createDependencyReadyTickets({
+      phaseIds: ["phase_6", "phase_7"],
+      capturedGeneration: 18,
+      cognitiveArtifactStates: immutableCognitive,
+    });
+    expect(tickets.every((ticket) => ticket.ready)).toBe(true);
+  });
+
+  it("does not issue an overlap ticket for an unknown phase", () => {
+    const [ticket] = createDependencyReadyTickets({
+      phaseIds: ["unproven_phase"],
+      capturedGeneration: 1,
+      cognitiveArtifactStates: {},
+    });
+    expect(ticket).toMatchObject({ ready: false, reason: "unknown_phase" });
+  });
+
+  it("rejects a durable launch ticket tampered in any dependency scope", () => {
+    const [ticket] = createPersistedDependencyReadyTickets({
+      ticketPrefix: "11:4:phase_6,phase_7",
+      generation: 11,
+      attempt: 4,
+      tickets: createDependencyReadyTickets({
+        phaseIds: ["phase_6"],
+        capturedGeneration: 11,
+        cognitiveArtifactStates: {},
+        artifactReceipts: {
+          "cognitive.problemModel": { generation: 11, status: "committed", immutable: true },
+          "cognitive.hypotheses": { generation: 11, status: "committed", immutable: true },
+          "cognitive.adversarial": { generation: 11, status: "committed", immutable: true },
+        },
+      }),
+      groupPhaseIds: ["phase_6"],
+      artifactReceipts: {
+        "cognitive.problemModel": { generation: 11, status: "committed", immutable: true },
+        "cognitive.hypotheses": { generation: 11, status: "committed", immutable: true },
+        "cognitive.adversarial": { generation: 11, status: "committed", immutable: true },
+      },
+    });
+    expect(matchesPersistedDependencyReadyTicket(ticket, ticket)).toBe(true);
+    expect(matchesPersistedDependencyReadyTicket({
+      ...ticket,
+      groupPhaseIds: ["phase_7"],
+      artifacts: { ...ticket.artifacts, "cognitive.adversarial": { generation: 10, status: "committed", immutable: true } },
+    }, ticket)).toBe(false);
   });
 });
 

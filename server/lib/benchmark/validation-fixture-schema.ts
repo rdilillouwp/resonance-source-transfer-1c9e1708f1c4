@@ -263,6 +263,35 @@ export interface InternalRuntimeReport {
   reportSource: "audit_logs_and_snapshot" | "snapshot_only" | "audit_logs_only" | "unavailable";
   /** ISO timestamp when this report was extracted */
   extractedAt: string;
+  /**
+   * Optional timing/provenance receipts.  Old sessions have no such receipts;
+   * consumers must use the explicit legacy/unavailable labels rather than
+   * inferring a duration from audit-log gaps.
+   */
+  timing?: RuntimeTimingReport;
+}
+
+export type RuntimeTimingAvailability = "observed" | "unavailable" | "legacy_not_recorded";
+
+export interface RuntimeTimingDimension {
+  source: "runtime_timing_event" | "legacy_audit";
+  availability: RuntimeTimingAvailability;
+  /** Present only for authoritative bounded observations. */
+  durationMs?: number;
+  eventCount?: number;
+  /** Selected authoritative execution generation, when receipts carry one. */
+  generation?: number;
+}
+
+export interface RuntimeTimingReport {
+  dimensions: Partial<Record<
+    "phase_generation" | "semantic_verification" | "verifier_infrastructure" |
+    "targeted_repair" | "foundation_rerun" | "provider" | "queue" |
+    "retry_backoff" | "cognitive" | "synthesis" | "commit_abort" | "dependency_ready",
+    RuntimeTimingDimension
+  >>;
+  /** Derived only when observed event bounds are available. */
+  criticalPathWallTime: RuntimeTimingDimension;
 }
 
 // ── Judge Calibration ─────────────────────────────────────────────────────────

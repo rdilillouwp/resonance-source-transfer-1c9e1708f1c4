@@ -1048,44 +1048,11 @@ app.use((req, res, next) => {
         console.log(`[RECOVERY] Found ${stuckSessions.length} interrupted session(s) from prior run`);
         for (const s of stuckSessions) {
           if (s.status === "finalizing") {
-            {
-              try {
-                const { runCanonicalPublicationForSession } =
-                  await import("./lib/runtime/terminal-outcome/canonical-publication-decision");
-                const userInput =
-                  ((s as Record<string, unknown>).userInput as string | undefined) ?? "";
-                const { decision, persisted } = await runCanonicalPublicationForSession(storage, s.id, {
-                  userInput,
-                });
-                console.log(`[RECOVERY] Session ${s.id}: CPA-V1 chokepoint persisted publicationState='${decision.publicationState}'`);
-                await storage.createAuditLog({
-                  sessionId: s.id,
-                  action: "session_recovery_finalized",
-                  details: {
-                    previousStatus: "finalizing",
-                    recoveredAt: new Date().toISOString(),
-                    via: "canonical_publication_authority_v1",
-                    publicationState: decision.publicationState,
-                    publicationClass: decision.publicationClass,
-                    canonicalPublicationDecisionId: persisted.canonicalPublicationDecisionId,
-                  },
-                });
-              } catch (cpaErr) {
-                console.error(`[RECOVERY] Session ${s.id}: CPA-V1 finalize failed:`, cpaErr instanceof Error ? cpaErr.message : String(cpaErr));
-                await storage.createAuditLog({
-                  sessionId: s.id,
-                  action: "session_recovery_failed",
-                  details: {
-                    previousStatus: "finalizing",
-                    reason: cpaErr instanceof Error ? cpaErr.message : String(cpaErr),
-                    via: "canonical_publication_authority_v1",
-                    recoveredAt: new Date().toISOString(),
-                    severity: "critical",
-                  },
-                });
-              }
-              continue;
-            }
+            // Interrupted-session recovery only parks and claims interrupted
+            // executions. Finalizing is owned by terminalization; do not rescue,
+            // reclaim, or mutate it from this sweep.
+            console.log(`[RECOVERY] Session ${s.id}: finalizing — excluded from interrupted-session recovery`);
+            continue;
           } else {
             const phaseExecs = await storage.getPhaseExecutions(s.id);
             const passedCount = phaseExecs.filter(pe => pe.status === "passed" || pe.status === "degraded").length;
