@@ -168,7 +168,6 @@ const _inviteCodesRaw =
   getArg("--invite-codes") ??
   getArg("--invite-code") ??
   process.env.BENCHMARK_INVITE_CODES ??
-  process.env.BENCH_INVITE_CODE ??
   "";
 const INVITE_CODES: string[] = _inviteCodesRaw.split(",").map((s) => s.trim()).filter(Boolean);
 const isSmokeMode = args.includes("--smoke");

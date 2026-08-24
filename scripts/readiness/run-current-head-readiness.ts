@@ -286,7 +286,7 @@ let officialBenchmarkReceiptPath: string | null = null;
 let releaseGateStatus: "NOT_RUN" | "PASS" | "FAILED" | "BLOCKED" = "NOT_RUN";
 
 if ((staticPassed || forceLive) && !skipLive) {
-  const inviteCodes = process.env.BENCHMARK_INVITE_CODES?.trim() || process.env.BENCH_INVITE_CODE?.trim();
+  const inviteCodes = process.env.BENCHMARK_INVITE_CODES?.trim();
   const missingBenchmark = ["RESONANCE_ADMIN_EMAIL", "RESONANCE_ADMIN_PASSWORD"]
     .filter((name) => !process.env[name]?.trim());
   if (missingBenchmark.length > 0 || !inviteCodes) {

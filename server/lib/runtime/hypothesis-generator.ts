@@ -1,5 +1,6 @@
 import { callModel } from "./providers";
 import type { ProblemModel } from "./cognitive-model-builder";
+import { COGNITIVE_PROVIDER_PROGRESS_TIMEOUTS } from "./cognitive-timeout-resolver";
 
 export interface Hypothesis {
   id: string;
@@ -124,6 +125,7 @@ export async function generateHypotheses(
     maxTokens: 3000,
     skipInspection: true,
     signal,
+    progressWatchdog: COGNITIVE_PROVIDER_PROGRESS_TIMEOUTS,
   });
 
   // Task #856: capture provider receipt up-front so it survives every

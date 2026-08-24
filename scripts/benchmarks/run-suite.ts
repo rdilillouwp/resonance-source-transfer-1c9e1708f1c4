@@ -252,10 +252,10 @@ async function runFixtureLive(
   fixture: FixtureSpec,
   prompt: string,
 ): Promise<SessionRunOutcome> {
-  const inviteCode = args.inviteCode ?? process.env.BENCH_INVITE_CODE;
+  const inviteCode = args.inviteCode ?? process.env.BENCHMARK_INVITE_CODES?.split(",")[0]?.trim();
   if (!inviteCode) {
     throw new Error(
-      "Live capture requires an invite code. Pass --invite-code <CODE> or set BENCH_INVITE_CODE.",
+      "Live capture requires an invite code. Pass --invite-code <CODE> or set BENCHMARK_INVITE_CODES.",
     );
   }
 
@@ -840,7 +840,7 @@ async function main(): Promise<void> {
   // Task #1433 — pre-flight: validate the invite code has enough uses before
   // starting any fixtures. Skipped in scaffold mode (no live runs are made).
   if (!args.scaffold) {
-    const inviteCode = args.inviteCode ?? process.env.BENCH_INVITE_CODE;
+    const inviteCode = args.inviteCode ?? process.env.BENCHMARK_INVITE_CODES?.split(",")[0]?.trim();
     if (inviteCode) {
       // Count fixtures that will actually consume a use (not skipped/pre-captured).
       let fixturesNeeded = 0;

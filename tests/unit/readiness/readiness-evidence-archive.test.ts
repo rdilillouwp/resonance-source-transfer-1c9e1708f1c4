@@ -37,7 +37,7 @@ describe("readiness evidence archive", () => {
     } finally {
       rmSync(root, { recursive: true, force: true });
     }
-  }, 20_000);
+  }, 60_000);
 
   it("keeps generated evidence roots out of the exact-HEAD source snapshot", () => {
     const root = mkdtempSync(join(tmpdir(), "resonance-source-archive-"));

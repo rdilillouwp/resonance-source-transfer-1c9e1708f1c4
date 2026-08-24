@@ -36,6 +36,7 @@ const ROOT = process.cwd();
 const MIGRATIONS_DIR = join(ROOT, "migrations");
 const SERVER_MIGRATIONS_DIR = join(ROOT, "server", "migrations");
 const JOURNAL = join(MIGRATIONS_DIR, "meta", "_journal.json");
+const SESSIONS_BASELINE_MIGRATION = "0000_ambiguous_nekra.sql";
 const DRIZZLE_CONFIG = join(ROOT, "drizzle.config.ts");
 const REQUIRED_PROMOTED = [
   "0023_fix_blocked_run_tokens.sql",
@@ -305,6 +306,74 @@ function isParseError(msg: string): boolean {
   return /syntax error|unterminated|invalid input syntax/i.test(msg);
 }
 
+async function bootstrapFreshMigrationLedger(client: pg.Client): Promise<void> {
+  // Drizzle creates its receipt ledger before applying numbered migration SQL.
+  // The verifier replays that SQL directly, so it must reproduce the empty
+  // ledger bootstrap without inserting or fabricating any migration hashes.
+  await client.query(`CREATE SCHEMA IF NOT EXISTS "drizzle"`);
+  await client.query(`
+    CREATE TABLE IF NOT EXISTS "drizzle"."__drizzle_migrations" (
+      id SERIAL PRIMARY KEY,
+      hash text NOT NULL,
+      created_at bigint
+    )
+  `);
+  const result = await client.query<{ count: string }>(
+    `SELECT COUNT(*)::text AS count FROM "drizzle"."__drizzle_migrations"`,
+  );
+  if (result.rows[0]?.count !== "0") {
+    throw new Error("fresh-apply migration ledger bootstrap must start empty");
+  }
+  ok("fresh-apply migration ledger bootstrapped empty");
+}
+
+async function bootstrapFreshApplicationPrerequisites(client: pg.Client): Promise<void> {
+  // session_replay was introduced as application schema before migration 0099
+  // began governing its sessions FK. It has no numbered creation migration, so
+  // the direct SQL verifier must create the same empty baseline relation that
+  // Drizzle schema bootstrap provides before 0099 installs its FK policy.
+  // This is deliberately not recorded in the migration ledger.
+  await client.query(`
+    CREATE TABLE IF NOT EXISTS session_replay (
+      session_id integer PRIMARY KEY,
+      input text NOT NULL,
+      route_type text,
+      phase_outputs jsonb NOT NULL,
+      final_state jsonb NOT NULL,
+      terminal_truth_snapshot jsonb NOT NULL,
+      created_at timestamp DEFAULT CURRENT_TIMESTAMP NOT NULL
+    )
+  `);
+  await client.query(`
+    CREATE TABLE IF NOT EXISTS user_reports (
+      id serial PRIMARY KEY,
+      session_id integer,
+      invite_code text,
+      category text NOT NULL,
+      description text,
+      session_status text,
+      phase_index integer,
+      last_error text,
+      page_url text,
+      priority text DEFAULT 'normal' NOT NULL,
+      status text DEFAULT 'open' NOT NULL,
+      admin_note text,
+      resolved_at timestamp,
+      created_at timestamp DEFAULT CURRENT_TIMESTAMP NOT NULL
+    )
+  `);
+  // These two nullable columns are explicitly owned by shared/schema.ts
+  // (migration 0057 documents that they are materialized by schema bootstrap).
+  // Migration 0103 governs their terminal-decision constraints but does not
+  // create them, so the bare SQL fixture must mirror that empty baseline.
+  await client.query(`
+    ALTER TABLE sessions
+      ADD COLUMN IF NOT EXISTS publication_state text,
+      ADD COLUMN IF NOT EXISTS publication_reason_code text
+  `);
+  ok("fresh-apply application prerequisites bootstrapped empty");
+}
+
 async function checkInvariant6_freshApply(files: string[]): Promise<void> {
   const url = process.env.DATABASE_URL;
   if (!url) {
@@ -324,15 +393,21 @@ async function checkInvariant6_freshApply(files: string[]): Promise<void> {
   const tempClient = new Client({ connectionString: tempUrl.toString() });
   try {
     await tempClient.connect();
+    await bootstrapFreshMigrationLedger(tempClient);
     let parseErrors = 0;
     let applyErrors = 0;
     let applied = 0;
+    let applicationPrerequisitesBootstrapped = false;
     for (const f of files) {
       const sql = readFileSync(join(MIGRATIONS_DIR, f), "utf8");
       const stmts = splitStatements(sql);
       try {
         for (const s of stmts) await tempClient.query(s);
         applied++;
+        if (f === SESSIONS_BASELINE_MIGRATION) {
+          await bootstrapFreshApplicationPrerequisites(tempClient);
+          applicationPrerequisitesBootstrapped = true;
+        }
       } catch (err) {
         const msg = (err as Error).message;
         if (isParseError(msg)) {
@@ -344,6 +419,10 @@ async function checkInvariant6_freshApply(files: string[]): Promise<void> {
         }
         break;
       }
+    }
+    if (!applicationPrerequisitesBootstrapped && applyErrors === 0) {
+      fail(`fresh-apply baseline migration missing: ${SESSIONS_BASELINE_MIGRATION}`);
+      applyErrors++;
     }
     ok(
       `fresh-apply: applied=${applied}/${files.length}, parseErrors=${parseErrors}, applyErrors=${applyErrors}`,

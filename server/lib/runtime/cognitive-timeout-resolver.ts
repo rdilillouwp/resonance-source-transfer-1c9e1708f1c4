@@ -4,6 +4,17 @@
 // calls these helpers directly — there is no duplicated inline logic to sync.
 
 /**
+ * Provider-level stalls are bounded separately from the phase-wide cognitive
+ * ceiling. The canonical waterfall treats either timeout as candidate-local
+ * and may advance to another approved provider/model; phase-controller retains
+ * authority over the fixed whole-pipeline ceiling and durable fallback.
+ */
+export const COGNITIVE_PROVIDER_PROGRESS_TIMEOUTS = {
+  firstEventTimeoutMs: 15_000,
+  streamIdleTimeoutMs: 20_000,
+} as const;
+
+/**
  * No-attachment path: step table keyed on userInput char count.
  *
  * The four-layer cognitive pipeline makes 3 sequential LLM calls (problem model

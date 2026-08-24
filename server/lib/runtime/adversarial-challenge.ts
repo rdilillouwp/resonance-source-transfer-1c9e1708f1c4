@@ -1,4 +1,5 @@
 import { callModel } from "./providers";
+import { COGNITIVE_PROVIDER_PROGRESS_TIMEOUTS } from "./cognitive-timeout-resolver";
 import type { Hypothesis, HypothesisGenerationResult } from "./hypothesis-generator";
 import type { ProblemModel } from "./cognitive-model-builder";
 
@@ -201,6 +202,7 @@ export async function runAdversarialChallenge(
     // protocol by reusing one execution as if it were two perspectives.
     noCoalesce: true,
     signal,
+    progressWatchdog: COGNITIVE_PROVIDER_PROGRESS_TIMEOUTS,
   });
 
   // Task #856: aggregate provider receipts across primary + all multi-angle calls.
@@ -572,6 +574,7 @@ async function runMultiAngleAttacks(
     // Task #907 — multi-angle attacks must remain independent samples.
     noCoalesce: true,
     signal,
+    progressWatchdog: COGNITIVE_PROVIDER_PROGRESS_TIMEOUTS,
   });
 
   let parsed: { attacks?: unknown[] };

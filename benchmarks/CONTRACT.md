@@ -89,7 +89,7 @@ npm run benchmark:naturalistic:report -- \
    tsx scripts/benchmarks/run-suite.ts \
      --fixtures benchmarks/fixtures/v1 \
      --output /tmp/candidate-report \
-     --invite-code $BENCH_INVITE_CODE
+     --invite-code "$(printf '%s' "$BENCHMARK_INVITE_CODES" | cut -d, -f1)"
    ```
 2. **Diff against the baseline:**
    ```

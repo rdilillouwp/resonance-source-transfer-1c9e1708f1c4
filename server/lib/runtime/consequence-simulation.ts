@@ -1,4 +1,5 @@
 import { callModel } from "./providers";
+import { COGNITIVE_PROVIDER_PROGRESS_TIMEOUTS } from "./cognitive-timeout-resolver";
 import type { ProblemModel } from "./cognitive-model-builder";
 import type { HypothesisGenerationResult, Hypothesis } from "./hypothesis-generator";
 
@@ -241,6 +242,7 @@ async function simulateForHypothesis(
     maxTokens: 1500,
     skipInspection: true,
     signal,
+    progressWatchdog: COGNITIVE_PROVIDER_PROGRESS_TIMEOUTS,
   });
 
   let parsed: RawConsequenceResponse;
@@ -326,6 +328,7 @@ async function simulateForMetaConclusion(
     maxTokens: 1500,
     skipInspection: true,
     signal,
+    progressWatchdog: COGNITIVE_PROVIDER_PROGRESS_TIMEOUTS,
   });
 
   let parsed: RawConsequenceResponse;

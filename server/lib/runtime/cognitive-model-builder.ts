@@ -1,4 +1,5 @@
 import { callModel } from "./providers";
+import { COGNITIVE_PROVIDER_PROGRESS_TIMEOUTS } from "./cognitive-timeout-resolver";
 
 export interface ProblemModel {
   entities: string[];
@@ -145,6 +146,7 @@ export async function buildProblemModel(userInput: string, signal?: AbortSignal)
     maxTokens: 2000,
     skipInspection: true,
     signal,
+    progressWatchdog: COGNITIVE_PROVIDER_PROGRESS_TIMEOUTS,
   });
 
   let parsed: RawProblemModelResponse;

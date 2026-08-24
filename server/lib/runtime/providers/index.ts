@@ -7,6 +7,10 @@ import { inspectOutgoingPrompt } from "../prompt-inspector";
 import { withConcurrencyThrottle, tryAcquireBatchToken, WorkloadClass, acquireProviderSlot, ProviderCapTimeoutError, QueueAbortError } from "../concurrency-throttle";
 import { computeRequestFingerprint, deriveCredentialScope } from "./request-fingerprint";
 import { coalesceInFlight, type CoalesceOutcome } from "./coalescer";
+import {
+  createProviderAttemptSignal,
+  type ProviderProgressWatchdogConfig,
+} from "./provider-attempt-signal";
 import { OPENAI_DEFAULT_MODEL, OPENAI_REASONING_ESCALATION_MODEL, ANTHROPIC_DEFAULT_MODEL, GEMINI_DEFAULT_MODEL } from "./model-defaults";
 import {
   executeRuntimeModelWaterfall,
@@ -38,6 +42,7 @@ export {
   type KeepAlivePoolMetrics,
 } from "./keepalive-transport";
 export { computeRequestFingerprint, type ProviderRequestFingerprint } from "./request-fingerprint";
+export { type ProviderProgressWatchdogConfig } from "./provider-attempt-signal";
 export {
   getProviderModelPriority,
   getRuntimeProviderPriority,
@@ -445,6 +450,13 @@ export interface ProviderCallOptions {
    */
   onProgress?: (delta: string) => void;
   /**
+   * Optional first-visible-event and stream-idle limits for a single OpenAI
+   * candidate inside the canonical runtime waterfall. These limits abort only
+   * the stalled candidate; the caller signal and phase-wide ceiling remain
+   * authoritative for the overall operation.
+   */
+  progressWatchdog?: ProviderProgressWatchdogConfig;
+  /**
    * Task #1752 — explicit BYOK OpenAI user API key for call sites that
    * always target OpenAI and need to bill the user rather than the operator
    * (e.g. the inter-phase semantic verifier).
@@ -788,57 +800,6 @@ function formatCascadeFailure(attempts: RuntimeModelAttemptTrace[]): string {
   return attempts.map(a => `${a.provider}/${a.model}:${a.outcome}${a.failureKind ? `(${a.failureKind})` : ""}`).join(" -> ");
 }
 
-interface RuntimeAttemptSignal {
-  signal: AbortSignal | undefined;
-  timedOut: () => boolean;
-  dispose: () => void;
-}
-
-function createRuntimeAttemptSignal(
-  parent: AbortSignal | undefined,
-  timeoutMs: number | undefined,
-): RuntimeAttemptSignal {
-  const normalizedTimeout = typeof timeoutMs === "number" && Number.isFinite(timeoutMs)
-    ? Math.max(0, Math.floor(timeoutMs))
-    : 0;
-
-  if (normalizedTimeout === 0) {
-    return { signal: parent, timedOut: () => false, dispose: () => {} };
-  }
-
-  const controller = new AbortController();
-  let didTimeout = false;
-  let timer: ReturnType<typeof setTimeout> | null = null;
-
-  const forwardParentAbort = (): void => {
-    if (!controller.signal.aborted) {
-      controller.abort(parent?.reason ?? new Error("Runtime model cascade cancelled by caller"));
-    }
-  };
-
-  if (parent?.aborted) {
-    forwardParentAbort();
-  } else {
-    parent?.addEventListener("abort", forwardParentAbort, { once: true });
-    timer = setTimeout(() => {
-      didTimeout = true;
-      if (!controller.signal.aborted) {
-        controller.abort(new Error(`Runtime model attempt timed out after ${normalizedTimeout}ms`));
-      }
-    }, normalizedTimeout);
-    timer.unref?.();
-  }
-
-  return {
-    signal: controller.signal,
-    timedOut: () => didTimeout,
-    dispose: () => {
-      if (timer) clearTimeout(timer);
-      parent?.removeEventListener("abort", forwardParentAbort);
-    },
-  };
-}
-
 class RuntimeAttemptTimeoutError extends Error {
   readonly originalError: unknown;
 
@@ -1022,9 +983,13 @@ export async function callModel(options: ProviderCallOptions): Promise<ModelCall
           role,
           options.modelAttemptTimeoutMs,
         );
-        const attemptSignal = createRuntimeAttemptSignal(
+        const progressWatchdog = provider === "openai"
+          ? options.progressWatchdog
+          : undefined;
+        const attemptSignal = createProviderAttemptSignal(
           options.signal,
           attemptTimeoutMs,
+          progressWatchdog,
         );
         try {
           // A generic BYOK key belongs only to the user's selected provider.
@@ -1037,6 +1002,16 @@ export async function callModel(options: ProviderCallOptions): Promise<ModelCall
             providerFallback: false,
             cascadeResolvedModel: true,
             signal: attemptSignal.signal,
+            onProgress: attemptSignal.onProgress
+              ? (delta: string) => {
+                  attemptSignal.onProgress?.(delta);
+                  options.onProgress?.(delta);
+                }
+              : options.onProgress,
+            // A coalesced waiter cannot receive the originator's live deltas.
+            // Provider-progress watchdogs therefore require an independent
+            // execution for each candidate.
+            noCoalesce: options.noCoalesce ?? Boolean(attemptSignal.onProgress ?? options.onProgress),
             userApiKey:
               provider === options.provider && provider !== "openai"
                 ? options.userApiKey
@@ -1054,7 +1029,7 @@ export async function callModel(options: ProviderCallOptions): Promise<ModelCall
         } catch (error: unknown) {
           if (attemptSignal.timedOut()) {
             throw new RuntimeAttemptTimeoutError(
-              attemptTimeoutMs,
+              attemptSignal.timeoutMs() || attemptTimeoutMs,
               error,
             );
           }
