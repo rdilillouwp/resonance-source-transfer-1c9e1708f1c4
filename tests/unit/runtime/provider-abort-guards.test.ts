@@ -9,15 +9,16 @@ const readSource = (relativePath: string): string =>
 describe("provider timeout abort guards", () => {
   it("semantic verifier aborts the provider call instead of racing an orphaned call", () => {
     const source = readSource("server/lib/runtime/semantic-verifier.ts");
-    const helperIndex = source.indexOf("async function runWithAbortTimeout");
-    const callIndex = source.indexOf("runWithAbortTimeout(\n    signal => callModel", helperIndex);
+    const helperIndex = source.indexOf("async function runWithProgressTimeout");
+    const callIndex = source.indexOf("runWithProgressTimeout(\n    (signal, onProgress) => callSemanticVerifierModel", helperIndex);
     const signalIndex = source.indexOf("signal,", callIndex);
-    const raceIndex = source.indexOf("Promise.race", source.indexOf("async function callWithTimeout"));
+    const externalAbortIndex = source.indexOf('externalSignal?.addEventListener("abort"', helperIndex);
 
     expect(helperIndex).toBeGreaterThanOrEqual(0);
     expect(callIndex).toBeGreaterThan(helperIndex);
     expect(signalIndex).toBeGreaterThan(callIndex);
-    expect(raceIndex).toBe(-1);
+    expect(externalAbortIndex).toBeGreaterThan(helperIndex);
+    expect(source).not.toContain("Promise.race");
   });
 
   it("live input analyzer aborts its low-latency provider call on timeout", () => {

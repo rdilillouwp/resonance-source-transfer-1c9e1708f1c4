@@ -21,10 +21,10 @@ describe("phase execution terminal disposition", () => {
   });
 
   it("marks the post-semantic winning attempt canonical explicitly", () => {
-    expect(controllerSource).toContain('semanticResult.verdict,\n            "canonical",');
-    // The patch replaced the positional computeCanonicalStepHash call with
-    // updatePhaseExecution; the generation-fence parameter (_capturedRouteGeneration)
-    // now immediately follows "canonical" to ensure no stale write can succeed.
+    // The durable phase checkpoint records the verifier outcome for the original
+    // artifact. A separately accepted repair has its own receipt and must not
+    // overwrite that historical semantic verdict.
+    expect(controllerSource).toContain('originalSemanticResult.verdict,\n            "canonical",');
     expect(controllerSource).toContain('"canonical",\n            _capturedRouteGeneration,');
   });
 });

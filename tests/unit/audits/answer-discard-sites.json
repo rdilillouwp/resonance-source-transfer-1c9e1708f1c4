@@ -1568,7 +1568,7 @@
     "classification": "canonical-contract-routed",
     "justification": "Task #2322 broadened-detection sweep: same SCREAMING_SNAKE_CASE canned-constant pattern as the phase-gate-hard-withhold site above. It is authorized — authorizeAnswerDiscard('no_viable_candidate', 'phase-controller:synthesis-artifact-gate-withhold', detail) is called a few lines above, immediately before the enclosing patchAdaptiveIntelligence(...) write. (car-02 fix: line drifted 2858->2866; re-verified against current source.) (Task #2384 artifact graph: PC+1 at import, PC+4 at outer-var, PC+5 at synth-capture, PC+15 at held-artifact, PC+13 at foqg-rejected; re-verified against current source.) (Task #2389: line drift applied due to rescue-prohibition + canned-retry insertions; re-verified against current source.) (Task #2396: line drift applied due to budget-feasibility enforcement layer insertions; re-verified context unchanged.) (ec2a821b remediation package: line drifted 3301->3275 due to package file replacements; authorizeAnswerDiscard confirmed within ±40 of new line; context and authority unchanged.) Task #2427 PAR fix: line drifted 3275->3354 due to same Defect 4+3 insertions; re-verified against current source. Task #2427 PAR-delivery-chain fix (session 2): line drift applied due to select_existing_candidate log expansion (+10), phase-gate post-write audit block (+13), and pre-lock barrier (+6) insertions; re-verified context and authority unchanged. Task #2427 session 3: line drifted +32 due to D4 eligibility check expansion (+10 lines at ~1641), candidateId/eligibilityResult rewrite (+5 lines at ~1674), and canonicalPublicationDecisionId audit-log-lookup block replacement (+9 lines at ~1921); authorizeAnswerDiscard window re-verified against current source. (Task #2447: line drifted -34 due to synthesis-boundary IIFE simplification in phase-controller.ts — replaced 51-line inline canonical-selection IIFE with a 16-line collectPhasePassedCandidates(synthLogs, sessionId, emitAudit) call; context and category unchanged, re-verified against current source.) [+1 AdaptiveIntelligenceShape import drift task #2510] [+9/+17/+19 task #2511 phase-gate resolver edits] [+1+1 domainFamily param additions at sites 1+2 task #2511] (Task #2555: lines drifted +1 due to phase-gate authority resolver reorder.) (Task #2913 canonical model waterfall: line drifted to 4026; authorizeAnswerDiscard at 4008 confirmed within ±40 window; context unchanged.)",
     "contexts": [
-      "// Only set isHardWithheld=true when the rejection is caused by something"
+      "finalPublicAnswer: PLAIN_LANGUAGE_WITHHOLD_MESSAGE,"
     ]
   },
   {
@@ -1580,7 +1580,7 @@
     "classification": "canonical-contract-routed",
     "justification": "Task #2763 sweep addition. Line 3977 sets finalPublicAnswer: PLAIN_LANGUAGE_WITHHOLD_MESSAGE inside the spread conditional of patchAdaptiveIntelligence when v2OwnsArtifactGateAI is false (legacy AI field path for the synthesis artifact gate withhold). authorizeAnswerDiscard('no_viable_candidate', 'phase-controller:synthesis-artifact-gate-withhold', ...) is called at line ~3957, immediately before the patchAdaptiveIntelligence write. Distance ~20 lines, within the -40 window. The detection/decision logic (artifact validity gate withhold) is upstream; this call only stamps the discard with a typed, attributable reason per the canonical block-reason contract. (Task #2913 canonical model waterfall: line drifted to 4026; authorizeAnswerDiscard at 4008 confirmed within ±40 window; context unchanged.)",
     "contexts": [
-      "// Only set isHardWithheld=true when the rejection is caused by something"
+      "finalPublicAnswer: PLAIN_LANGUAGE_WITHHOLD_MESSAGE,"
     ]
   },
   {
@@ -1592,7 +1592,7 @@
     "classification": "canonical-contract-routed",
     "justification": "Task #2322 broadened-detection sweep: same SCREAMING_SNAKE_CASE canned-constant pattern as the phase-gate-hard-withhold site above. It is authorized — authorizeAnswerDiscard('no_viable_candidate', 'phase-controller:synthesis-artifact-gate-withhold', detail) is called a few lines above, immediately before the enclosing patchAdaptiveIntelligence(...) write. (car-02 fix: line drifted 2858->2866; re-verified against current source.) (Task #2384 artifact graph: PC+1 at import, PC+4 at outer-var, PC+5 at synth-capture, PC+15 at held-artifact, PC+13 at foqg-rejected; re-verified against current source.) (Task #2389: line drift applied due to rescue-prohibition + canned-retry insertions; re-verified against current source.) (Task #2396: line drift applied due to budget-feasibility enforcement layer insertions; re-verified context unchanged.) (ec2a821b remediation package: line drifted 3301->3275 due to package file replacements; authorizeAnswerDiscard confirmed within ±40 of new line; context and authority unchanged.) Task #2427 PAR fix: line drifted 3275->3354 due to same Defect 4+3 insertions; re-verified against current source. Task #2427 PAR-delivery-chain fix (session 2): line drift applied due to select_existing_candidate log expansion (+10), phase-gate post-write audit block (+13), and pre-lock barrier (+6) insertions; re-verified context and authority unchanged. Task #2427 session 3: line drifted +32 due to D4 eligibility check expansion (+10 lines at ~1641), candidateId/eligibilityResult rewrite (+5 lines at ~1674), and canonicalPublicationDecisionId audit-log-lookup block replacement (+9 lines at ~1921); authorizeAnswerDiscard window re-verified against current source. (Task #2447: line drifted -34 due to synthesis-boundary IIFE simplification in phase-controller.ts — replaced 51-line inline canonical-selection IIFE with a 16-line collectPhasePassedCandidates(synthLogs, sessionId, emitAudit) call; context and category unchanged, re-verified against current source.) [+1 AdaptiveIntelligenceShape import drift task #2510] [+9/+17/+19 task #2511 phase-gate resolver edits] [+1+1 domainFamily param additions at sites 1+2 task #2511] (Task #2555: lines drifted +1 due to phase-gate authority resolver reorder.) (Task #2913 canonical model waterfall: line drifted to 4026; authorizeAnswerDiscard at 4008 confirmed within ±40 window; context unchanged.)",
     "contexts": [
-      "// Only set isHardWithheld=true when the rejection is caused by something"
+      "finalPublicAnswer: PLAIN_LANGUAGE_WITHHOLD_MESSAGE,"
     ]
   },
   {
@@ -1720,7 +1720,7 @@
     "classification": "not-applicable",
     "justification": "Reads the already-resolved synthesizedOutput field through a type-narrowing ternary to feed shouldEnforceEmergencySynthesisContract(); it does not assign null to synthesizedOutput itself, only passes a null-default into an inspection function. Same typed-passthrough shape already accepted for the _emergencyContractExistingSynthOut site in phase-controller.ts and the routes.ts passthrough sites. (ec2a821b remediation package: new code path introduced by package file replacement; reviewed against source.) Task #2427 PAR fix: line drifted 5761->5840 due to Defect 4+3 insertions; re-verified against current source. Task #2427 PAR-delivery-chain fix (session 2): line drift applied due to select_existing_candidate log expansion (+10), phase-gate post-write audit block (+13), and pre-lock barrier (+6) insertions; re-verified context and authority unchanged. Task #2427 session 3: line drifted +32 due to D4 eligibility check expansion (+10 lines at ~1641), candidateId/eligibilityResult rewrite (+5 lines at ~1674), and canonicalPublicationDecisionId audit-log-lookup block replacement (+9 lines at ~1921); authorizeAnswerDiscard window re-verified against current source. (Task #2447: line drifted -34 due to synthesis-boundary IIFE simplification in phase-controller.ts — replaced 51-line inline canonical-selection IIFE with a 16-line collectPhasePassedCandidates(synthLogs, sessionId, emitAudit) call; context and category unchanged, re-verified against current source.) [+1 AdaptiveIntelligenceShape import drift task #2510] [+9/+17/+19 task #2511 phase-gate resolver edits] [+1+1 domainFamily param additions at sites 1+2 task #2511] (Task #2555: lines drifted +1 due to phase-gate authority resolver reorder.)",
     "contexts": [
-      ""
+      "let reconciliationMode: string;"
     ]
   },
   {
@@ -1984,7 +1984,7 @@
     "justification": "Task #2240 rebase sweep. Lines 6742-6743 are inside the argument object passed to resolveFinalPublicAnswer({sessionId, synthesizedOutput: null, publicDecisionOutput: null, ...}). These nulls communicate honest absence to the resolver; the resolver makes the final publication decision. Drifted from 6737/6738. [+1 AdaptiveIntelligenceShape import drift task #2510] [+9/+17/+19 task #2511 phase-gate resolver edits] [+1+1 domainFamily param additions at sites 1+2 task #2511] (Task #2555: lines drifted +1 due to phase-gate authority resolver reorder.)",
     "contexts": [
       ".trim();",
-      ""
+      "}"
     ]
   },
   {
@@ -2184,7 +2184,7 @@
     "classification": "canonical-contract-routed",
     "justification": "Fixed in this task. Unlike the honest-absence sites folded into the entry above, this branch discards a candidate that DID exist (currentPublicDecisionOutput, read earlier in the same block) by force-setting publicDecisionOutput: '' so the delivery gate fails naturally. Before this fix that wipe was unilateral, out-of-band from shared/truth-integrity.ts. authorizeAnswerDiscard('no_viable_candidate', 'phase-controller:ades-public-hard-fail', detail) is now called immediately before the patchAdaptiveIntelligence(...) that performs the wipe, so ADES is no longer an independent discard authority. (Line drifted from 5279 to 5301 due to the six authorizeAnswerDiscard insertions this task added earlier in the file.) (car-02 fix: line drifted 5301->5309; re-verified against current source.) (Task #2376: lines drifted [5311]->[5313] due to executionPlan param insertions; re-verified against current source.) (Task #2378 emotional context baseline: line drift applied — FAS+86 after line 4073, PC+32 after line 3841; re-verified context unchanged.) (Task #2384 artifact graph: PC+1 at import, PC+4 at outer-var, PC+5 at synth-capture, PC+15 at held-artifact, PC+13 at foqg-rejected; re-verified against current source.) (Task #2389: line drift applied due to rescue-prohibition + canned-retry insertions; re-verified against current source.) Task #2390: line drift applied due to natural-public-renderer wiring insertions; re-verified against current source. Task #2390 re-wire: renderer moved into FAS; PC block -23 lines, FAS import +1 line. Task #2391 QGE artifact consumption gates: FAS +8 (deliveryEligible JSDoc+field+1 qgeObBlock var), PC +27 (primary gate +14, retry gate +13); re-verified against current source. Task #2393 coverage gate: +185-line insertion at 4284; re-verified against current source. Task #2393 QGE+comment: +69 additional shift; re-verified against current source; +9 correction to exact shift. (Task #2396: line drift applied due to budget-feasibility enforcement layer insertions; re-verified context unchanged.) (Task #2399 CPA-V1 cutover: line drifted due to +2 ADES-bypass comment insertion in phase-controller.ts and +1 OCG-bypass comment insertion in persist-terminal-outcome.ts; context and category unchanged; re-verified against current source.) Task #2427 PAR fix: line drifted 6352->6405 due to Defect 4+3 insertions; re-verified against current source. (Note: two ADES entries now both record 6405 — this is intentional, both track the same site.) Task #2427 PAR-delivery-chain fix (session 2): line drift applied due to select_existing_candidate log expansion (+10), phase-gate post-write audit block (+13), and pre-lock barrier (+6) insertions; re-verified context and authority unchanged. Task #2427 session 3: line drifted +32 due to D4 eligibility check expansion (+10 lines at ~1641), candidateId/eligibilityResult rewrite (+5 lines at ~1674), and canonicalPublicationDecisionId audit-log-lookup block replacement (+9 lines at ~1921); authorizeAnswerDiscard window re-verified against current source. (Task #2447: line drifted -34 due to synthesis-boundary IIFE simplification in phase-controller.ts — replaced 51-line inline canonical-selection IIFE with a 16-line collectPhasePassedCandidates(synthLogs, sessionId, emitAudit) call; context and category unchanged, re-verified against current source.) [+1 AdaptiveIntelligenceShape import drift task #2510] [+9/+17/+19 task #2511 phase-gate resolver edits] [+1+1 domainFamily param additions at sites 1+2 task #2511] (Task #2555: lines drifted +1 due to phase-gate authority resolver reorder.) (Task #2763: line drift; re-verified against current source — authorizeAnswerDiscard within window.) (Task #2763: line drift pass 2; re-verified against current source.)",
     "contexts": [
-      "// returns NO_DECISION_OBJECT (an allowed strict bypass); with a"
+      "publicDecisionOutput: \"\","
     ]
   },
   {
@@ -2196,7 +2196,7 @@
     "classification": "canonical-contract-routed",
     "justification": "ec2a821b remediation package drift: same site as the existing ADES hard-fail entry at old line, line drifted due to package file replacement. authorizeAnswerDiscard('no_viable_candidate', 'phase-controller:ades-public-hard-fail', ...) is called at line ~6320, immediately before the patchAdaptiveIntelligence write that performs the wipe. Distance ≈6 lines, within ±40. Context and authority unchanged — ADES enforcement already decided that currentPublicDecisionOutput failed validity checks; the authorizeAnswerDiscard call stamps this discard with a typed, attributable reason so ADES is not an out-of-band authority independent of shared/truth-integrity.ts. Task #2427 PAR fix: line drifted 6326->6405 due to Defect 4+3 insertions; re-verified against current source. Task #2427 PAR-delivery-chain fix (session 2): line drift applied due to select_existing_candidate log expansion (+10), phase-gate post-write audit block (+13), and pre-lock barrier (+6) insertions; re-verified context and authority unchanged. Task #2427 session 3: line drifted +32 due to D4 eligibility check expansion (+10 lines at ~1641), candidateId/eligibilityResult rewrite (+5 lines at ~1674), and canonicalPublicationDecisionId audit-log-lookup block replacement (+9 lines at ~1921); authorizeAnswerDiscard window re-verified against current source. (Task #2447: line drifted -34 due to synthesis-boundary IIFE simplification in phase-controller.ts — replaced 51-line inline canonical-selection IIFE with a 16-line collectPhasePassedCandidates(synthLogs, sessionId, emitAudit) call; context and category unchanged, re-verified against current source.) [+1 AdaptiveIntelligenceShape import drift task #2510] [+9/+17/+19 task #2511 phase-gate resolver edits] [+1+1 domainFamily param additions at sites 1+2 task #2511] (Task #2555: lines drifted +1 due to phase-gate authority resolver reorder.) (Task #2763: line drift; re-verified against current source — authorizeAnswerDiscard within window.)",
     "contexts": [
-      "// returns NO_DECISION_OBJECT (an allowed strict bypass); with a"
+      "publicDecisionOutput: \"\","
     ]
   },
   {
@@ -2208,7 +2208,7 @@
     "classification": "canonical-contract-routed",
     "justification": "Task #2240 rebase sweep. authorizeAnswerDiscard('no_viable_candidate', 'phase-controller:ades-public-hard-fail') at 6773; publicDecisionOutput:'' at 6779. Window [6739,6784] covers 6773 ✓. Drifted from 6774. [+1 AdaptiveIntelligenceShape import drift task #2510] [+9/+17/+19 task #2511 phase-gate resolver edits] [+1+1 domainFamily param additions at sites 1+2 task #2511] (Task #2555: lines drifted +1 due to phase-gate authority resolver reorder.) (Task #2763: line drift; re-verified against current source — authorizeAnswerDiscard within window.)",
     "contexts": [
-      "// returns NO_DECISION_OBJECT (an allowed strict bypass); with a"
+      "publicDecisionOutput: \"\","
     ]
   },
   {
@@ -2220,7 +2220,7 @@
     "classification": "canonical-contract-routed",
     "justification": "Task #2763 sweep addition. Line 7282 sets publicDecisionOutput: '' immediately after an authorizeAnswerDiscard('no_viable_candidate', 'phase-controller:ades-public-hard-fail', ...) call at lines ~7276-7281. The authorizeAnswerDiscard stamps the discard with a typed block-reason before the field is cleared. This satisfies the canonical block-reason contract.",
     "contexts": [
-      "// returns NO_DECISION_OBJECT (an allowed strict bypass); with a"
+      "publicDecisionOutput: \"\","
     ]
   },
   {
@@ -2232,7 +2232,7 @@
     "classification": "canonical-contract-routed",
     "justification": "Fixed in this task. Unlike the honest-absence sites folded into the entry above, this branch discards a candidate that DID exist (currentPublicDecisionOutput, read earlier in the same block) by force-setting publicDecisionOutput: '' so the delivery gate fails naturally. Before this fix that wipe was unilateral, out-of-band from shared/truth-integrity.ts. authorizeAnswerDiscard('no_viable_candidate', 'phase-controller:ades-public-hard-fail', detail) is now called immediately before the patchAdaptiveIntelligence(...) that performs the wipe, so ADES is no longer an independent discard authority. (Line drifted from 5279 to 5301 due to the six authorizeAnswerDiscard insertions this task added earlier in the file.) (car-02 fix: line drifted 5301->5309; re-verified against current source.) (Task #2376: lines drifted [5311]->[5313] due to executionPlan param insertions; re-verified against current source.) (Task #2378 emotional context baseline: line drift applied — FAS+86 after line 4073, PC+32 after line 3841; re-verified context unchanged.) (Task #2384 artifact graph: PC+1 at import, PC+4 at outer-var, PC+5 at synth-capture, PC+15 at held-artifact, PC+13 at foqg-rejected; re-verified against current source.) (Task #2389: line drift applied due to rescue-prohibition + canned-retry insertions; re-verified against current source.) Task #2390: line drift applied due to natural-public-renderer wiring insertions; re-verified against current source. Task #2390 re-wire: renderer moved into FAS; PC block -23 lines, FAS import +1 line. Task #2391 QGE artifact consumption gates: FAS +8 (deliveryEligible JSDoc+field+1 qgeObBlock var), PC +27 (primary gate +14, retry gate +13); re-verified against current source. Task #2393 coverage gate: +185-line insertion at 4284; re-verified against current source. Task #2393 QGE+comment: +69 additional shift; re-verified against current source; +9 correction to exact shift. (Task #2396: line drift applied due to budget-feasibility enforcement layer insertions; re-verified context unchanged.) (Task #2399 CPA-V1 cutover: line drifted due to +2 ADES-bypass comment insertion in phase-controller.ts and +1 OCG-bypass comment insertion in persist-terminal-outcome.ts; context and category unchanged; re-verified against current source.) Task #2427 PAR fix: line drifted 6352->6405 due to Defect 4+3 insertions; re-verified against current source. (Note: two ADES entries now both record 6405 — this is intentional, both track the same site.) Task #2427 PAR-delivery-chain fix (session 2): line drift applied due to select_existing_candidate log expansion (+10), phase-gate post-write audit block (+13), and pre-lock barrier (+6) insertions; re-verified context and authority unchanged. Task #2427 session 3: line drifted +32 due to D4 eligibility check expansion (+10 lines at ~1641), candidateId/eligibilityResult rewrite (+5 lines at ~1674), and canonicalPublicationDecisionId audit-log-lookup block replacement (+9 lines at ~1921); authorizeAnswerDiscard window re-verified against current source. (Task #2447: line drifted -34 due to synthesis-boundary IIFE simplification in phase-controller.ts — replaced 51-line inline canonical-selection IIFE with a 16-line collectPhasePassedCandidates(synthLogs, sessionId, emitAudit) call; context and category unchanged, re-verified against current source.) [+1 AdaptiveIntelligenceShape import drift task #2510] [+9/+17/+19 task #2511 phase-gate resolver edits] [+1+1 domainFamily param additions at sites 1+2 task #2511] (Task #2555: lines drifted +1 due to phase-gate authority resolver reorder.)",
     "contexts": [
-      "// returns NO_DECISION_OBJECT (an allowed strict bypass); with a"
+      "publicDecisionOutput: \"\","
     ]
   },
   {
@@ -2244,7 +2244,7 @@
     "classification": "canonical-contract-routed",
     "justification": "ec2a821b remediation package drift: same site as the existing ADES hard-fail entry at old line, line drifted due to package file replacement. authorizeAnswerDiscard('no_viable_candidate', 'phase-controller:ades-public-hard-fail', ...) is called at line ~6320, immediately before the patchAdaptiveIntelligence write that performs the wipe. Distance ≈6 lines, within ±40. Context and authority unchanged — ADES enforcement already decided that currentPublicDecisionOutput failed validity checks; the authorizeAnswerDiscard call stamps this discard with a typed, attributable reason so ADES is not an out-of-band authority independent of shared/truth-integrity.ts. Task #2427 PAR fix: line drifted 6326->6405 due to Defect 4+3 insertions; re-verified against current source. Task #2427 PAR-delivery-chain fix (session 2): line drift applied due to select_existing_candidate log expansion (+10), phase-gate post-write audit block (+13), and pre-lock barrier (+6) insertions; re-verified context and authority unchanged. Task #2427 session 3: line drifted +32 due to D4 eligibility check expansion (+10 lines at ~1641), candidateId/eligibilityResult rewrite (+5 lines at ~1674), and canonicalPublicationDecisionId audit-log-lookup block replacement (+9 lines at ~1921); authorizeAnswerDiscard window re-verified against current source. (Task #2447: line drifted -34 due to synthesis-boundary IIFE simplification in phase-controller.ts — replaced 51-line inline canonical-selection IIFE with a 16-line collectPhasePassedCandidates(synthLogs, sessionId, emitAudit) call; context and category unchanged, re-verified against current source.) [+1 AdaptiveIntelligenceShape import drift task #2510] [+9/+17/+19 task #2511 phase-gate resolver edits] [+1+1 domainFamily param additions at sites 1+2 task #2511] (Task #2555: lines drifted +1 due to phase-gate authority resolver reorder.)",
     "contexts": [
-      "// returns NO_DECISION_OBJECT (an allowed strict bypass); with a"
+      "publicDecisionOutput: \"\","
     ]
   },
   {
@@ -2256,7 +2256,7 @@
     "classification": "canonical-contract-routed",
     "justification": "Task #2240 rebase sweep. authorizeAnswerDiscard('no_viable_candidate', 'phase-controller:ades-public-hard-fail') at 6773; publicDecisionOutput:'' at 6779. Window [6739,6784] covers 6773 ✓. Drifted from 6774. [+1 AdaptiveIntelligenceShape import drift task #2510] [+9/+17/+19 task #2511 phase-gate resolver edits] [+1+1 domainFamily param additions at sites 1+2 task #2511] (Task #2555: lines drifted +1 due to phase-gate authority resolver reorder.)",
     "contexts": [
-      "// returns NO_DECISION_OBJECT (an allowed strict bypass); with a"
+      "publicDecisionOutput: \"\","
     ]
   },
   {
@@ -2268,7 +2268,7 @@
     "classification": "canonical-contract-routed",
     "justification": "Task #2913 canonical model waterfall: authorizeAnswerDiscard('no_viable_candidate', 'phase-controller:ades-public-hard-fail', detail) is called at line 7578, immediately before the patchAdaptiveIntelligence write at 7583. The authorizeAnswerDiscard is within ±40 lines of the discard site.",
     "contexts": [
-      "// returns NO_DECISION_OBJECT (an allowed strict bypass); with a"
+      "publicDecisionOutput: \"\","
     ]
   },
   {
@@ -2844,7 +2844,7 @@
     "classification": "canonical-contract-routed",
     "justification": "publicDecisionOutput: LOCKED_FAILURE_RESPONSE at line 10836 is preceded by authorizeAnswerDiscard('no_viable_candidate', 'phase-controller:terminal-convergence-strict-serializer-failed', ...) at line 10830 (6 lines earlier, within the ±40 window). This is the terminal-convergence branch that fires when the strict serializer fails. The discard is formally authorized. Introduced by incoming task merge (+24 shift from task #2846 applied). Verified against current source.",
     "contexts": [
-      "terminalStateResolution: resolution,"
+      "publicDecisionOutput: LOCKED_FAILURE_RESPONSE,"
     ]
   },
   {
@@ -2857,7 +2857,7 @@
     "justification": "Task #2322 broadened-detection sweep (SCREAMING_SNAKE_CASE canned-constant pattern). Fixed in this task: authorizeAnswerDiscard('no_viable_candidate', 'phase-controller:terminal-convergence-no-public-output', detail) is now called immediately before the patchAdaptiveIntelligence(...) write that performs this substitution. (car-02 fix: line drifted 8317->8317; re-verified against current source.) (Task #2369: line drifted 8318->8323; re-verified against current source.) (Task #2376: lines drifted [8325]->[8332] due to executionPlan param insertions; re-verified against current source.) (Task #2378 emotional context baseline: line drift applied — FAS+86 after line 4073, PC+32 after line 3841; re-verified context unchanged.) (Task #2384 artifact graph: PC+1 at import, PC+4 at outer-var, PC+5 at synth-capture, PC+15 at held-artifact, PC+13 at foqg-rejected; re-verified against current source.) (Task #2389: line drift applied due to rescue-prohibition + canned-retry insertions; re-verified against current source.) Task #2390: line drift applied due to natural-public-renderer wiring insertions; re-verified against current source. Task #2390 re-wire: renderer moved into FAS; PC block -23 lines, FAS import +1 line. Task #2391 QGE artifact consumption gates: FAS +8 (deliveryEligible JSDoc+field+1 qgeObBlock var), PC +27 (primary gate +14, retry gate +13); re-verified against current source. Task #2393 coverage gate: +185-line insertion at 4284; re-verified against current source. Task #2393 QGE+comment: +69 additional shift; re-verified against current source; +9 correction to exact shift. (Task #2396: line drift applied due to budget-feasibility enforcement layer insertions; re-verified context unchanged.) (Task #2399 CPA-V1 cutover: line drifted due to +2 ADES-bypass comment insertion in phase-controller.ts and +1 OCG-bypass comment insertion in persist-terminal-outcome.ts; context and category unchanged; re-verified against current source.) Task #2427 PAR fix: line drifted to 9532 (authorizeAnswerDiscard at 9526, within +/-40 window); re-verified against current source. Task #2427 PAR-delivery-chain fix (session 2): line drift applied due to select_existing_candidate log expansion (+10), phase-gate post-write audit block (+13), and pre-lock barrier (+6) insertions; re-verified context and authority unchanged. Task #2427 session 3: line drifted +32 due to D4 eligibility check expansion (+10 lines at ~1641), candidateId/eligibilityResult rewrite (+5 lines at ~1674), and canonicalPublicationDecisionId audit-log-lookup expansion (+10 lines at ~1921), plus CPD log block replacement (+9 lines at ~1934); authorizeAnswerDiscard window re-verified against current source. (Task #2447: line drifted -34 due to synthesis-boundary IIFE simplification in phase-controller.ts — replaced 51-line inline canonical-selection IIFE with a 16-line collectPhasePassedCandidates(synthLogs, sessionId, emitAudit) call; context and category unchanged, re-verified against current source.) [+1 AdaptiveIntelligenceShape import drift task #2510] [+9/+17/+19 task #2511 phase-gate resolver edits] [+1+1 domainFamily param additions at sites 1+2 task #2511] (Task #2546/merged-task drift: line numbers updated to reflect merged-task phase-controller.ts restructuring.) (Task #2555: lines drifted +1 due to phase-gate authority resolver moved above selectHardGateRecoveryCandidateWithSource call.) (Task #2763: line drift; re-verified against current source — authorizeAnswerDiscard within window.)",
     "note": "Task #2384 CR2 drift +17: planId-var+3, synth-capture+4, held-persist+5, foqg-persist+5.",
     "contexts": [
-      "const { serializePublicDecisionOutput } = await import(\"./decision-serializers\");"
+      "publicDecisionOutput: LOCKED_FAILURE_RESPONSE,"
     ]
   },
   {
@@ -2870,7 +2870,7 @@
     "justification": "Task #2322 broadened-detection sweep (SCREAMING_SNAKE_CASE canned-constant pattern). Fixed in this task: authorizeAnswerDiscard('no_viable_candidate', 'phase-controller:terminal-convergence-no-public-output', detail) is now called immediately before the patchAdaptiveIntelligence(...) write that performs this substitution. (car-02 fix: line drifted 8317->8317; re-verified against current source.) (Task #2369: line drifted 8318->8323; re-verified against current source.) (Task #2376: lines drifted [8325]->[8332] due to executionPlan param insertions; re-verified against current source.) (Task #2378 emotional context baseline: line drift applied — FAS+86 after line 4073, PC+32 after line 3841; re-verified context unchanged.) (Task #2384 artifact graph: PC+1 at import, PC+4 at outer-var, PC+5 at synth-capture, PC+15 at held-artifact, PC+13 at foqg-rejected; re-verified against current source.) (Task #2389: line drift applied due to rescue-prohibition + canned-retry insertions; re-verified against current source.) Task #2390: line drift applied due to natural-public-renderer wiring insertions; re-verified against current source. Task #2390 re-wire: renderer moved into FAS; PC block -23 lines, FAS import +1 line. Task #2391 QGE artifact consumption gates: FAS +8 (deliveryEligible JSDoc+field+1 qgeObBlock var), PC +27 (primary gate +14, retry gate +13); re-verified against current source. Task #2393 coverage gate: +185-line insertion at 4284; re-verified against current source. Task #2393 QGE+comment: +69 additional shift; re-verified against current source; +9 correction to exact shift. (Task #2396: line drift applied due to budget-feasibility enforcement layer insertions; re-verified context unchanged.) (Task #2399 CPA-V1 cutover: line drifted due to +2 ADES-bypass comment insertion in phase-controller.ts and +1 OCG-bypass comment insertion in persist-terminal-outcome.ts; context and category unchanged; re-verified against current source.) Task #2427 PAR fix: line drifted to 9532 (authorizeAnswerDiscard at 9526, within +/-40 window); re-verified against current source. Task #2427 PAR-delivery-chain fix (session 2): line drift applied due to select_existing_candidate log expansion (+10), phase-gate post-write audit block (+13), and pre-lock barrier (+6) insertions; re-verified context and authority unchanged. Task #2427 session 3: line drifted +32 due to D4 eligibility check expansion (+10 lines at ~1641), candidateId/eligibilityResult rewrite (+5 lines at ~1674), and canonicalPublicationDecisionId audit-log-lookup expansion (+10 lines at ~1921), plus CPD log block replacement (+9 lines at ~1934); authorizeAnswerDiscard window re-verified against current source. (Task #2447: line drifted -34 due to synthesis-boundary IIFE simplification in phase-controller.ts — replaced 51-line inline canonical-selection IIFE with a 16-line collectPhasePassedCandidates(synthLogs, sessionId, emitAudit) call; context and category unchanged, re-verified against current source.) [+1 AdaptiveIntelligenceShape import drift task #2510] [+9/+17/+19 task #2511 phase-gate resolver edits] [+1+1 domainFamily param additions at sites 1+2 task #2511] (Task #2546/merged-task drift: line numbers updated to reflect merged-task phase-controller.ts restructuring.) (Task #2555: lines drifted +1 due to phase-gate authority resolver moved above selectHardGateRecoveryCandidateWithSource call.)",
     "note": "Task #2384 CR2 drift +17: planId-var+3, synth-capture+4, held-persist+5, foqg-persist+5.",
     "contexts": [
-      "const { serializePublicDecisionOutput } = await import(\"./decision-serializers\");"
+      "publicDecisionOutput: LOCKED_FAILURE_RESPONSE,"
     ]
   },
   {
@@ -2882,7 +2882,7 @@
     "classification": "canonical-contract-routed",
     "justification": "ec2a821b remediation package drift: same site as the existing terminal-convergence-no-public-output entry, line drifted. authorizeAnswerDiscard('no_viable_candidate', 'phase-controller:terminal-convergence-no-public-output', ...) is called at line ~9410, immediately before the patchAdaptiveIntelligence write. Distance ≈6 lines, within ±40. Context unchanged. (Receipt-write insertions +4 lines at ~9063-9072 in phase-controller.ts; line drifted accordingly; context unchanged.) Task #2427 PAR fix: line drifted to 9510 (authorizeAnswerDiscard at 9504, within +/-40 window); re-verified against current source. Task #2427 PAR-delivery-chain fix (session 2): line drift applied due to select_existing_candidate log expansion (+10), phase-gate post-write audit block (+13), and pre-lock barrier (+6) insertions; re-verified context and authority unchanged. Task #2427 session 3: line drifted +32 due to D4 eligibility check expansion (+10 lines at ~1641), candidateId/eligibilityResult rewrite (+5 lines at ~1674), and canonicalPublicationDecisionId audit-log-lookup expansion (+10 lines at ~1921), plus CPD log block replacement (+9 lines at ~1934); authorizeAnswerDiscard window re-verified against current source. (Task #2447: line drifted -34 due to synthesis-boundary IIFE simplification in phase-controller.ts — replaced 51-line inline canonical-selection IIFE with a 16-line collectPhasePassedCandidates(synthLogs, sessionId, emitAudit) call; context and category unchanged, re-verified against current source.) [+1 AdaptiveIntelligenceShape import drift task #2510] [+9/+17/+19 task #2511 phase-gate resolver edits] [+1+1 domainFamily param additions at sites 1+2 task #2511] (Task #2546/merged-task drift: line numbers updated to reflect merged-task phase-controller.ts restructuring.) (Task #2555: lines drifted +1 due to phase-gate authority resolver moved above selectHardGateRecoveryCandidateWithSource call.)",
     "contexts": [
-      "const { serializePublicDecisionOutput } = await import(\"./decision-serializers\");"
+      "publicDecisionOutput: LOCKED_FAILURE_RESPONSE,"
     ]
   },
   {
@@ -2894,7 +2894,7 @@
     "classification": "canonical-contract-routed",
     "justification": "ec2a821b remediation package drift: same site as the existing terminal-convergence-no-public-output entry, line drifted. authorizeAnswerDiscard('no_viable_candidate', 'phase-controller:terminal-convergence-no-public-output', ...) is called at line ~9410, immediately before the patchAdaptiveIntelligence write. Distance ≈6 lines, within ±40. Context unchanged. (Receipt-write insertions +4 lines at ~9063-9072 in phase-controller.ts; line drifted accordingly; context unchanged.) (Receipt-write advisory-recovery +11-line insertion at PC:9204: line drifted 9420->9431; context and category unchanged.) Task #2427 PAR fix: line drifted 9431->9510 due to Defect 4+3 insertions; re-verified against current source. Task #2427 PAR-delivery-chain fix (session 2): line drift applied due to select_existing_candidate log expansion (+10), phase-gate post-write audit block (+13), and pre-lock barrier (+6) insertions; re-verified context and authority unchanged. Task #2427 session 3: line drifted +32 due to D4 eligibility check expansion (+10 lines at ~1641), candidateId/eligibilityResult rewrite (+5 lines at ~1674), and canonicalPublicationDecisionId audit-log-lookup expansion (+10 lines at ~1921), plus CPD log block replacement (+9 lines at ~1934); authorizeAnswerDiscard window re-verified against current source. (Task #2447: line drifted -34 due to synthesis-boundary IIFE simplification in phase-controller.ts — replaced 51-line inline canonical-selection IIFE with a 16-line collectPhasePassedCandidates(synthLogs, sessionId, emitAudit) call; context and category unchanged, re-verified against current source.) [+1 AdaptiveIntelligenceShape import drift task #2510] [+9/+17/+19 task #2511 phase-gate resolver edits] [+1+1 domainFamily param additions at sites 1+2 task #2511] (Task #2546/merged-task drift: line numbers updated to reflect merged-task phase-controller.ts restructuring.) (Task #2555: lines drifted +1 due to phase-gate authority resolver moved above selectHardGateRecoveryCandidateWithSource call.)",
     "contexts": [
-      "const { serializePublicDecisionOutput } = await import(\"./decision-serializers\");"
+      "publicDecisionOutput: LOCKED_FAILURE_RESPONSE,"
     ]
   },
   {
@@ -2906,7 +2906,7 @@
     "classification": "canonical-contract-routed",
     "justification": "Task #2240 rebase sweep. authorizeAnswerDiscard at 9915; publicDecisionOutput: LOCKED_FAILURE_RESPONSE at 9921. Window [9881,9926] covers 9915 ✓. Drifted from 9912. [+1 AdaptiveIntelligenceShape import drift task #2510] [+9/+17/+19 task #2511 phase-gate resolver edits] [+1+1 domainFamily param additions at sites 1+2 task #2511] (Task #2546/merged-task drift: line numbers updated to reflect merged-task phase-controller.ts restructuring.) (Task #2555: lines drifted +1 due to phase-gate authority resolver moved above selectHardGateRecoveryCandidateWithSource call.)",
     "contexts": [
-      "const { serializePublicDecisionOutput } = await import(\"./decision-serializers\");"
+      "publicDecisionOutput: LOCKED_FAILURE_RESPONSE,"
     ]
   },
   {
@@ -2918,7 +2918,7 @@
     "classification": "canonical-contract-routed",
     "justification": "publicDecisionOutput: LOCKED_FAILURE_RESPONSE at line 10777 is preceded by authorizeAnswerDiscard('no_viable_candidate', 'phase-controller:terminal-convergence-no-public-output', ...) approximately 6 lines earlier (within the ±40 window). This is the terminal-convergence branch that fires when no public output survived synthesis and the strict serializer also failed. The discard is formally authorized before the write. Introduced by incoming task merge (+24 shift from task #2846 applied). Verified against current source.",
     "contexts": [
-      "const { serializePublicDecisionOutput } = await import(\"./decision-serializers\");"
+      "publicDecisionOutput: LOCKED_FAILURE_RESPONSE,"
     ]
   },
   {
@@ -3278,9 +3278,9 @@
     "classification": "not-applicable",
     "justification": "standardOutput: null and protocolOutput: null at lines 10806-10807 are fields in a literal object passed to writeCanonicalTerminalStatus in the budget-insufficient-for-route withheld path. These null fields are metadata about an already-decided withheld session, not a write that discards a synthesized answer. The withhold decision itself is made upstream. No authorizeAnswerDiscard warranted here.",
     "contexts": [
-      "",
+      "strictSerializationResult: strictResult,",
       "terminalState: finalTerminalState,",
-      ""
+      "}"
     ]
   },
   {
@@ -3293,7 +3293,7 @@
     "classification": "not-applicable",
     "justification": "standardOutput: null and protocolOutput: null at lines 10806-10807 are fields in a literal object passed to writeCanonicalTerminalStatus in the budget-insufficient-for-route withheld path. These null fields are metadata about an already-decided withheld session, not a write that discards a synthesized answer. The withhold decision itself is made upstream. No authorizeAnswerDiscard warranted here.",
     "contexts": [
-      "",
+      "}",
       "* atomicIncrementGenerationAndUpdateRoute) and re-call runSessionToCompletion"
     ]
   },
@@ -3307,7 +3307,7 @@
     "classification": "not-applicable (terminal outcome struct fields expressing honest absence, not a discard)",
     "justification": "Task #2763 sweep addition. Lines 11124-11125 set standardOutput: null and protocolOutput: null inside a TerminalOutcome struct for persistTerminalOutcome when preflight evaluation determined the session budget was insufficient for the route (WITHHELD_INFRASTRUCTURE). No output was ever produced for this session so these nulls express honest absence. The withhold decision is made by the preflight budget-feasibility check, not by these null assignments.",
     "contexts": [
-      "",
+      "}",
       "* atomicIncrementGenerationAndUpdateRoute) and re-call runSessionToCompletion"
     ]
   },
@@ -3333,8 +3333,8 @@
     ],
     "justification": "standardOutput set to null in synthesis-skipped terminal; not a public-answer field.",
     "contexts": [
-      "hadAnyNonLockFailure: boolean,",
-      "hadAnyNonLockFailure: boolean,"
+      "* make a genuinely failed planned phase complete.",
+      "* make a genuinely failed planned phase complete."
     ],
     "classification": "not-applicable",
     "authority": "not-applicable — standardOutput set to null in synthesis-skipped terminal; not a public-answer fi"
@@ -3349,8 +3349,8 @@
     "classification": "not-applicable (resolver input for persistTerminalOutcome, not a discard decision)",
     "justification": "Lines 11370-11371 are fields in a TerminalOutcome object literal built for the WITHHELD_INFRASTRUCTURE path (publicationReasonCode: 'WITHHELD_INFRASTRUCTURE'). The terminal outcome contract (persistTerminalOutcome) is the discard authority, not these null assignments inside the object literal. Introduced by incoming task merge (+24 shift from task #2846 applied). Verified against current source.",
     "contexts": [
-      "process.env.INITIAL_PROVIDER_HEALTH_BARRIER_MS ?? \"60000\",",
-      "code: \"canonical_terminal_lock_acquired\","
+      "throw error;",
+      "if (opts?.expectedExecutionGeneration !== undefined) {"
     ]
   },
   {
@@ -3364,7 +3364,7 @@
     "justification": "standardOutput: null and protocolOutput: null are fields in a TerminalOutcome object built for the WITHHELD_INFRASTRUCTURE path. The terminal outcome contract (persistTerminalOutcome) is the discard authority, not these null assignments inside the object literal.",
     "contexts": [
       "export interface RunToCompletionOpts {",
-      "skipRouteAdaptation?: boolean;"
+      "*/"
     ]
   },
   {
@@ -3375,8 +3375,8 @@
     ],
     "justification": "protocolOutput set to null in synthesis-skipped terminal; not a public-answer field.",
     "contexts": [
-      "postFinalizeStatus: string,",
-      "postFinalizeStatus: string,"
+      "* Mirrors the guard at the ethics-route gate site verbatim so any change to the",
+      "* Mirrors the guard at the ethics-route gate site verbatim so any change to the"
     ],
     "classification": "not-applicable",
     "authority": "not-applicable — protocolOutput set to null in synthesis-skipped terminal; not a public-answer fi"
@@ -3687,8 +3687,8 @@
     "classification": "not-applicable (resume-path state reset, not a candidate-answer discard)",
     "justification": "Task #2322 sweep addition (routes.ts scan). These are `delete` statements clearing prior synthesis/decision state before a session resume/rerun. Under Task #2322 broadened-scope (3) the scanner's deletePattern now DOES match `delete obj.field` mutations (this justification previously said delete statements fell outside the scanner's reach entirely — corrected now that the scanner covers them). They remain not-applicable on the merits: this is an intentional state-reset on a pre-rerun working copy (`_cleanedAI`) so the next attempt starts clean, not a discard of a candidate that would otherwise have been delivered to a user in this request. (Task #2396: line drift due to DG-budget-feasibility + plan-seal-budget insertions in routes.ts; shifted [3800, 3801] -> [3823, 3824]; re-verified context unchanged.) (Task #2396: line drift applied due to budget-feasibility enforcement layer insertions; re-verified context unchanged.) [+1 AdaptiveIntelligenceShape import drift task #2510]",
     "contexts": [
-      "// Semantics mirror BENCH-BASELINE:",
-      "//   • adaptive calibration disabled (automated harness, no onboarding flow)"
+      "",
+      "try {"
     ]
   },
   {
@@ -3702,9 +3702,9 @@
     "classification": "not-applicable (response sanitization only)",
     "justification": "These deletes run on a copied/cleaned admin response object to avoid returning bulky synthesized/publicDecisionOutput fields. They do not mutate the session row or decide publication content. [+1 AdaptiveIntelligenceShape import drift task #2510]",
     "contexts": [
-      "",
-      "};",
-      "const existing = protocols[0];"
+      "}",
+      "activeSequentialLoops.delete(sessionId);",
+      ""
     ]
   },
   {
@@ -3718,9 +3718,9 @@
     "classification": "not-applicable (response sanitization only)",
     "justification": "These deletes run on a copied/cleaned admin response object to avoid returning bulky synthesized/publicDecisionOutput fields. They do not mutate the session row or decide publication content. [+1 AdaptiveIntelligenceShape import drift task #2510]",
     "contexts": [
-      "",
-      "function getSessionToken(req: any): string | undefined {",
-      "const lastActivityRaw = session.lastPhaseCompletedAt as unknown;"
+      "let failureReceiptConfirmed = false;",
+      "description: `${protocolDef.metadata.codename}. ${protocolDef.metadata.description}`,",
+      "const COOKIE_OPTIONS = {"
     ]
   },
   {
@@ -3733,8 +3733,8 @@
     "authority": "RESUME-CORE block — clears partial synthesis fields from adaptiveIntelligence so the resumed sequential loop re-enters cleanly",
     "justification": "delete _cleanedAI.synthesizedOutput and delete _cleanedAI.publicDecisionOutput clear in-progress synthesis state from the AI blob before a sequential-loop resume. These are not a discard of a safe-to-publish candidate — they are a prerequisite cleanup so the session can re-synthesize from a clean state. No persisted final answer field is cleared here. Added in executor-consolidation defect-fix pass; re-verified context unchanged.",
     "contexts": [
-      "skipped++;",
-      "sessionId: clarSession.id,"
+      "}",
+      "BENCH_EXPIRY,"
     ]
   },
   {
@@ -3747,8 +3747,8 @@
     "classification": "not-applicable (spec-mandated cleanup for session resume, not an independent discard)",
     "justification": "Task #2763 sweep addition. Lines 3157-3158 delete synthesizedOutput and publicDecisionOutput from the AI blob copy (_cleanedAI) when resuming a session from a CLOSING_SEQUENCE phase. The comment documents this explicitly: 'clear synthesizedOutput and publicDecisionOutput in adaptiveIntelligence' per resume spec. No viable candidate is being discarded — the session re-enters execution from an earlier phase and these partial synthesis fields must be cleared to avoid stale data contaminating the resumed run.",
     "contexts": [
-      "}",
-      "if (clarAuditLogs.some(l => l.action === \"clarification_answer\")) {"
+      "",
+      "// Used by Track 1 (collect-track1 workflow) and Track 2 (benchmark-resonance-collect workflow)"
     ]
   },
   {
@@ -3761,8 +3761,8 @@
     "classification": "not-applicable (resume-state cleanup, not a discard decision)",
     "justification": "delete _cleanedAI.synthesizedOutput and delete _cleanedAI.publicDecisionOutput in RESUME-CORE clear stale synthesis state so a resumed loop re-enters cleanly. These are transient AI blob cleanups before a fresh synthesis pass, not discard decisions about a public answer.",
     "contexts": [
-      "// Semantics mirror BENCH-BASELINE:",
-      "console.error(`[CLARIFICATION-WATCHDOG] Session ${sid}: auto-resume finalization failed:`, clarResumeErr);"
+      "",
+      ""
     ]
   },
   {
@@ -3777,10 +3777,10 @@
     "authority": "GET session status-poll endpoint — per-response protocolOutput computation for comparison-group sessions (non-admin scaffold-leak guard and admin phase-log fallback)",
     "justification": "All four assignments set the local variable protocolOutput to null as part of building the JSON response for a single status-poll request: 18041 suppresses synthesizedOutput that triggered the scaffold-leak detector; 18046 is the non-admin branch when no safe output exists; 18058 rejects an admin phase_passed fallback candidate that still contains decision scaffold; 18063 rejects an admin fallback candidate flagged as a refusal. None of these write to session storage or any persisted field — protocolOutput is a local variable scoped to this single request/response cycle. Added in executor-consolidation defect-fix pass (line drift from 436-line dead-loop deletion in routes.ts); re-verified context unchanged.",
     "contexts": [
-      "action: \"phase_route_stale_detected\",",
-      "const { computeObjectiveScores } = await import(\"./objective-scoring\");",
-      "const postLoopRoutePersistence = await persistCollectiveRouteAuthority({",
-      "//     writeCanonicalTerminalStatus({reason:\"hard_withhold\"})"
+      "// a genuine foreground user path; wire the tag so R2 rescue (Task #2231) fires.",
+      "}",
+      "// The guard is intentionally SCOPED to ethics routes: for standard",
+      "//   • `/api/public/session-history` (server/routes.ts L11663-80)"
     ]
   },
   {
@@ -3792,7 +3792,7 @@
     "classification": "not-applicable (scaffold-detection rejection, not an independent answer-discard decision; mirrors resolver behavior)",
     "justification": "This protocolOutput = null assignment at routes.ts:17949 is inside the scaffold-detection guard added in Task #2431. It fires when detectScaffoldLeak(session.synthesizedOutput) returns non-null, meaning the synthesizedOutput contains internal scaffold markers (e.g. CAR-02 'Final Delivery: Structured Analytical Package') that the resolver already rejected on the primary delivery path. Suppressing protocolOutput here is the same decision the resolver makes; it is NOT an independent discard of a valid candidate answer. The authorizeAnswerDiscard contract is not applicable because no synthesized candidate is being discarded — the scaffold rejection gate is simply being applied to a secondary read path (comparison-group status endpoint) that previously lacked the check. [+1 AdaptiveIntelligenceShape import drift task #2510]",
     "contexts": [
-      "const inputLog = scoringLogs.find(l => l.action === \"session_input\");"
+      "console.error(`[objective-scoring] Deferred scoring failed for session ${session.id}:`, err);"
     ]
   },
   {
@@ -3807,10 +3807,10 @@
     "authority": "GET session status-poll endpoint — per-response protocolOutput computation for comparison-group sessions (non-admin scaffold-leak guard and admin phase-log fallback)",
     "justification": "All four assignments set the local variable protocolOutput to null as part of building the JSON response for a single status-poll request: 18041 suppresses synthesizedOutput that triggered the scaffold-leak detector; 18046 is the non-admin branch when no safe output exists; 18058 rejects an admin phase_passed fallback candidate that still contains decision scaffold; 18063 rejects an admin fallback candidate flagged as a refusal. None of these write to session storage or any persisted field — protocolOutput is a local variable scoped to this single request/response cycle. Added in executor-consolidation defect-fix pass (line drift from 436-line dead-loop deletion in routes.ts); re-verified context unchanged.",
     "contexts": [
-      "byokProvider !== null &&",
-      "// still run to finalize certification (finalStatus=certified) even",
-      "const _shouldSkipGate = _postFinalIsEthicsRoute && _postFinalStatus !== \"in_progress\";",
-      "} catch (postLoopCheckErr: any) {"
+      "sessionId: byokSessionId,",
+      "",
+      "if (!stdOut) {",
+      "const deferredSession = await storage.getSession(session.id);"
     ]
   },
   {
@@ -3831,16 +3831,16 @@
     "classification": "not-applicable (local variable reset/read-side assembly)",
     "justification": "These assignments reset a local protocolOutput variable while assembling route responses and fallbacks. They are not writes to stored candidate content and do not authorize or block final publication. (Task #2431 scaffold gate: +6-line insertion at routes.ts:17946 shifted all lines after that point; re-verified against current source.) [+1 AdaptiveIntelligenceShape import drift task #2510]",
     "contexts": [
-      "// handles exceptions for the normal execution path. This outer",
-      "// shared execution engine. All outer lifecycle (refund, finalization,",
-      "(currentSessSnap?.routeProfile as string) ?? \"\",",
-      "const execs: PhaseExecution[] = await storage.getPhaseExecutions(session.id).catch(err => { console.error(`[SPINE] Failed to get phase executions for session ${session.id}:`, err); return []; });",
-      "originalError: err,",
-      "const postLoopPassedCount = postLoopExecs.filter(pe => pe.status === \"passed\").length;",
-      "console.error(`[DECISION-ROUTE-AUTHORITY] Failed to log for comparison session ${session.id}:`, err)",
-      "const compHardlockReceiptConfirmed = compHardlockResult?.applied === true;",
-      "certificationStatus,",
-      ": (() => {"
+      "// it persists on adaptiveIntelligence:",
+      "isComposite: undefined,",
+      "const refundTrigger: string = deliveredCannedEnvelope",
+      "const isTestBenchmarkRun = [\"sequential_test\", \"test_mode\"].includes(",
+      "});",
+      "source: \"public_post_loop_finalization\",",
+      "await logSelfCorrectionEvent(session.id, compScResult);",
+      "}",
+      "const publicProof: Record<string, unknown> = v2OnView",
+      "reason:"
     ]
   },
   {
@@ -3853,8 +3853,8 @@
     "authority": "GET session status-poll endpoint — comparison-group branch scaffold/non-admin guard",
     "justification": "Both lines suppress the local protocolOutput variable, not a stored answer. Line 17082 fires when detectScaffoldLeak finds scaffold in synthesizedOutput (intentional suppression of a corrupted display candidate). Line 17087 fires for non-admin users with no public decision (gating display, not discarding a DB value). Neither line discards a safe-to-publish stored answer; the DB record is untouched. Added to cover drift discovered during Task #2732 baseline regen.",
     "contexts": [
-      "// handles exceptions for the normal execution path. This outer",
-      "const scoringLogs = await storage.getAuditLogs(session.id);"
+      "// it persists on adaptiveIntelligence:",
+      "} catch (err) {"
     ]
   },
   {
@@ -3867,8 +3867,8 @@
     "authority": "GET session status-poll endpoint — phase_passed fallback branch scaffold/refusal guard",
     "justification": "Both lines suppress protocolOutput for a phase_passed log fallback candidate — not a persisted synthesizedOutput. Line 17099 fires when the candidate contains scaffold post-sanitize (defense-in-depth; the primary guard is in final-answer-synthesizer.ts). Line 17104 fires when detectRefusal identifies a refusal pattern in a live phase log entry. In both cases no stored answer is discarded; the DB is untouched. Added to cover drift discovered during Task #2732 baseline regen.",
     "contexts": [
-      "}",
-      "}"
+      "skipRouteAdaptation: !!shouldSkipRouteAdaptation(sessionInevitableMode),",
+      "skipRouteAdaptation: !!shouldSkipRouteAdaptation(sessionInevitableMode),"
     ]
   },
   {
@@ -3881,8 +3881,8 @@
     "authority": "GET session status-poll endpoint — comparison-group branch scaffold/non-admin guard",
     "justification": "Both lines suppress the local protocolOutput variable, not a stored answer. Line 17082 fires when detectScaffoldLeak finds scaffold in synthesizedOutput (intentional suppression of a corrupted display candidate). Line 17087 fires for non-admin users with no public decision (gating display, not discarding a DB value). Neither line discards a safe-to-publish stored answer; the DB record is untouched. Added to cover drift discovered during Task #2732 baseline regen.",
     "contexts": [
-      "// shared execution engine. All outer lifecycle (refund, finalization,",
-      "// shared execution engine. All outer lifecycle (refund, finalization,"
+      "isComposite: undefined,",
+      "isComposite: undefined,"
     ]
   },
   {
@@ -3895,8 +3895,8 @@
     "authority": "GET session status-poll endpoint — phase_passed fallback branch scaffold/refusal guard",
     "justification": "Both lines suppress protocolOutput for a phase_passed log fallback candidate — not a persisted synthesizedOutput. Line 17099 fires when the candidate contains scaffold post-sanitize (defense-in-depth; the primary guard is in final-answer-synthesizer.ts). Line 17104 fires when detectRefusal identifies a refusal pattern in a live phase log entry. In both cases no stored answer is discarded; the DB is untouched. Added to cover drift discovered during Task #2732 baseline regen.",
     "contexts": [
-      "// shared execution engine. All outer lifecycle (refund, finalization,",
-      "// shared execution engine. All outer lifecycle (refund, finalization,"
+      "isComposite: undefined,",
+      "isComposite: undefined,"
     ]
   },
   {
@@ -3908,7 +3908,7 @@
     "classification": "not-applicable (local response variable, no DB write, synthesizedOutput field is not modified)",
     "justification": "Task #2763 sweep addition. Line 17216 sets the local protocolOutput variable to null in the comparison-group response handler when detectScaffoldLeak finds a scaffold pattern in session.synthesizedOutput. This is a read-side display decision: the session's DB field is never modified, only the local variable assembled for the API response is suppressed. The scaffold detection is an observable guard (console.warn is emitted) and does not wipe any stored candidate.",
     "contexts": [
-      "// shared execution engine. All outer lifecycle (refund, finalization,"
+      "isComposite: undefined,"
     ]
   },
   {
@@ -3920,7 +3920,7 @@
     "classification": "not-applicable (local response variable, no DB write, no stored field modified)",
     "justification": "Task #2763 sweep (routes.ts drift after session-execution-abort/watchdog/admin-force-fail changes). Line 17244 sets local protocolOutput=null in the STATUS-POLL path when detectScaffoldLeak finds a scaffold pattern in phase_passed candidate output. Same classification as the comparison-group scaffold suppression (formerly line 17216): read-side display decision, the underlying session fields are never written, only the local variable assembled for the API response is suppressed.",
     "contexts": [
-      "// shared execution engine. All outer lifecycle (refund, finalization,"
+      "isComposite: undefined,"
     ]
   },
   {
@@ -3933,8 +3933,8 @@
     "classification": "not-applicable (scaffold-detection rejection, not an independent answer-discard decision; mirrors resolver behavior)",
     "justification": "This protocolOutput = null assignment at routes.ts:17949 is inside the scaffold-detection guard added in Task #2431. It fires when detectScaffoldLeak(session.synthesizedOutput) returns non-null, meaning the synthesizedOutput contains internal scaffold markers (e.g. CAR-02 'Final Delivery: Structured Analytical Package') that the resolver already rejected on the primary delivery path. Suppressing protocolOutput here is the same decision the resolver makes; it is NOT an independent discard of a valid candidate answer. The authorizeAnswerDiscard contract is not applicable because no synthesized candidate is being discarded — the scaffold rejection gate is simply being applied to a secondary read path (comparison-group status endpoint) that previously lacked the check. [+1 AdaptiveIntelligenceShape import drift task #2510]",
     "contexts": [
-      "// shared execution engine. All outer lifecycle (refund, finalization,",
-      "await storage.createAuditLog({"
+      "isComposite: undefined,",
+      "const { finalizeSession } = await import(\"./lib/runtime/phase-controller\");"
     ]
   },
   {
@@ -3947,8 +3947,8 @@
     "classification": "not-applicable (scaffold-detection rejection, not an independent answer-discard decision; mirrors resolver behavior)",
     "justification": "This protocolOutput = null assignment at routes.ts:17949 is inside the scaffold-detection guard added in Task #2431. It fires when detectScaffoldLeak(session.synthesizedOutput) returns non-null, meaning the synthesizedOutput contains internal scaffold markers (e.g. CAR-02 'Final Delivery: Structured Analytical Package') that the resolver already rejected on the primary delivery path. Suppressing protocolOutput here is the same decision the resolver makes; it is NOT an independent discard of a valid candidate answer. The authorizeAnswerDiscard contract is not applicable because no synthesized candidate is being discarded — the scaffold rejection gate is simply being applied to a secondary read path (comparison-group status endpoint) that previously lacked the check. [+1 AdaptiveIntelligenceShape import drift task #2510]",
     "contexts": [
-      "// shared execution engine. All outer lifecycle (refund, finalization,",
-      "await storage.createAuditLog({"
+      "isComposite: undefined,",
+      "const { finalizeSession } = await import(\"./lib/runtime/phase-controller\");"
     ]
   },
   {
@@ -3969,16 +3969,16 @@
     "classification": "not-applicable (local variable reset/read-side assembly)",
     "justification": "These assignments reset a local protocolOutput variable while assembling route responses and fallbacks. They are not writes to stored candidate content and do not authorize or block final publication. (Task #2431 scaffold gate: +6-line insertion at routes.ts:17946 shifted all lines after that point; re-verified against current source.) [+1 AdaptiveIntelligenceShape import drift task #2510]",
     "contexts": [
-      "source: \"public_run_iife_catch\",",
-      "reason: \"uncaught_iife_error\",",
-      "if (err instanceof _PhaseCancelledError && _cancAI.terminalStateLocked === true) {",
-      "}).catch(() => {});",
-      "source: \"public_run_iife_catch\",",
-      "storage,",
-      "if (notifyEmail) {",
-      "userAgent: typeof rawCompDeviceInfo.userAgent === \"string\" ? rawCompDeviceInfo.userAgent.slice(0, 500) : null,",
-      "}",
-      "phases: routePhaseCount,"
+      "// Canonical hard_withhold envelope already persisted by the",
+      "console.error(`[FAST-FAIL] ensureCanonicalTerminalClosure failed for session ${session.id}:`, closureErr);",
+      "lastPhaseId: liveRoute[lastPhaseIndex] ?? \"\",",
+      "if (!_safetyOutcome.terminalReceiptConfirmed) {",
+      "// Canonical hard_withhold envelope already persisted by the",
+      "action: \"completion_email_sent\",",
+      "// The IIFE calls `runSessionToCompletion` (shared executor). The",
+      "compUserPreference,",
+      "session.status",
+      ": (normalizeOutputStatusSnapshotFirst(viewTerminalSnapshot, session.outputStatus, viewSessionSnapshotStatus) || (normalizedStatus === \"completed\" && !!(compressionResult.renderedOutput || session.standardOutput) ? \"delivered\" : normalizedStatus === \"completed\" ? \"missing\" : null));"
     ]
   },
   {
@@ -3992,9 +3992,9 @@
     "classification": "not-applicable (ephemeral per-response value, never persisted)",
     "justification": "Task #2322 sweep addition (routes.ts scan). All three branches compute protocolOutput = null as part of building the JSON response for a single status-poll request: 17315 is the non-admin branch when neither a public decision nor a safe-to-display synthesized output exists; 17327 rejects an admin phase_passed fallback candidate that still contains decision scaffold post-sanitize; 17332 rejects an admin phase_passed fallback candidate flagged as a refusal while the session is still running. None of these write to session storage or any persisted field — protocolOutput here is a local variable scoped to this single request/response cycle, confirmed via explore-agent trace of the enclosing handler. This is an honest 'nothing safe to show yet' computation, not a discard of a stored candidate. (Task #2376: lines drifted [17548, 17560, 17565]->[17573, 17585, 17590] due to +25-line execution-plan block insertion; re-verified against current source.) (Task #2386: lines drifted [17575, 17587, 17592]->[17580, 17592, 17597] due to +5-line publication-endpoint insertion in routes.ts; re-verified against current source.) (Task #2396: line drift due to DG-budget-feasibility + plan-seal-budget insertions in routes.ts; shifted [17580, 17592, 17597] -> [17621, 17633, 17638]; re-verified context unchanged.) (Task #2396: line drift applied due to budget-feasibility enforcement layer insertions; re-verified context unchanged.) [+1 AdaptiveIntelligenceShape import drift task #2510]",
     "contexts": [
-      "// This prevents the smoke-test false positive where a ghost-killed session's",
-      "if (err instanceof _PhaseCancelledError && _cancAI.terminalStateLocked === true) {",
-      "}).catch(() => {});"
+      "}",
+      "lastPhaseId: liveRoute[lastPhaseIndex] ?? \"\",",
+      "if (!_safetyOutcome.terminalReceiptConfirmed) {"
     ]
   },
   {
@@ -4008,9 +4008,9 @@
     "classification": "not-applicable (ephemeral per-response value, never persisted)",
     "justification": "Task #2322 sweep addition (routes.ts scan). All three branches compute protocolOutput = null as part of building the JSON response for a single status-poll request: 17315 is the non-admin branch when neither a public decision nor a safe-to-display synthesized output exists; 17327 rejects an admin phase_passed fallback candidate that still contains decision scaffold post-sanitize; 17332 rejects an admin phase_passed fallback candidate flagged as a refusal while the session is still running. None of these write to session storage or any persisted field — protocolOutput here is a local variable scoped to this single request/response cycle, confirmed via explore-agent trace of the enclosing handler. This is an honest 'nothing safe to show yet' computation, not a discard of a stored candidate. (Task #2376: lines drifted [17548, 17560, 17565]->[17573, 17585, 17590] due to +25-line execution-plan block insertion; re-verified against current source.) (Task #2386: lines drifted [17575, 17587, 17592]->[17580, 17592, 17597] due to +5-line publication-endpoint insertion in routes.ts; re-verified against current source.) (Task #2396: line drift due to DG-budget-feasibility + plan-seal-budget insertions in routes.ts; shifted [17580, 17592, 17597] -> [17621, 17633, 17638]; re-verified context unchanged.) (Task #2396: line drift applied due to budget-feasibility enforcement layer insertions; re-verified context unchanged.) [+1 AdaptiveIntelligenceShape import drift task #2510]",
     "contexts": [
-      ");",
-      "});",
-      "}"
+      "// overwrites the withheld/hardlocked state that finalizeSession",
+      "const _postFinalSess = await storage.getSession(session.id);",
+      "const inputLog = scoringLogs.find(l => l.action === \"session_input\");"
     ]
   },
   {
@@ -4022,7 +4022,7 @@
     "classification": "not-applicable (V2-authoritative withhold — protocolOutput=null on verify-share path when V2 envelope present with null finalAnswer; follows Task #1257 §7 contract)",
     "justification": "protocolOutput is set to null in the comparison-group status endpoint when detectScaffoldLeak finds scaffold in synthesizedOutput. This is a display-time suppression on the live-status polling path — the protocolOutput variable controls what the poll response sends back; the session's synthesizedOutput in the database is unchanged. No canonical delivery decision is being made here.",
     "contexts": [
-      "const postLoopPassedCount = postLoopExecs.filter(pe => pe.status === \"passed\").length;"
+      "source: \"public_post_loop_finalization\","
     ]
   },
   {
@@ -4037,10 +4037,10 @@
     "classification": "not-applicable",
     "justification": "protocolOutput = null assignments in the COMP-GROUP and STATUS-POLL paths guard against scaffold-tainted or refusal-containing synthesized outputs before serving them in the live status-poll response. protocolOutput is the poll response field, not the finalPublicAnswer discard target. Null here means 'do not expose this to the client yet', not 'discard the canonical answer'. These are content-quality guards, not answer discard decisions.",
     "contexts": [
-      "}).catch((e: unknown) => console.warn(`[FINALIZE-INVARIANT] Audit log write failed for phase_route_stale_detected (session ${session.id}):`, e instanceof Error ? e.message : String(e)));",
+      "// Task #1371: Re-read session status after finalizeSession. For",
+      "attachmentDocumentId: resolvedAttachmentDocumentId,",
       "}",
-      "console.log(`[IIFE-FINALIZE] Session ${session.id}: Post-loop finalization complete — finalStatus=${gateResult.finalStatus}`);",
-      "console.log(`[INEVITABLE-MODE] Session ${session.id}: Logged inevitable decision mode contract — ${inevitableAudit.activeExemptions.length} exemptions active, ${inevitableAudit.enforcementGates.length} enforcement gates`);"
+      "sessionId: _sessionRef.id,"
     ]
   },
   {
@@ -4052,7 +4052,7 @@
     "classification": "not-applicable",
     "justification": "protocolOutput is set to null in the comparison-group status poll when a phase_passed fallback candidate contains decision scaffold (containsDecisionScaffold). This is a display-time guard — the scaffold-bearing candidate is not promoted to protocolOutput, but no canonical delivery field in the database is modified. The synthesized answer is unaffected.",
     "contexts": [
-      ""
+      "const deferredSession = await storage.getSession(session.id);"
     ]
   },
   {
@@ -4064,7 +4064,7 @@
     "classification": "not-applicable",
     "justification": "protocolOutput is set to null in the comparison-group status poll when detectRefusal identifies a refusal pattern in the live phase_passed candidate. This is a display-time suppression on the polling path; the session's canonical answer fields are not touched. The refusal detection prevents a refusal-bearing intermediate output from being served as the in-progress answer.",
     "contexts": [
-      "// handles exceptions for the normal execution path. This outer"
+      "// it persists on adaptiveIntelligence:"
     ]
   },
   {
@@ -4079,10 +4079,10 @@
     "classification": "not-applicable (ephemeral per-response value, never persisted)",
     "justification": "Task #2240 rebase sweep. All four lines set protocolOutput = null as part of building the JSON response for a single status-poll request: non-admin branch when no public decision or safe synthesized output exists; admin fallback branches that reject a phase_passed candidate containing scaffold or refusal markers. None write to session storage — protocolOutput is a local variable scoped to this single request/response cycle. Drifted from prior tracked positions. [+1 AdaptiveIntelligenceShape import drift task #2510]",
     "contexts": [
-      "const rawCompReasoningEscalationRequested: boolean = rawCompReasoningEscalationOptIn === true;",
-      "// don't force `failSession()` unconditionally. The classifier in",
-      "await new Promise(r => setTimeout(r, 2000));",
-      "}"
+      "return res.status(403).json({ error: \"NDA_TIER_INSUFFICIENT\", message: \"Your access tier does not permit comparison-mode analysis. Please contact your account manager to upgrade.\" });",
+      "//   • `public-response-assembler.ts` produces the typed",
+      "if (scoringInput && scoringProtocolOutput) {",
+      "if (currentSess && currentSess.status === \"in_progress\") {"
     ]
   },
   {
@@ -4095,8 +4095,8 @@
     "classification": "not-applicable (live-preview suppression in comparison-group endpoint, not final delivery discard)",
     "justification": "Lines 17598 and 17603 are protocolOutput=null assignments in the comparison-group GET endpoint's live-preview construction block. Line 17598 fires when scaffold is detected in session.synthesizedOutput (defense-in-depth guard); line 17603 fires for non-admin sessions with no public decision output. Neither is a final answer delivery discard — they suppress a live-preview variable that is only used within the comparison-group response object. Introduced by incoming task merge. Verified against current source.",
     "contexts": [
-      "storage.countRecentHardlocksByIp(clientIp, 60),",
-      "const existingBan = await storage.getIpBan(clientIp);"
+      "if (!Array.isArray(requestedProviders) || requestedProviders.length < 2 || requestedProviders.length > 3) {",
+      "if (typeof input !== \"string\") {"
     ]
   },
   {
@@ -4109,8 +4109,8 @@
     "classification": "not-applicable (live-preview suppression in comparison-group endpoint, not final delivery discard)",
     "justification": "Lines 17615 and 17620 are protocolOutput=null assignments in the comparison-group endpoint's phase_passed fallback branch. Line 17615 fires when scaffold is detected post-sanitize in a candidate phase_passed log; line 17620 fires when refusal is detected in the candidate. These suppress the live-preview variable only; the terminal delivery path is separate. Introduced by incoming task merge. Verified against current source.",
     "contexts": [
-      "sessionId: session.id,",
-      "}"
+      "// Task #2240: this is the main SSE execution loop (post-loop finalization) —",
+      "routePhaseCount: activePhaseRoute.length,"
     ]
   },
   {
@@ -4125,10 +4125,10 @@
     "classification": "not-applicable (ephemeral per-response value, never persisted)",
     "justification": "Task #2240 rebase sweep. All four lines set protocolOutput = null as part of building the JSON response for a single status-poll request: non-admin branch when no public decision or safe synthesized output exists; admin fallback branches that reject a phase_passed candidate containing scaffold or refusal markers. None write to session storage — protocolOutput is a local variable scoped to this single request/response cycle. Drifted from prior tracked positions. [+1 AdaptiveIntelligenceShape import drift task #2510]",
     "contexts": [
-      "}",
-      "`[PUBLIC RUN] Session ${session.id}: route-withhold receipt was not confirmed; ` +",
-      "if (compHardlockReceiptConfirmed && runToken && !isAdminSession) {",
-      "}"
+      "",
+      "totalPhases: liveRoute.length,",
+      "if (!compHardlockReceiptConfirmed) {",
+      ""
     ]
   },
   {
@@ -4140,7 +4140,7 @@
     "authority": "GET session status-poll endpoint — baseline-quarantine guard that refuses to serve when standardOutput is absent without an acknowledged degradation marker",
     "justification": "Line 18482 is a console.warn call whose string contains 'standardOutput=null'; it does not assign any answer field to null. The scanner matched the pattern inside the log message text. The actual quarantine behavior returns a 409 response and no answer is produced. Added in executor-consolidation defect-fix pass; re-verified context unchanged.",
     "contexts": [
-      "return res.status(400).json({ message: `Provider \"${p}\" requires a user-supplied API key.` });"
+      "const selectedByokKey = resolvedByokKeys[selectedProvider];"
     ]
   },
   {
@@ -4153,8 +4153,8 @@
     "classification": "not-applicable (scanner false-positive, no actual discard)",
     "justification": "Task #2763 sweep addition. Both lines are console.warn( calls inside baseline-quarantine guard blocks (BASELINE-QUARANTINE-STATUS and BASELINE-QUARANTINE). The scanner matched 'standardOutput=null' appearing inside the log message template literal — it is not an assignment to the standardOutput field. No candidate body is discarded at these lines: the function returns a 409 JSON response (not a field write), and the actual standardOutput field is never mutated. These are read-side audit-log lines, not discard decisions.",
     "contexts": [
-      "",
-      "const d = log.details;"
+      "});",
+      "const wasAutoCorrected = scDetails?.auto_corrected === true;"
     ]
   },
   {
@@ -4166,7 +4166,7 @@
     "classification": "not-applicable (scanner false-positive in string template literal; no field write)",
     "justification": "Task #2763 sweep (routes.ts drift). Line 17663 is a console.warn template string containing 'standardOutput=null' as a diagnostic string fragment within the [BASELINE-QUARANTINE-STATUS] guard. No field is written and no candidate body is discarded — the null appears in the string 'standardOutput=null with no acknowledged degradation marker', not as a field assignment.",
     "contexts": [
-      "// (e.g. throws from pre/post hooks, budget-check logic, or"
+      "//     constructs a strongly-typed InternalAssessment that only"
     ]
   },
   {
@@ -4178,7 +4178,7 @@
     "authority": "GET session status-poll endpoint — V2 publication pipeline, withheld branch where finalAnswer is null in the persisted V2 envelope",
     "justification": "protocolOutput = null at line 18570 reflects that the V2 publication state is 'withheld' (finalAnswer already null in the persisted envelope). No existing safe-to-publish content is being discarded here — the persisted record already has finalAnswer=null, and this local variable tracks that fact for downstream response assembly. Added in executor-consolidation defect-fix pass; re-verified context unchanged.",
     "contexts": [
-      "})().catch(async err => {"
+      "// Task #1610 — Integration Point: fast-fail gate routes through canonical"
     ]
   },
   {
@@ -4190,7 +4190,7 @@
     "classification": "not-applicable (log text, not an assignment)",
     "justification": "Task #2322 sweep addition (routes.ts scan). Both lines are console.warn(...) calls whose template-literal message text happens to contain the substring \"standardOutput=null\" describing *why* the quarantine guard fired; there is no `standardOutput` variable or field being assigned null on this line. False positive of the scanner's line-level substring match against log message content, not a code-level discard. (Task #2376: lines drifted [17983, 19155]->[18008, 19180] due to +25-line execution-plan block insertion; re-verified against current source.) (Task #2386: lines drifted [18010, 19182]->[18015, 19187] due to +5-line publication-endpoint insertion in routes.ts; re-verified against current source.) (Task #2396: line drift due to DG-budget-feasibility + plan-seal-budget insertions in routes.ts; shifted [18015, 19187] -> [18056, 19228]; re-verified context unchanged.) (Task #2396: line drift applied due to budget-feasibility enforcement layer insertions; re-verified context unchanged.) [+1 AdaptiveIntelligenceShape import drift task #2510]",
     "contexts": [
-      "const hasSynthesizedOutput = isSynthesizedOutputSafeToDisplay(session.synthesizedOutput);"
+      "if (d && typeof d.promptTokens === \"number\") acc.prompt += d.promptTokens;"
     ]
   },
   {
@@ -4202,7 +4202,7 @@
     "classification": "not-applicable (log text, not an assignment)",
     "justification": "Task #2322 sweep addition (routes.ts scan). Both lines are console.warn(...) calls whose template-literal message text happens to contain the substring \"standardOutput=null\" describing *why* the quarantine guard fired; there is no `standardOutput` variable or field being assigned null on this line. False positive of the scanner's line-level substring match against log message content, not a code-level discard. (Task #2376: lines drifted [17983, 19155]->[18008, 19180] due to +25-line execution-plan block insertion; re-verified against current source.) (Task #2386: lines drifted [18010, 19182]->[18015, 19187] due to +5-line publication-endpoint insertion in routes.ts; re-verified against current source.) (Task #2396: line drift due to DG-budget-feasibility + plan-seal-budget insertions in routes.ts; shifted [18015, 19187] -> [18056, 19228]; re-verified context unchanged.) (Task #2396: line drift applied due to budget-feasibility enforcement layer insertions; re-verified context unchanged.) [+1 AdaptiveIntelligenceShape import drift task #2510]",
     "contexts": [
-      "const routeSelectionLog = logs.find(l => l.action === \"route_selection\");"
+      "// not because the prompt is incoherent but because the topic involves genuine tradeoffs."
     ]
   },
   {
@@ -4218,11 +4218,11 @@
     "classification": "not-applicable (log message only)",
     "justification": "These lines are warning messages that mention standardOutput=null in text. They do not assign, delete, or replace any answer-carrying field. (Task #2431 scaffold gate: +6-line insertion at routes.ts:17946 shifted all lines after that point; re-verified against current source.) [+1 AdaptiveIntelligenceShape import drift task #2510]",
     "contexts": [
-      "if (_compLLMFamily && _compLLMFamily !== _compLockedRouteFamily) {",
-      "if (_compLLMFamily && _compLLMFamily !== _compLockedRouteFamily) {",
-      "} else {",
-      "// not because the prompt is incoherent but because the topic involves genuine tradeoffs.",
-      ".filter(pe => pe.stepHash)"
+      "routeProfile = \"decision_ethics_tradeoff\" as typeof routeProfile;",
+      "routeProfile = \"decision_ethics_tradeoff\" as typeof routeProfile;",
+      "// or invent a second provider-ordering policy.",
+      "\"Integrity Check\": \"Quality Check\",",
+      ""
     ]
   },
   {
@@ -4235,8 +4235,8 @@
     "classification": "not-applicable (log text, not an assignment)",
     "justification": "Task #2322 sweep addition (routes.ts scan). Both lines are console.warn(...) calls whose template-literal message text happens to contain the substring \"standardOutput=null\" describing *why* the quarantine guard fired; there is no `standardOutput` variable or field being assigned null on this line. False positive of the scanner's line-level substring match against log message content, not a code-level discard. (Task #2376: lines drifted [17983, 19155]->[18008, 19180] due to +25-line execution-plan block insertion; re-verified against current source.) (Task #2386: lines drifted [18010, 19182]->[18015, 19187] due to +5-line publication-endpoint insertion in routes.ts; re-verified against current source.) (Task #2396: line drift due to DG-budget-feasibility + plan-seal-budget insertions in routes.ts; shifted [18015, 19187] -> [18056, 19228]; re-verified context unchanged.) (Task #2396: line drift applied due to budget-feasibility enforcement layer insertions; re-verified context unchanged.) [+1 AdaptiveIntelligenceShape import drift task #2510]",
     "contexts": [
-      "console.warn(`[ROUTE-FAMILY] Comparison advisory LLM disagreed with deterministic lock: ${_compLockedRouteFamily} vs ${_compLLMFamily}; deterministic lock retained`);",
-      ");"
+      "compRouteRationale.push(\"[DOMAIN] Decision/ethics is the primary comparison output contract\");",
+      "} else {"
     ]
   },
   {
@@ -4252,11 +4252,11 @@
     "classification": "not-applicable (log message only)",
     "justification": "These lines are warning messages that mention standardOutput=null in text. They do not assign, delete, or replace any answer-carrying field. (Task #2431 scaffold gate: +6-line insertion at routes.ts:17946 shifted all lines after that point; re-verified against current source.) [+1 AdaptiveIntelligenceShape import drift task #2510]",
     "contexts": [
-      "}",
-      "if (!(await requireSessionToken(req, res))) return;",
-      "console.warn(`[ROUTE-FAMILY] Comparison advisory LLM disagreed with deterministic lock: ${_compLockedRouteFamily} vs ${_compLLMFamily}; deterministic lock retained`);",
-      "// Task #754: surface the recorded baseline config + asymmetry disclosure",
-      "snapshotStatus: (session.snapshotStatus as string | null) || null,"
+      "const reasoningEscalationOptIn: boolean = rawCompReasoningEscalationRequested && requestedProviders.includes(\"openai\");",
+      "if (existing) return res.status(409).json({ error: \"Signal already set for this session\" });",
+      "compRouteRationale.push(\"[DOMAIN] Decision/ethics is the primary comparison output contract\");",
+      "// and snapshot creation. Clients should poll again when snapshotPending=true.",
+      "// internal errors don't force review_required on an otherwise good public answer."
     ]
   },
   {
@@ -4268,7 +4268,7 @@
     "authority": "GET session status-poll endpoint — V2 publication pipeline, withheld branch where finalAnswer is null in the persisted V2 envelope",
     "justification": "protocolOutput = null at line 18570 reflects that the V2 publication state is 'withheld' (finalAnswer already null in the persisted envelope). No existing safe-to-publish content is being discarded here — the persisted record already has finalAnswer=null, and this local variable tracks that fact for downstream response assembly. Added in executor-consolidation defect-fix pass; re-verified context unchanged.",
     "contexts": [
-      "`removed=[${compReconciliation.removedByAuthority.join(\",\")}]`,"
+      "routeExecutionGeneration: 0,"
     ]
   },
   {
@@ -4279,8 +4279,8 @@
     ],
     "justification": "protocolOutput = null in baseline-serve cold-start path; not overwriting a public answer candidate.",
     "contexts": [
-      "runUserSession.accountId,",
-      "runUserSession.accountId,"
+      "if (!runUserSession?.inviteCodeId) {",
+      "if (!runUserSession?.inviteCodeId) {"
     ],
     "classification": "not-applicable",
     "authority": "not-applicable — protocolOutput = null in baseline-serve cold-start path; not overwriting a publi"
@@ -4293,8 +4293,8 @@
     ],
     "justification": "protocolOutput = null in baseline-serve path; not a final-public-answer field.",
     "contexts": [
-      "runUserSession.accountId,",
-      "runUserSession.accountId,"
+      "if (!runUserSession?.inviteCodeId) {",
+      "if (!runUserSession?.inviteCodeId) {"
     ],
     "classification": "not-applicable",
     "authority": "not-applicable — protocolOutput = null in baseline-serve path; not a final-public-answer field."
@@ -4308,7 +4308,7 @@
     "classification": "not-applicable (propagating already-authorized V2 withhold into local response variable)",
     "justification": "Task #2763 sweep addition. Line 17745 sets local protocolOutput = null when hasV2TerminalOutcome(aiData) returns true with a null/empty finalAnswer, indicating a V2-authoritative withhold (the V2 finalization path already authorized the withhold upstream). This propagates an already-authorized decision into the local response variable; no stored candidate body is wiped and no independent discard decision is made here.",
     "contexts": [
-      "}"
+      "const protocol = protocols[0];"
     ]
   },
   {
@@ -4320,7 +4320,7 @@
     "classification": "not-applicable (propagating already-authorized V2 withhold into local response variable)",
     "justification": "Task #2763 sweep (routes.ts drift; formerly at line 17745). Same classification as original entry: V2 terminal outcome envelope present with null/empty finalAnswer (V2-authoritative withhold). Propagates an already-authorized decision into the local protocolOutput response variable; no stored candidate body is wiped and no independent discard decision is made.",
     "contexts": [
-      "}"
+      "const protocol = protocols[0];"
     ]
   },
   {
@@ -4333,8 +4333,8 @@
     "classification": "not-applicable (mirrors an already-authorized V2 withhold)",
     "justification": "Task #2322 sweep addition (routes.ts scan). Both sites (status-poll finalPublicAnswer resolution at 17838, verify-share resolution at 19929) set protocolOutput = null only after determining the session's V2 terminal outcome (finalPublicAnswer envelope) is already null/empty — i.e. the canonical V2 finalization path (finalization-gate.ts / shared/truth-integrity.ts) already authorized the withhold upstream. These lines propagate that already-authorized decision into the route's local response variable; they do not independently decide to discard a viable candidate, matching the pattern already accepted for persist-terminal-outcome.ts's invariant-reroute mirror. (Task #2376: lines drifted [18071, 20162]->[18096, 20187] due to +25-line execution-plan block insertion; re-verified against current source.) (Task #2386: lines drifted [18098, 20189]->[18103, 20194] due to +5-line publication-endpoint insertion in routes.ts; re-verified against current source.) (Task #2396: line drift due to DG-budget-feasibility + plan-seal-budget insertions in routes.ts; shifted [18103, 20194] -> [18144, 20235]; re-verified context unchanged.) (Task #2396: line drift applied due to budget-feasibility enforcement layer insertions; re-verified context unchanged.) [+1 AdaptiveIntelligenceShape import drift task #2510]",
     "contexts": [
-      "}",
-      "publicationReasonCode: explicitPublicationReason,"
+      "const protocol = protocols[0];",
+      "nextStep:"
     ]
   },
   {
@@ -4347,8 +4347,8 @@
     "classification": "not-applicable (mirrors an already-authorized V2 withhold)",
     "justification": "Task #2322 sweep addition (routes.ts scan). Both sites (status-poll finalPublicAnswer resolution at 17838, verify-share resolution at 19929) set protocolOutput = null only after determining the session's V2 terminal outcome (finalPublicAnswer envelope) is already null/empty — i.e. the canonical V2 finalization path (finalization-gate.ts / shared/truth-integrity.ts) already authorized the withhold upstream. These lines propagate that already-authorized decision into the route's local response variable; they do not independently decide to discard a viable candidate, matching the pattern already accepted for persist-terminal-outcome.ts's invariant-reroute mirror. (Task #2376: lines drifted [18071, 20162]->[18096, 20187] due to +25-line execution-plan block insertion; re-verified against current source.) (Task #2386: lines drifted [18098, 20189]->[18103, 20194] due to +5-line publication-endpoint insertion in routes.ts; re-verified against current source.) (Task #2396: line drift due to DG-budget-feasibility + plan-seal-budget insertions in routes.ts; shifted [18103, 20194] -> [18144, 20235]; re-verified context unchanged.) (Task #2396: line drift applied due to budget-feasibility enforcement layer insertions; re-verified context unchanged.) [+1 AdaptiveIntelligenceShape import drift task #2510]",
     "contexts": [
-      "}",
-      "console.warn(`[BASELINE-QUARANTINE] Session ${sessionId}: refusing to serve — standardOutput=null with no acknowledged degradation marker (baselineSourceType=${baselineSourceTypeForGuard ?? \"null\"}, status=${session.status})`);"
+      "const protocol = protocols[0];",
+      "details: {"
     ]
   },
   {
@@ -4360,7 +4360,7 @@
     "classification": "not-applicable (propagates V2-authoritative withhold, not an independent discard)",
     "justification": "protocolOutput = null at line 17829 is inside the V2-envelope withhold branch (hasV2TerminalOutcome). The V2 envelope is the discard authority; this assignment propagates that decision to the local resolver variable.",
     "contexts": [
-      "} else {"
+      "for (const selectedProvider of requestedProviders) {"
     ]
   },
   {
@@ -4373,8 +4373,8 @@
     "classification": "not-applicable (mirrors an already-authorized V2 withhold)",
     "justification": "Task #2322 sweep addition (routes.ts scan). Both sites (status-poll finalPublicAnswer resolution at 17838, verify-share resolution at 19929) set protocolOutput = null only after determining the session's V2 terminal outcome (finalPublicAnswer envelope) is already null/empty — i.e. the canonical V2 finalization path (finalization-gate.ts / shared/truth-integrity.ts) already authorized the withhold upstream. These lines propagate that already-authorized decision into the route's local response variable; they do not independently decide to discard a viable candidate, matching the pattern already accepted for persist-terminal-outcome.ts's invariant-reroute mirror. (Task #2376: lines drifted [18071, 20162]->[18096, 20187] due to +25-line execution-plan block insertion; re-verified against current source.) (Task #2386: lines drifted [18098, 20189]->[18103, 20194] due to +5-line publication-endpoint insertion in routes.ts; re-verified against current source.) (Task #2396: line drift due to DG-budget-feasibility + plan-seal-budget insertions in routes.ts; shifted [18103, 20194] -> [18144, 20235]; re-verified context unchanged.) (Task #2396: line drift applied due to budget-feasibility enforcement layer insertions; re-verified context unchanged.) [+1 AdaptiveIntelligenceShape import drift task #2510]",
     "contexts": [
-      "}",
-      "// advisory   → advisory_only / degraded / provisional / uncertified / completed"
+      "if (currentSess && currentSess.status === \"in_progress\") {",
+      ": \"completed\" as const;"
     ]
   },
   {
@@ -4386,7 +4386,7 @@
     "classification": "not-applicable (log message only, not an assignment)",
     "justification": "Task #2240 rebase sweep. Line 18621 is a console.warn call whose template-literal message text contains 'standardOutput=null' describing why the quarantine guard fired. No standardOutput variable is assigned null here. False-positive of scanner's line-level substring match against log message content. Drifted from prior tracked position. [+1 AdaptiveIntelligenceShape import drift task #2510]",
     "contexts": [
-      "}"
+      ""
     ]
   },
   {
@@ -4398,7 +4398,7 @@
     "classification": "not-applicable (mirrors an already-authorized V2 withhold)",
     "justification": "Task #2240 rebase sweep. Line 18709 sets protocolOutput = null only after determining the session's V2 terminal outcome (finalPublicAnswer envelope) is already null/empty. This propagates an already-authorized V2 decision into the route's local response variable; it does not independently discard a viable candidate. Drifted from prior tracked position. [+1 AdaptiveIntelligenceShape import drift task #2510]",
     "contexts": [
-      "return res.status(400).json({ message: \"Input is required\" });"
+      "resolvedByokKeys[p] = serverKey;"
     ]
   },
   {
@@ -4411,8 +4411,8 @@
     "authority": "GET session status-poll endpoint — derivePublicAnswerQuality calls for admin and non-admin paths",
     "justification": "Both lines are arguments to derivePublicAnswerQuality: `typeof protocolOutput === 'string' ? protocolOutput : null`. This is a read-time coercion, not an assignment. protocolOutput may already be null (V2 withheld) or a string (deliverable output); the ternary just satisfies the function signature. No existing candidate is discarded. Added in executor-consolidation defect-fix pass; re-verified context unchanged.",
     "contexts": [
-      "const providersWithNoExecutableCascade: string[] = [];",
-      "const { mergeCollectivePhaseOverlay } = await import(\"./lib/runtime/collective-phase-plan\");"
+      "",
+      "reason: \"Comparison self-correction changed the understood task and made additional planner-selected perspectives material.\","
     ]
   },
   {
@@ -4424,7 +4424,7 @@
     "classification": "not-applicable",
     "justification": "protocolOutput is set to null because hasV2TerminalOutcome() is true with a null/empty finalAnswer — this is a V2-authoritative withhold. The delivery pipeline's terminal finalization already decided and persisted the withhold; this serve-path code honors it by surfacing null (withhold message). This is not an independent discard decision — it executes an already-committed finalization outcome.",
     "contexts": [
-      "authority: \"runtime_materiality\","
+      "const { mergeCollectivePhaseOverlay } = await import(\"./lib/runtime/collective-phase-plan\");"
     ]
   },
   {
@@ -4436,7 +4436,7 @@
     "classification": "not-applicable (mirrors an already-authorized V2 withhold)",
     "justification": "Task #2240 rebase sweep. Line 18709 sets protocolOutput = null only after determining the session's V2 terminal outcome (finalPublicAnswer envelope) is already null/empty. This propagates an already-authorized V2 decision into the route's local response variable; it does not independently discard a viable candidate. Drifted from prior tracked position. [+1 AdaptiveIntelligenceShape import drift task #2510]",
     "contexts": [
-      "sourceComponent: \"comparison_goal_validation\","
+      "const compMemory = await retrieveMemoryForSession(runUserSession.id, session.id, req.body.disableMemory === true);"
     ]
   },
   {
@@ -4449,8 +4449,8 @@
     "authority": "GET session status-poll endpoint — derivePublicAnswerQuality calls for admin and non-admin paths",
     "justification": "Both lines are arguments to derivePublicAnswerQuality: `typeof protocolOutput === 'string' ? protocolOutput : null`. This is a read-time coercion, not an assignment. protocolOutput may already be null (V2 withheld) or a string (deliverable output); the ternary just satisfies the function signature. No existing candidate is discarded. Added in executor-consolidation defect-fix pass; re-verified context unchanged.",
     "contexts": [
-      "lockedRouteFamily: _compLockedRouteFamily,",
-      "lockedRouteFamily: _compLockedRouteFamily,"
+      "}",
+      "}"
     ]
   },
   {
@@ -4463,8 +4463,8 @@
     "classification": "not-applicable (read-side ternary type guards, no candidate discarded)",
     "justification": "Task #2763 sweep addition. Lines 17960 and 17972 are `typeof protocolOutput === 'string' ? protocolOutput : null` ternary expressions used as arguments to derivePublicAnswerQuality. These are read-only type-guard coercions that produce values for quality evaluation; no field is written and no candidate body is discarded.",
     "contexts": [
-      "lockedRouteFamily: _compLockedRouteFamily,",
-      "lockedRouteFamily: _compLockedRouteFamily,"
+      "}",
+      "}"
     ]
   },
   {
@@ -4478,9 +4478,9 @@
     "classification": "not-applicable (typed passthrough, same class as final-answer-resolver.ts:1596)",
     "justification": "Task #2322 sweep addition (routes.ts scan). All three lines read the already-resolved protocolOutput value through a type-narrowing ternary to feed derivePublicAnswerQuality(); they do not assign null to protocolOutput itself, they only pass a null default into a quality-scoring function when protocolOutput is not currently a string. This is the same typed-passthrough shape already accepted for final-answer-resolver.ts line 1596, not a discard decision. (Task #2376: lines drifted [18298, 18310, 19329]->[18323, 18335, 19354] due to +25-line execution-plan block insertion; re-verified against current source.) (Task #2386: lines drifted [18325, 18337, 19356]->[18330, 18342, 19361] due to +5-line publication-endpoint insertion in routes.ts; re-verified against current source.) (Task #2396: line drift due to DG-budget-feasibility + plan-seal-budget insertions in routes.ts; shifted [18330, 18342, 19361] -> [18371, 18383, 19402]; re-verified context unchanged.) (Task #2396: line drift applied due to budget-feasibility enforcement layer insertions; re-verified context unchanged.) [+1 AdaptiveIntelligenceShape import drift task #2510]",
     "contexts": [
-      "lockedRouteFamily: _compLockedRouteFamily,",
-      "lockedRouteFamily: _compLockedRouteFamily,",
-      "synthesisAttempted,"
+      "}",
+      "}",
+      "// degrade the actual public output no longer downgrade the user-visible certification tier."
     ]
   },
   {
@@ -4494,9 +4494,9 @@
     "classification": "not-applicable (typed passthrough, same class as final-answer-resolver.ts:1596)",
     "justification": "Task #2322 sweep addition (routes.ts scan). All three lines read the already-resolved protocolOutput value through a type-narrowing ternary to feed derivePublicAnswerQuality(); they do not assign null to protocolOutput itself, they only pass a null default into a quality-scoring function when protocolOutput is not currently a string. This is the same typed-passthrough shape already accepted for final-answer-resolver.ts line 1596, not a discard decision. (Task #2376: lines drifted [18298, 18310, 19329]->[18323, 18335, 19354] due to +25-line execution-plan block insertion; re-verified against current source.) (Task #2386: lines drifted [18325, 18337, 19356]->[18330, 18342, 19361] due to +5-line publication-endpoint insertion in routes.ts; re-verified against current source.) (Task #2396: line drift due to DG-budget-feasibility + plan-seal-budget insertions in routes.ts; shifted [18330, 18342, 19361] -> [18371, 18383, 19402]; re-verified context unchanged.) (Task #2396: line drift applied due to budget-feasibility enforcement layer insertions; re-verified context unchanged.) [+1 AdaptiveIntelligenceShape import drift task #2510]",
     "contexts": [
-      "lockedRouteFamily: _compLockedRouteFamily,",
-      "});",
-      "// non-delivery tuple) is the public authority. A legacy comparison"
+      "}",
+      "storage.updateSessionRouteFamily(",
+      "// that surfacing happens in /view). Predicate must mirror the"
     ]
   },
   {
@@ -4513,12 +4513,12 @@
     "classification": "not-applicable (typed passthrough)",
     "justification": "These ternaries pass through protocolOutput only when it is a string and otherwise use null in a response object. They do not discard a persisted candidate body. (Task #2431 scaffold gate: +6-line insertion at routes.ts:17946 shifted all lines after that point; re-verified against current source.) [+1 AdaptiveIntelligenceShape import drift task #2510]",
     "contexts": [
-      "// semantics, retry policy, and audit rows are identical.",
-      "callSite: \"comparison-run\",",
-      "}",
-      "// expo-aware executor (runSessionToCompletion) so it gets the same",
-      "// the backfill OR for in-flight runs that have not yet been",
-      "const _ta1622DriftMeta = (ai?.governingStateDrift as Record<string, unknown> | null | undefined) ?? null;"
+      "sessionStore.delete(sid);",
+      ");",
+      "setRateLimitHeaders(res, { resetAt, limit: RUN_LIMIT, remaining: 0 });",
+      "isEthicsRoute: _compIsEthics || undefined,",
+      "// into the canonical terminalAssessment write so downstream",
+      "autoCorrected: wasAutoCorrected,"
     ]
   },
   {
@@ -4530,7 +4530,7 @@
     "classification": "not-applicable",
     "justification": "protocolOutput is set to null because hasV2TerminalOutcome() is true with a null/empty finalAnswer — this is a V2-authoritative withhold. The delivery pipeline's terminal finalization already decided and persisted the withhold; this serve-path code honors it by surfacing null (withhold message). This is not an independent discard decision — it executes an already-committed finalization outcome.",
     "contexts": [
-      "if (isAdminSession) return;"
+      "_compInitSession?.routeExecutionGeneration ?? 0,"
     ]
   },
   {
@@ -4544,9 +4544,9 @@
     "classification": "not-applicable (typed passthrough, same class as final-answer-resolver.ts:1596)",
     "justification": "Task #2322 sweep addition (routes.ts scan). All three lines read the already-resolved protocolOutput value through a type-narrowing ternary to feed derivePublicAnswerQuality(); they do not assign null to protocolOutput itself, they only pass a null default into a quality-scoring function when protocolOutput is not currently a string. This is the same typed-passthrough shape already accepted for final-answer-resolver.ts line 1596, not a discard decision. (Task #2376: lines drifted [18298, 18310, 19329]->[18323, 18335, 19354] due to +25-line execution-plan block insertion; re-verified against current source.) (Task #2386: lines drifted [18325, 18337, 19356]->[18330, 18342, 19361] due to +5-line publication-endpoint insertion in routes.ts; re-verified against current source.) (Task #2396: line drift due to DG-budget-feasibility + plan-seal-budget insertions in routes.ts; shifted [18330, 18342, 19361] -> [18371, 18383, 19402]; re-verified context unchanged.) (Task #2396: line drift applied due to budget-feasibility enforcement layer insertions; re-verified context unchanged.) [+1 AdaptiveIntelligenceShape import drift task #2510]",
     "contexts": [
-      "| null",
-      "tier: governorSessionTier,",
-      "// synthesisFailureReason: always the ORIGINAL synthesis failure reason."
+      "collectivePlanApplied: !!_compCollectivePlan && _compCollectivePlan.isExpress !== true,",
+      "try {",
+      "return stdErr.replace(/^(SYNTHESIS_FAILURE|RETRY_SYNTHESIS_FAILURE):\\s*/, \"\").slice(0, 400);"
     ]
   },
   {
@@ -4561,10 +4561,10 @@
     "classification": "not-applicable (typed passthrough)",
     "justification": "These ternaries pass through protocolOutput only when it is a string and otherwise use null in a response object. They do not discard a persisted candidate body. (Task #2431 scaffold gate: +6-line insertion at routes.ts:17946 shifted all lines after that point; re-verified against current source.) [+1 AdaptiveIntelligenceShape import drift task #2510]",
     "contexts": [
-      "try {",
-      "const sInput = sLogs.find(l => l.action === \"session_input\")?.prompt || \"\";",
-      "// fallback field populated by the runtime's graceful-degradation path.",
-      "|| \"\";"
+      "let sProto: string;",
+      "if (runUserSession?.id) {",
+      "const aiData = session.adaptiveIntelligence as AdaptiveIntelligenceShape | null;",
+      "originalInputPreserved: scDetails?.original_input_preserved ?? null,"
     ]
   },
   {
@@ -4576,7 +4576,7 @@
     "classification": "not-applicable (read-side type-narrowing, not a discard)",
     "justification": "typeof protocolOutput === \"string\" ? protocolOutput : null is a type-narrowing expression passed as the first argument to derivePublicAnswerQuality(). It reads the existing protocolOutput value and narrows it to string|null for scoring — it does not assign null to protocolOutput or any canonical answer field. This is a read/projection, not a discard.",
     "contexts": [
-      "invariantExtractMode: _compCollectivePlan?.isExpress === true ? \"disabled\" : \"enabled\","
+      "},"
     ]
   },
   {
@@ -4588,7 +4588,7 @@
     "classification": "not-applicable (read-side type-narrowing, not a discard)",
     "justification": "typeof protocolOutput === \"string\" ? protocolOutput : null is a type-narrowing expression passed as the first argument to derivePublicAnswerQuality(). It reads the existing protocolOutput value and narrows it to string|null for scoring — it does not assign null to protocolOutput or any canonical answer field. This is a read/projection, not a discard.",
     "contexts": [
-      "const compDeferredHasPublicDecision = !!(compDeferredAiData.publicDecisionOutput && typeof compDeferredAiData.publicDecisionOutput === \"string\" && compDeferredAiData.publicDecisionOutput.length > 30);"
+      ");"
     ]
   },
   {
@@ -4602,9 +4602,9 @@
     "classification": "not-applicable",
     "justification": "typeof protocolOutput === 'string' ? protocolOutput : null is a ternary that provides a nullable string to derivePublicAnswerQuality(). It reads protocolOutput as input to a quality gate call, it does not write null to finalPublicAnswer or any canonical answer field. Not a discard site.",
     "contexts": [
-      "sessionId,",
-      "sessionStore.set(session.id, { output: META_RESPONSE, loading: false, createdAt: Date.now(), input });",
-      "// Secondary: detect absence of raw baseline on completed/failed sessions."
+      "\"comparison_group_binding_complete_terminal_check\",",
+      "const compBaselineProvider = providerName as ProviderName;",
+      "const hwState = getHardWithholdState({"
     ]
   },
   {
@@ -4615,8 +4615,8 @@
     ],
     "justification": "console.warn quarantine log; standardOutput=null is a read check, not an answer discard write.",
     "contexts": [
-      "inputContentType,",
-      "inputContentType,"
+      ").catch((refundErr) => {",
+      ").catch((refundErr) => {"
     ],
     "classification": "not-applicable",
     "authority": "not-applicable — console.warn quarantine log; standardOutput=null is a read check, not an answer "
@@ -4631,8 +4631,8 @@
     "classification": "not-applicable (typed passthrough, same class as final-answer-resolver.ts:1596)",
     "justification": "Task #2240 rebase sweep. Lines 18924 and 18936 read the already-resolved protocolOutput through a type-narrowing ternary to feed derivePublicAnswerQuality(). They do not assign null to protocolOutput; they pass a null default into a quality-scoring function when protocolOutput is not a string. Typed-passthrough shape; no discard decision. Drifted from prior tracked positions. [+1 AdaptiveIntelligenceShape import drift task #2510]",
     "contexts": [
-      "}",
-      "routePhaseCount: totalPhases,"
+      "originalError: new Error(\"Comparison debit could not bind to its complete session group.\"),",
+      "failureReason: isAdmin ? session.failureReason || null : null,"
     ]
   },
   {
@@ -4645,8 +4645,8 @@
     "classification": "not-applicable (read-side ternary type-guard — not a discard decision)",
     "justification": "Lines 18343 and 18355 are typeof protocolOutput === 'string' ? protocolOutput : null ternary expressions passed as the first argument to derivePublicAnswerQuality. They coerce the variable to string|null for the quality-gate input; they do not overwrite or discard the candidate body. Introduced by incoming task merge. Verified against current source.",
     "contexts": [
-      "// - NO hardcoded model: always use the provider the user selected for this run",
-      "? normalizeOutputStatusSnapshotFirst(compGroupSnap, session.outputStatus, compGroupSnapshotStatus) || (status === \"completed\" && compHasActualOutput ? \"delivered\" : status === \"completed\" ? \"missing\" : null)"
+      "sessionStore.set(sid, { output, loading: false, createdAt: Date.now(), input });",
+      "} catch (err: any) {"
     ]
   },
   {
@@ -4659,8 +4659,8 @@
     "classification": "not-applicable (typed passthrough, same class as final-answer-resolver.ts:1596)",
     "justification": "Task #2240 rebase sweep. Lines 18924 and 18936 read the already-resolved protocolOutput through a type-narrowing ternary to feed derivePublicAnswerQuality(). They do not assign null to protocolOutput; they pass a null default into a quality-scoring function when protocolOutput is not a string. Typed-passthrough shape; no discard decision. Drifted from prior tracked positions. [+1 AdaptiveIntelligenceShape import drift task #2510]",
     "contexts": [
-      "const groupId = req.params.groupId;",
-      "planOverride: compCollectivePlan ?? compReRouted.collectivePhasePlan!,"
+      "})));",
+      "compEnrichedInput = compGoalValidation.refinedGoal;"
     ]
   },
   {
@@ -4671,8 +4671,8 @@
     ],
     "justification": "protocolOutput ternary in serve path is a read-and-pass-through, not a discard of a prior public answer.",
     "contexts": [
-      "const executedPhaseIds = new Set(regularPhaseExecutions.map(pe => pe.phaseId));",
-      "const executedPhaseIds = new Set(regularPhaseExecutions.map(pe => pe.phaseId));"
+      "phaseId,",
+      "phaseId,"
     ],
     "classification": "not-applicable",
     "authority": "not-applicable — protocolOutput ternary in serve path is a read-and-pass-through, not a discard o"
@@ -4685,8 +4685,8 @@
     ],
     "justification": "protocolOutput ternary in serve path is a read-and-pass-through, not a discard of a prior public answer.",
     "contexts": [
-      "return { phaseNumber, phaseId, label, state: \"skipped\" as const, retries: 0, externalConstraintRetries: 0, backoffApplied: false };",
-      "return { phaseNumber, phaseId, label, state: \"skipped\" as const, retries: 0, externalConstraintRetries: 0, backoffApplied: false };"
+      ": exec.status === \"hardlocked\" ? \"hardlock\" as const",
+      ": exec.status === \"hardlocked\" ? \"hardlock\" as const"
     ],
     "classification": "not-applicable",
     "authority": "not-applicable — protocolOutput ternary in serve path is a read-and-pass-through, not a discard o"
@@ -4700,7 +4700,7 @@
     "classification": "not-applicable",
     "justification": "typeof protocolOutput === \"string\" ? protocolOutput : null is an argument to derivePublicAnswerQuality() for certificationTier computation. It reads the protocol output but does not assign null/empty to any answer field. This is a read-only quality-evaluation call, not an answer-discard site.",
     "contexts": [
-      "// Only regular protocol phase IDs in executed set (no internal _* phases)"
+      "phaseNumber,"
     ]
   },
   {
@@ -4712,7 +4712,7 @@
     "classification": "not-applicable",
     "justification": "typeof protocolOutput === \"string\" ? protocolOutput : null is an argument to derivePublicAnswerQuality() for qualityGatePassed. Same read-only evaluation pattern as 18622. Not a discard site.",
     "contexts": [
-      "const standardOutput = session.standardOutput?.slice(0, 3000) || \"\";"
+      "- \"modelRankings\": Array of { \"provider\": string, \"strengths\": string[], \"weaknesses\": string[] }"
     ]
   },
   {
@@ -4724,7 +4724,7 @@
     "authority": "GET public-share endpoint — baseline-quarantine guard that refuses to serve when standardOutput is absent without an acknowledged degradation marker",
     "justification": "Line 19633 is a console.warn call whose string contains 'standardOutput=null'; it does not assign any answer field to null. The scanner matched the pattern inside the log message text. The actual quarantine behavior returns a 409 response and no answer is produced. Added in executor-consolidation defect-fix pass; re-verified context unchanged.",
     "contexts": [
-      "|| \"\").slice(0, 2000);"
+      "// phase-controller.ts. Version tag is \"v1-backfill\"."
     ]
   },
   {
@@ -4736,7 +4736,7 @@
     "classification": "not-applicable (scanner false-positive in string template literal; no field write)",
     "justification": "Task #2763 sweep (routes.ts drift). Line 18814 is a console.warn template string containing 'standardOutput=null' as a diagnostic string fragment within the [BASELINE-QUARANTINE] guard. No field is written and no candidate body is discarded — the null appears in the string 'standardOutput=null with no acknowledged degradation marker', not as a field assignment.",
     "contexts": [
-      "const compGroupSnapshotStatus = (session.snapshotStatus as string | null) || null;"
+      ": (status === \"completed\" && compHasActualOutput && (normalizeOutputStatusSnapshotFirst(compGroupSnap, session.outputStatus, compGroupSnapshotStatus) || \"delivered\") === \"delivered\"))"
     ]
   },
   {
@@ -4748,7 +4748,7 @@
     "authority": "GET public-share endpoint — baseline-quarantine guard that refuses to serve when standardOutput is absent without an acknowledged degradation marker",
     "justification": "Line 19633 is a console.warn call whose string contains 'standardOutput=null'; it does not assign any answer field to null. The scanner matched the pattern inside the log message text. The actual quarantine behavior returns a 409 response and no answer is produced. Added in executor-consolidation defect-fix pass; re-verified context unchanged.",
     "contexts": [
-      "const routeSelectionLog = logs.find(l => l.action === \"route_selection\");"
+      "// not because the prompt is incoherent but because the topic involves genuine tradeoffs."
     ]
   },
   {
@@ -4760,7 +4760,7 @@
     "classification": "not-applicable",
     "justification": "The scanner matched 'standardOutput=null' inside a console.warn string template literal. This line is a diagnostic log call — it contains no assignment to any answer-carrying field. It is a false positive from the pattern scanner matching 'standardOutput' followed by 'null' in a string argument.",
     "contexts": [
-      ".map(l => {"
+      "derivedOutputStatus,"
     ]
   },
   {
@@ -4772,7 +4772,7 @@
     "classification": "not-applicable (V2-authoritative withhold ternary — reads protocolOutput safely without discarding a candidate; the null branch only fires when protocolOutput is already null/not-a-string, preserving whatever the pipeline above produced)",
     "justification": "This ternary normalizes protocolOutput to null when it is not a string — it does not discard a previously-set candidate body. The result is a passthrough of whatever the delivery logic above computed.",
     "contexts": [
-      "routePhaseCount: totalPhases,"
+      "},"
     ]
   },
   {
@@ -4784,7 +4784,7 @@
     "classification": "not-applicable (log message only, not an assignment)",
     "justification": "Task #2240 rebase sweep. Line 19772 is a console.warn call in the verify-share path whose template-literal text contains 'standardOutput=null'. No variable assigned null. Scanner false-positive on log message content. Drifted from prior tracked position. [+1 AdaptiveIntelligenceShape import drift task #2510]",
     "contexts": [
-      "// non-delivery tuple) is the public authority. A legacy comparison"
+      "// that surfacing happens in /view). Predicate must mirror the"
     ]
   },
   {
@@ -4796,7 +4796,7 @@
     "classification": "not-applicable (log message only, not an assignment)",
     "justification": "Task #2240 rebase sweep. Line 19772 is a console.warn call in the verify-share path whose template-literal text contains 'standardOutput=null'. No variable assigned null. Scanner false-positive on log message content. Drifted from prior tracked position. [+1 AdaptiveIntelligenceShape import drift task #2510]",
     "contexts": [
-      "bothSidesProcessedIdentically: false,"
+      "// Task #681: clarification pause fields"
     ]
   },
   {
@@ -4808,7 +4808,7 @@
     "classification": "not-applicable",
     "justification": "The scanner matched 'standardOutput=null' inside a console.warn string template literal. This line is a diagnostic log call — it contains no assignment to any answer-carrying field. It is a false positive from the pattern scanner matching 'standardOutput' followed by 'null' in a string argument.",
     "contexts": [
-      "/ethics|tradeoff|decision_ethics/i.test(foqgWithholdReason);"
+      ""
     ]
   },
   {
@@ -4820,7 +4820,7 @@
     "classification": "not-applicable (V2-authoritative withhold ternary — reads protocolOutput safely without discarding a candidate; the null branch only fires when protocolOutput is already null/not-a-string, preserving whatever the pipeline above produced)",
     "justification": "This ternary normalizes protocolOutput to null when it is not a string — it does not discard a previously-set candidate body. The result is a passthrough of whatever the delivery logic above computed.",
     "contexts": [
-      "// non-delivery tuple) is the public authority. A legacy comparison"
+      "// that surfacing happens in /view). Predicate must mirror the"
     ]
   },
   {
@@ -4832,7 +4832,7 @@
     "classification": "not-applicable (read-side ternary type guard, no candidate discarded)",
     "justification": "Task #2763 sweep addition. Line 18982 is `typeof protocolOutput === 'string' ? protocolOutput : null` used as an argument to derivePublicAnswerQuality. Read-only type-guard coercion; no field is written and no candidate body is discarded.",
     "contexts": [
-      "// non-delivery tuple) is the public authority. A legacy comparison"
+      "// that surfacing happens in /view). Predicate must mirror the"
     ]
   },
   {
@@ -4844,7 +4844,7 @@
     "classification": "not-applicable (read-side ternary type guard, no candidate discarded)",
     "justification": "Task #2763 sweep (routes.ts drift; formerly at line 18982). Same classification as original entry: `typeof protocolOutput === 'string' ? protocolOutput : null` is a read-only type-guard coercion used as argument to derivePublicAnswerQuality. No field is written and no candidate body is discarded.",
     "contexts": [
-      "// non-delivery tuple) is the public authority. A legacy comparison"
+      "// that surfacing happens in /view). Predicate must mirror the"
     ]
   },
   {
@@ -4856,7 +4856,7 @@
     "classification": "not-applicable (read-side type-narrowing, not a discard)",
     "justification": "typeof protocolOutput === \"string\" ? protocolOutput : null is a type-narrowing expression passed as the first argument to derivePublicAnswerQuality() inside the qualityGatePassed computation. It reads the existing protocolOutput value for quality scoring — it does not assign null to any canonical answer field. This is a read/projection, not a discard.",
     "contexts": [
-      "if (stdErr.startsWith(\"SYNTHESIS_FAILURE:\") || stdErr.startsWith(\"RETRY_SYNTHESIS_FAILURE:\")) {"
+      "})(),"
     ]
   },
   {
@@ -4868,7 +4868,7 @@
     "classification": "not-applicable (read-side type-narrowing, not a discard)",
     "justification": "typeof protocolOutput === \"string\" ? protocolOutput : null is a type-narrowing expression passed as the first argument to derivePublicAnswerQuality() inside the qualityGatePassed computation. It reads the existing protocolOutput value for quality scoring — it does not assign null to any canonical answer field. This is a read/projection, not a discard.",
     "contexts": [
-      "const publicDecisionOutput = aiData?.publicDecisionOutput;"
+      "// If we're serving from publicDecisionOutput, label it \"Emergency Summary\""
     ]
   },
   {
@@ -4880,7 +4880,7 @@
     "classification": "not-applicable (log message mentioning null, not a discard of a synthesized candidate)",
     "justification": "Line 19213 is a console.warn() call whose template string includes 'standardOutput=null' as a diagnostic label. This is a quarantine guard that returns a 409 response when a session has no baseline output — it does not discard a synthesized candidate. The null reference is inside a string interpolation, not an assignment that voids a previously generated body.",
     "contexts": [
-      "});"
+      "if (entry.phaseId && backoffPhaseIds.has(entry.phaseId)) {"
     ]
   },
   {
@@ -4892,7 +4892,7 @@
     "classification": "not-applicable (log message only, not an assignment)",
     "justification": "Task #2854 sweep. Line 19206 is a console.warn call whose template-literal message text contains 'standardOutput=null' describing why the [BASELINE-QUARANTINE] guard fired. No standardOutput variable is assigned null here. False-positive of scanner's line-level substring match against log message content. The function returns a 409 JSON response, not a field write.",
     "contexts": [
-      "}"
+      "baselineSourceType,"
     ]
   },
   {
@@ -4906,9 +4906,9 @@
     "classification": "not-applicable (typed passthrough)",
     "justification": "Task #2240 rebase sweep. Line 19946 is a type-narrowing ternary feeding derivePublicAnswerQuality(); no discard decision. Drifted from prior tracked position. [+1 AdaptiveIntelligenceShape import drift task #2510]",
     "contexts": [
-      "const scrubScenarios = (xs: unknown): Scenario[] | null => {",
-      "};",
-      "publicState: (() => {"
+      "\"user_partial_answer\",",
+      "if (!ai) return null;",
+      "runId: (() => {"
     ]
   },
   {
@@ -4920,7 +4920,7 @@
     "classification": "not-applicable (read-side ternary type-guard — not a discard decision)",
     "justification": "Line 19366 is typeof protocolOutput === 'string' ? protocolOutput : null passed to derivePublicAnswerQuality in the public-share endpoint. Same pattern as lines 18343/18355: a read-side type-guard, not a discard write. Introduced by incoming task merge. Verified against current source.",
     "contexts": [
-      "}"
+      "baselineHealthWarning: (() => {"
     ]
   },
   {
@@ -4932,7 +4932,7 @@
     "classification": "not-applicable (function-call argument, not a discard of a synthesized candidate)",
     "justification": "Line 19387 is inside the argument to derivePublicAnswerQuality(): `typeof protocolOutput === 'string' ? protocolOutput : null`. This null communicates honest absence of a string-typed output to the quality-gate evaluator. No previously synthesized candidate body is being discarded here — the null is passed to a read-only quality signal derivation function that inspects the resolved public answer. The authorizeAnswerDiscard contract applies to candidate bodies that have been generated and are being discarded from the publish pipeline; this is not such a site.",
     "contexts": [
-      "deliverable: isAdmin"
+      "if (!isInternalTerminalState(internal)) return null;"
     ]
   },
   {
@@ -4944,7 +4944,7 @@
     "classification": "not-applicable (typed passthrough)",
     "justification": "Task #2240 rebase sweep. Line 19946 is a type-narrowing ternary feeding derivePublicAnswerQuality(); no discard decision. Drifted from prior tracked position. [+1 AdaptiveIntelligenceShape import drift task #2510]",
     "contexts": [
-      "}"
+      "baselineSourceType,"
     ]
   },
   {
@@ -4956,7 +4956,7 @@
     "classification": "not-applicable",
     "justification": "console.warn baseline-quarantine is a logging statement before returning a 409 HTTP response. It does not assign null or empty string to synthesizedOutput, protocolOutput, or any answer field. The 409 terminates the request without serving an answer. Not a discard site.",
     "contexts": [
-      "return (ai?.passedPhaseCount as number | null) ?? null;"
+      "// Fail-closed prevents the resolver / synthesis layer from ever"
     ]
   },
   {
@@ -4967,8 +4967,8 @@
     ],
     "justification": "protocolOutput ternary in public-response serve path is a read-and-pass-through, not a discard.",
     "contexts": [
-      "envelopePublicationState: envelopePub,",
-      "envelopePublicationState: envelopePub,"
+      "kind: \"publication_state_view_drift_observed\",",
+      "kind: \"publication_state_view_drift_observed\","
     ],
     "classification": "not-applicable",
     "authority": "not-applicable — protocolOutput ternary in public-response serve path is a read-and-pass-through,"
@@ -4982,7 +4982,7 @@
     "classification": "not-applicable",
     "justification": "typeof protocolOutput === \"string\" ? protocolOutput : null is an argument to derivePublicAnswerQuality() to compute trustSignals.qualityGatePassed. Read-only quality evaluation, not a discard site.",
     "contexts": [
-      "columnPublicationState: session.publicationState,"
+      "sessionId,"
     ]
   },
   {
@@ -4994,7 +4994,7 @@
     "authority": "GET public-share endpoint — V2 publication pipeline, withheld branch where finalAnswer is null in the V2 envelope",
     "justification": "protocolOutput = null at line 20640 reflects the V2 envelope with null/empty finalAnswer (V2-AUTHORITATIVE withhold per Task #1257 §7). No existing safe-to-publish content is being discarded — the contract explicitly forbids falling back to synth body in this state. Added in executor-consolidation defect-fix pass; re-verified context unchanged.",
     "contexts": [
-      ": exec.status === \"passed\" ? \"complete\" as const"
+      "const compressionResult = (() => {"
     ]
   },
   {
@@ -5006,7 +5006,7 @@
     "authority": "GET public-share endpoint — pre-V2 legacy session passthrough path that builds the share response object",
     "justification": "standardOutput: null at line 20657 is the starting value in a share-response object; the surrounding code then conditionally fills it from the synth output or leaves it null if no deliverable content exists. This is object construction, not a discard of a stored candidate. Added in executor-consolidation defect-fix pass; re-verified context unchanged.",
     "contexts": [
-      "serialized.emergencyFallbackLabel = null;"
+      "}"
     ]
   },
   {
@@ -5018,7 +5018,7 @@
     "authority": "GET public-share endpoint — V2 publication pipeline, withheld branch where finalAnswer is null in the V2 envelope",
     "justification": "protocolOutput = null at line 20640 reflects the V2 envelope with null/empty finalAnswer (V2-AUTHORITATIVE withhold per Task #1257 §7). No existing safe-to-publish content is being discarded — the contract explicitly forbids falling back to synth body in this state. Added in executor-consolidation defect-fix pass; re-verified context unchanged.",
     "contexts": [
-      "console.warn(`[BASELINE-QUARANTINE] Session ${sessionId}: refusing to serve — standardOutput=null with no acknowledged degradation marker (baselineSourceType=${baselineSourceTypeForGuard ?? \"null\"}, status=${session.status})`);"
+      "details: {"
     ]
   },
   {
@@ -5030,7 +5030,7 @@
     "classification": "not-applicable (propagating already-authorized V2 withhold into local response variable)",
     "justification": "Task #2763 sweep addition. Line 19815 sets local protocolOutput = null on the verify-share path when a V2 terminal outcome envelope is present but finalAnswer is null/empty (V2-authoritative withhold). Same pattern as line 17745 (status-poll path): propagates an already-authorized decision into a local response variable without any DB write or independent discard decision.",
     "contexts": [
-      "console.warn(`[BASELINE-QUARANTINE] Session ${sessionId}: refusing to serve — standardOutput=null with no acknowledged degradation marker (baselineSourceType=${baselineSourceTypeForGuard ?? \"null\"}, status=${session.status})`);"
+      "details: {"
     ]
   },
   {
@@ -5042,7 +5042,7 @@
     "classification": "not-applicable (propagating already-authorized V2 withhold into local response variable)",
     "justification": "Task #2763 sweep (routes.ts drift; formerly at line 19815). Same classification as original entry: V2 terminal outcome with null/empty finalAnswer on verify-share path — propagates an already-authorized decision into local protocolOutput. No independent discard decision, no DB write.",
     "contexts": [
-      "console.warn(`[BASELINE-QUARANTINE] Session ${sessionId}: refusing to serve — standardOutput=null with no acknowledged degradation marker (baselineSourceType=${baselineSourceTypeForGuard ?? \"null\"}, status=${session.status})`);"
+      "details: {"
     ]
   },
   {
@@ -5054,7 +5054,7 @@
     "authority": "GET public-share endpoint — pre-V2 legacy session passthrough path that builds the share response object",
     "justification": "standardOutput: null at line 20657 is the starting value in a share-response object; the surrounding code then conditionally fills it from the synth output or leaves it null if no deliverable content exists. This is object construction, not a discard of a stored candidate. Added in executor-consolidation defect-fix pass; re-verified context unchanged.",
     "contexts": [
-      "const v2BypassedMissingBaseline ="
+      "const baselineConfigPublic = (session.baselineRequest as Record<string, unknown> | null) || null;"
     ]
   },
   {
@@ -5066,7 +5066,7 @@
     "classification": "not-applicable (resolver input construction, spec-mandated null per #1193 contract)",
     "justification": "Task #2763 sweep addition. Line 19832 passes standardOutput: null into resolveFinalPublicAnswerV2. The comment documents this explicitly: '#1193 — DO NOT pass standardOutput here. The legacy resolver would otherwise treat the raw baseline as a viable protocol-answer source on rows whose synth never persisted, re-introducing the public-share P0 this contract closes.' This is a deliberate spec-mandated resolver input, not an independent discard of a viable candidate.",
     "contexts": [
-      "const v2BypassedMissingBaseline ="
+      "const baselineConfigPublic = (session.baselineRequest as Record<string, unknown> | null) || null;"
     ]
   },
   {
@@ -5078,7 +5078,7 @@
     "classification": "not-applicable (resolver input construction, spec-mandated null per #1193 contract)",
     "justification": "Task #2763 sweep (routes.ts drift; formerly at line 19832). Same classification as original entry: standardOutput: null passed to resolveFinalPublicAnswerV2 per explicit spec comment '#1193 — DO NOT pass standardOutput here' to prevent re-introducing the public-share P0.",
     "contexts": [
-      "const v2BypassedMissingBaseline ="
+      "const baselineConfigPublic = (session.baselineRequest as Record<string, unknown> | null) || null;"
     ]
   },
   {
@@ -5090,7 +5090,7 @@
     "classification": "not-applicable (deliberate non-passthrough policy, not a discard)",
     "justification": "Task #2322 sweep addition (routes.ts scan). Per the #1193 contract (see inline comment), this call deliberately never passes the raw baseline/standardOutput into the legacy resolver here, to avoid re-introducing a prior public-share P0 where an unvalidated baseline could be promoted to a public answer on rows whose synthesized output never persisted. This is a fixed policy input, not a decision to discard an already-selected candidate body. (Task #2376: lines drifted [20179]->[20204] due to +25-line execution-plan block insertion; re-verified against current source.) (Task #2386: lines drifted [20206]->[20211] due to +5-line publication-endpoint insertion in routes.ts; re-verified against current source.) (Task #2396: line drift due to DG-budget-feasibility + plan-seal-budget insertions in routes.ts; shifted [20211] -> [20252]; re-verified context unchanged.) (Task #2396: line drift applied due to budget-feasibility enforcement layer insertions; re-verified context unchanged.) [+1 AdaptiveIntelligenceShape import drift task #2510]",
     "contexts": [
-      "const v2BypassedMissingBaseline ="
+      "const baselineConfigPublic = (session.baselineRequest as Record<string, unknown> | null) || null;"
     ]
   },
   {
@@ -5103,8 +5103,8 @@
     "classification": "not-applicable (input construction, honest absence)",
     "justification": "This constructs a legacy resolver input with standardOutput:null so the resolver cannot treat an unavailable baseline as present. It is not an independent discard decision over a produced standard output. (Task #2431 scaffold gate: +6-line insertion at routes.ts:17946 shifted all lines after that point; re-verified against current source.) [+1 AdaptiveIntelligenceShape import drift task #2510]",
     "contexts": [
-      "validation: false,",
-      ": exec.status === \"hardlocked\" ? \"hardlock\" as const"
+      "const viewSnapshotIsPending = !viewTerminalSnapshot && viewSessionSnapshotStatus === \"pending\";",
+      "return {"
     ]
   },
   {
@@ -5116,7 +5116,7 @@
     "classification": "not-applicable (deliberate non-passthrough policy, not a discard)",
     "justification": "Task #2322 sweep addition (routes.ts scan). Per the #1193 contract (see inline comment), this call deliberately never passes the raw baseline/standardOutput into the legacy resolver here, to avoid re-introducing a prior public-share P0 where an unvalidated baseline could be promoted to a public answer on rows whose synthesized output never persisted. This is a fixed policy input, not a decision to discard an already-selected candidate body. (Task #2376: lines drifted [20179]->[20204] due to +25-line execution-plan block insertion; re-verified against current source.) (Task #2386: lines drifted [20206]->[20211] due to +5-line publication-endpoint insertion in routes.ts; re-verified against current source.) (Task #2396: line drift due to DG-budget-feasibility + plan-seal-budget insertions in routes.ts; shifted [20211] -> [20252]; re-verified context unchanged.) (Task #2396: line drift applied due to budget-feasibility enforcement layer insertions; re-verified context unchanged.) [+1 AdaptiveIntelligenceShape import drift task #2510]",
     "contexts": [
-      "const runStatus ="
+      "viewNormalizedOutputStatus,"
     ]
   },
   {
@@ -5128,7 +5128,7 @@
     "classification": "not-applicable",
     "justification": "protocolOutput is set to null on the verify-share endpoint because hasV2TerminalOutcome() is true with a null/empty finalAnswer — a V2-authoritative withhold. The delivery pipeline's finalization already recorded the withhold; this code honors it. Not an independent discard decision.",
     "contexts": [
-      "viewSessionSnapshotStatus,"
+      "// unclassified baseline, attach a structured `baselineMissing` advisory"
     ]
   },
   {
@@ -5141,8 +5141,8 @@
     "classification": "not-applicable (input construction, honest absence)",
     "justification": "This constructs a legacy resolver input with standardOutput:null so the resolver cannot treat an unavailable baseline as present. It is not an independent discard decision over a produced standard output. (Task #2431 scaffold gate: +6-line insertion at routes.ts:17946 shifted all lines after that point; re-verified against current source.) [+1 AdaptiveIntelligenceShape import drift task #2510]",
     "contexts": [
-      "const v2OnView = isTerminalOutcomeV2Enabled();",
-      "// to the proof block so admin tooling and downstream consumers can see"
+      "// metadata about the proof itself (no inputHash / executionHash leak).",
+      "if (aiData.confidenceLevel) {"
     ]
   },
   {
@@ -5154,7 +5154,7 @@
     "classification": "not-applicable (deliberate non-passthrough policy per #1193 contract)",
     "justification": "Task #2240 rebase sweep. Line 20796 sets standardOutput:null as a fixed policy input into resolveFinalPublicAnswerV2 per the #1193 contract to avoid re-introducing a prior P0 where an unvalidated baseline could be promoted to a public answer. Fixed policy, not a discard of an already-selected candidate. Drifted from prior tracked position. [+1 AdaptiveIntelligenceShape import drift task #2510]",
     "contexts": [
-      "? (isAdminViewer"
+      "publicProof.baselineMissing = {"
     ]
   },
   {
@@ -5166,7 +5166,7 @@
     "classification": "not-applicable (mirrors already-authorized V2 withhold)",
     "justification": "Task #2240 rebase sweep. Line 20779 sets protocolOutput = null in the verify-share path after determining the V2 terminal outcome already declined to publish. Propagates an already-authorized decision; not an independent discard. Drifted from prior tracked position. [+1 AdaptiveIntelligenceShape import drift task #2510]",
     "contexts": [
-      "// the matching \"why we held this back\" copy under the badge."
+      "if (session.status === \"failed\" || explicitPublicationState === \"failed\") {"
     ]
   },
   {
@@ -5178,7 +5178,7 @@
     "classification": "not-applicable (mirrors already-authorized V2 withhold)",
     "justification": "Task #2240 rebase sweep. Line 20779 sets protocolOutput = null in the verify-share path after determining the V2 terminal outcome already declined to publish. Propagates an already-authorized decision; not an independent discard. Drifted from prior tracked position. [+1 AdaptiveIntelligenceShape import drift task #2510]",
     "contexts": [
-      "// the user-facing trust signal reflects what the user actually reads, not internal mechanics."
+      "const decisionStateAudit = isAdminViewer ? (() => {"
     ]
   },
   {
@@ -5190,7 +5190,7 @@
     "classification": "not-applicable",
     "justification": "protocolOutput is set to null on the verify-share endpoint because hasV2TerminalOutcome() is true with a null/empty finalAnswer — a V2-authoritative withhold. The delivery pipeline's finalization already recorded the withhold; this code honors it. Not an independent discard decision.",
     "contexts": [
-      "};"
+      "const baselineSourceTypeForGuard = (session.baselineSourceType as string | null) || null;"
     ]
   },
   {
@@ -5203,8 +5203,8 @@
     "classification": "not-applicable",
     "justification": "standardOutput: null is passed as a named parameter to resolveFinalPublicAnswerV2() on the verify-share endpoint. Per the #1193 contract comment directly above it, standardOutput is intentionally excluded from the legacy resolver to prevent raw baseline content from being promoted as a protocol answer. This is a resolver input parameter design decision, not an assignment to a session field or a discard of a candidate answer.",
     "contexts": [
-      "autoCorrected: publicWasAutoCorrected,",
-      "reportState: viewReportState,"
+      "// deeper cognition layers actually ran on this delivery.",
+      "const pubOriginalType = session.analysisType as { categoryId?: string; typeId?: string } | null;"
     ]
   },
   {
@@ -5216,7 +5216,7 @@
     "classification": "not-applicable (propagating V2 authoritative withhold — discard authority is the V2 persistTerminalOutcome write, not this assignment)",
     "justification": "Line 20199 is protocolOutput=null on the V2-envelope path where finalAnswer is null/empty (Task #1257 §7 — V2-authoritative withhold). The discard decision was made by persistTerminalOutcome when writing the withheld terminal outcome; this null assignment propagates that decision into the verify-share response. The comment explicitly documents this as a V2-AUTHORITATIVE withhold. Introduced by incoming task merge. Verified against current source.",
     "contexts": [
-      "selfCorrectionReport: publicWasAutoCorrected && isAdminViewer ? (() => {"
+      "autoCorrected: true,"
     ]
   },
   {
@@ -5228,7 +5228,7 @@
     "classification": "not-applicable (resolver input construction — standardOutput:null passed to resolveFinalPublicAnswerV2 or legacy resolver as a known-absent field)",
     "justification": "Line 20216 is standardOutput: null inside a resolver-input object literal on the verify-share legacy path. The resolver (not this call site) decides whether to discard; null here signals that no standardOutput is available for this legacy session. Introduced by incoming task merge. Verified against current source.",
     "contexts": [
-      "inferredTaskType: publicScDetails?.inferred_task_type ?? null,"
+      "});"
     ]
   },
   {
@@ -5241,8 +5241,8 @@
     "classification": "not-applicable",
     "justification": "standardOutput: null is passed as a named parameter to resolveFinalPublicAnswerV2() on the verify-share endpoint. Per the #1193 contract comment directly above it, standardOutput is intentionally excluded from the legacy resolver to prevent raw baseline content from being promoted as a protocol answer. This is a resolver input parameter design decision, not an assignment to a session field or a discard of a candidate answer.",
     "contexts": [
-      "? \"withheld\"",
-      "// isHardWithheld is the server-authoritative value; no client layer re-derives it."
+      "certificationStatusLabel: d.label,",
+      "// mirroring the badge shown by the 403 surface."
     ]
   },
   {
@@ -5253,8 +5253,8 @@
     ],
     "justification": "protocolOutput = null in retry-synthesis reset path; not overwriting a public answer.",
     "contexts": [
-      "responsePayload.publicationState = v2View.publicationState;",
-      "responsePayload.publicationState = v2View.publicationState;"
+      "evidenceHash: v2View.proof.evidenceHash ?? null,",
+      "evidenceHash: v2View.proof.evidenceHash ?? null,"
     ],
     "classification": "not-applicable",
     "authority": "not-applicable — protocolOutput = null in retry-synthesis reset path; not overwriting a public an"
@@ -5267,8 +5267,8 @@
     ],
     "justification": "standardOutput: null in retry-synthesis terminal write; not a public-final-answer field.",
     "contexts": [
-      "responsePayload.proof = {",
-      "responsePayload.proof = {"
+      "} catch (e) {",
+      "} catch (e) {"
     ],
     "classification": "not-applicable",
     "authority": "not-applicable — standardOutput: null in retry-synthesis terminal write; not a public-final-answe"
@@ -5282,7 +5282,7 @@
     "classification": "not-applicable",
     "justification": "protocolOutput = null on the V2-authoritative withhold path: when hasV2TerminalOutcome is true but the V2 envelope has no finalAnswer, this is an authoritative withhold already decided by the canonical publication authority (persistCanonicalPublicationDecision). The discard was authorized by the V2 terminal write; this line only reflects that decision into the local protocolOutput variable.",
     "contexts": [
-      "// Exposed to all viewers (admin and public) because parsing depends on it."
+      "routePhaseCount,"
     ]
   },
   {
@@ -5294,7 +5294,7 @@
     "classification": "not-applicable",
     "justification": "standardOutput: null is a deliberate contract parameter to resolveFinalPublicAnswerV2 that prevents the legacy resolver from treating an unvalidated baseline as a protocol answer (per Task #1193 contract). This is not setting the public answer to null; it restricts the resolver input. The resolver itself determines the protocol output.",
     "contexts": [
-      "// Exposed to all viewers (admin and public) because parsing depends on it."
+      "routePhaseCount,"
     ]
   },
   {
@@ -5318,7 +5318,7 @@
     "classification": "not-applicable",
     "justification": "standardOutput is a required field on the TerminalOutcome schema; null is the correct value when a collective-plan preflight fails before any synthesis begins. This is the infrastructure-abort withhold path — there is no answer to discard.",
     "contexts": [
-      "_preflightAI.lockedRouteFamily.length > 0"
+      "executionPlanRevision: nextExecutionPlan?.planRevision ?? null,"
     ]
   },
   {
@@ -5330,7 +5330,7 @@
     "classification": "not-applicable",
     "justification": "protocolOutput is a required field on the TerminalOutcome schema; null is the correct value when a collective-plan preflight fails before any synthesis begins. This is the infrastructure-abort withhold path — there is no answer to discard.",
     "contexts": [
-      "? (_preflightAI.lockedRouteFamily as string)"
+      "},"
     ]
   },
   {
@@ -5354,7 +5354,7 @@
     "classification": "not-applicable",
     "justification": "delete _cleanedAI.synthesizedOutput removes an internal AI blob field used for resume-state clearing per the collective-resume spec. The adaptiveIntelligence blob is not the public-answer delivery path; this is storage-layer housekeeping that prevents stale synthesis metadata from contaminating a resumed session.",
     "contexts": [
-      "delete _cleanedAI.synthesizedOutput;"
+      "| { disposition: \"missing\" | \"invalid_receipt\" | \"error\"; input?: never; receiptValidated?: boolean };"
     ]
   },
   {
@@ -5366,7 +5366,7 @@
     "classification": "not-applicable",
     "justification": "delete _cleanedAI.publicDecisionOutput removes an internal AI blob field used for resume-state clearing per the collective-resume spec. The adaptiveIntelligence blob is not the public-answer delivery path; this is storage-layer housekeeping that prevents stale synthesis metadata from contaminating a resumed session.",
     "contexts": [
-      "delete _cleanedAI.publicDecisionOutput;"
+      ""
     ]
   },
   {
@@ -5378,7 +5378,7 @@
     "classification": "not-applicable",
     "justification": "protocolOutput is a local routing variable, not the public answer field. Setting it to null here prevents a scaffold-bearing synthesizedOutput from being surfaced as a comparison group result. The scanner correctly detects this as a null assignment but the field is not finalPublicAnswer; the comparison endpoint returns empty rather than a corrupted answer.",
     "contexts": [
-      "if (refusalCheck.isRefusal) {"
+      "let compressedProtocolOutput = protocolOutput;"
     ]
   },
   {
@@ -5390,7 +5390,7 @@
     "classification": "not-applicable",
     "justification": "protocolOutput is a local routing variable set to null when no comparison output qualifies for a non-admin caller (no V2 terminal outcome and no safe synthesizedOutput). This is an access-control gate on the comparison endpoint, not a discard of a computed public answer.",
     "contexts": [
-      ");"
+      "isComposite: _compActiveSet.kind === \"valid\""
     ]
   },
   {
@@ -5402,7 +5402,7 @@
     "classification": "not-applicable",
     "justification": "This is a console.warn() call whose message string happens to contain 'standardOutput=null' as a diagnostic label. No answer field is being set to null here; this is purely an observability log for the baseline-quarantine guard. The scanner incorrectly flags log strings containing null-field references.",
     "contexts": [
-      "}"
+      ": exec.status === \"knowledge_gap\" ? \"complete\" as const"
     ]
   },
   {
@@ -5414,7 +5414,7 @@
     "classification": "not-applicable",
     "justification": "typeof protocolOutput === 'string' ? protocolOutput : null is a defensive null-coalescing expression that passes the intermediate delivery variable to a quality-assessment helper. The null branch feeds a helper that produces a quality signal, not the public answer itself. No answer is discarded here.",
     "contexts": [
-      "const isHardWithheldForStatusGuard = !!(aiDataForGuard.isHardWithheld"
+      "// An exact active-publication resolution (including an exact canonical"
     ]
   },
   {
@@ -5426,7 +5426,7 @@
     "classification": "not-applicable",
     "justification": "typeof protocolOutput === 'string' ? protocolOutput : null is a defensive null-coalescing expression in the qualityGatePassed computation block. This feeds a quality signal helper, not the public-answer delivery path. The scanner detects the ternary null branch but no answer is being discarded here.",
     "contexts": [
-      "typeof protocolOutput === \"string\" ? protocolOutput : null,"
+      "// Task #753: trust degradation propagated to UI. trustClass is"
     ]
   },
   {
@@ -5438,7 +5438,7 @@
     "classification": "not-applicable",
     "justification": "protocolOutput = null here reflects the V2 envelope's authoritative withhold decision (V2 terminal outcome present with null/empty finalAnswer). Setting protocolOutput to null is the correct behaviour per the V2 output-authority contract (Task #1257 §7): a V2-present withhold must not fall back to synthesizedOutput.",
     "contexts": [
-      "proofVersion: pe.proofVersion ?? null,"
+      "protocolVersion: matchedSession.protocolVersion || \"1.1\","
     ]
   },
   {
@@ -5450,7 +5450,7 @@
     "classification": "not-applicable",
     "justification": "standardOutput: null is a deliberate contract parameter to resolveFinalPublicAnswerV2 that prevents the legacy resolver from treating an unvalidated baseline as a protocol answer (per Task #1193 contract). This is structurally identical to the existing entry for routes.ts:20509.",
     "contexts": [
-      "if (_aiForStamp && typeof _aiForStamp === \"object\") {"
+      "decisionStyle: _cp.decisionStyle,"
     ]
   },
   {
@@ -5535,8 +5535,8 @@
     "classification": "not-applicable",
     "justification": "These two fields appear inside the _withheldOutcome TerminalOutcome literal inside the terminateSession callback, which is invoked when the session's credit budget is insufficient to execute the selected phase route. standardOutput and protocolOutput are correctly null because no analysis ran. No prior answer exists to discard; the session was never able to produce one.",
     "contexts": [
-      "_preflightAI.lockedRouteFamily.length > 0",
-      "? (_preflightAI.lockedRouteFamily as string)"
+      "executionPlanRevision: nextExecutionPlan?.planRevision ?? null,",
+      "},"
     ]
   },
   {
@@ -5549,8 +5549,8 @@
     "classification": "not-applicable",
     "justification": "These two delete statements appear in the resume-core path when currentPhase is in CLOSING_SEQUENCE and the loop backs up to before synthesis. Per spec, synthesizedOutput and publicDecisionOutput must be cleared so the resumed loop re-enters synthesis cleanly. The session is mid-execution and has not yet produced a final answer; clearing these fields is required for correct re-execution, not a discard of a delivered answer.",
     "contexts": [
-      "}",
-      "resumeIndex = backIdx;"
+      "const clarCas = await storage.tryUpdateSessionStatus(",
+      "retryAnomalyThreshold: RESUME_RETRY_ANOMALY_THRESHOLD,"
     ]
   },
   {
@@ -5565,10 +5565,10 @@
     "classification": "not-applicable",
     "justification": "All four assignments are in the comparison group /status poll branch. The first suppresses output when the session is admin-only and no canonical answer exists. The second and third suppress scaffold-bearing or refusal-bearing phase_passed fallback candidates — defense-in-depth guards that prevent bad content from leaking as live preview. The fourth suppresses candidateOutput when the session status is not 'running'. In all cases, no completed final answer is discarded; the session is still in_progress or the suppressed content was unvalidated phase output.",
     "contexts": [
-      "const standardError = cached?.error || session.standardError || (!session.standardOutput && status !== \"running\" && status !== \"knowledge_gap\" ? \"Baseline unavailable.\" : null);",
-      "const standardError = cached?.error || session.standardError || (!session.standardOutput && status !== \"running\" && status !== \"knowledge_gap\" ? \"Baseline unavailable.\" : null);",
-      "const standardError = cached?.error || session.standardError || (!session.standardOutput && status !== \"running\" && status !== \"knowledge_gap\" ? \"Baseline unavailable.\" : null);",
-      "const standardError = cached?.error || session.standardError || (!session.standardOutput && status !== \"running\" && status !== \"knowledge_gap\" ? \"Baseline unavailable.\" : null);"
+      "const lastPassedLog = passedLogs[0];",
+      "const lastPassedLog = passedLogs[0];",
+      "const lastPassedLog = passedLogs[0];",
+      "const lastPassedLog = passedLogs[0];"
     ]
   },
   {
@@ -5580,7 +5580,7 @@
     "classification": "not-applicable",
     "justification": "standardOutput: null is passed to resolveFinalPublicAnswerV2 to explicitly prevent the legacy resolver from treating the raw unvalidated baseline as a viable protocol-answer source. Per the Task #1193 contract, standardOutput must never be promoted to protocolOutput on the public verification/share endpoint. This null is a contract enforcement parameter, not a discard of a computed answer.",
     "contexts": [
-      "if (_aiForStamp && typeof _aiForStamp === \"object\") {"
+      "decisionStyle: _cp.decisionStyle,"
     ]
   },
   {
@@ -5616,7 +5616,7 @@
     "classification": "canonical-contract-routed",
     "justification": "authorizeAnswerDiscard(\"no_viable_candidate\", \"phase-controller:terminal-convergence-strict-serializer-unavailable\", ...) is called immediately before the LOCKED_FAILURE_RESPONSE write.",
     "contexts": [
-      "recoverySucceeded: integrity.recoverySucceeded,"
+      "publicDecisionOutput: LOCKED_FAILURE_RESPONSE,"
     ]
   },
   {
@@ -5641,8 +5641,8 @@
     "classification": "not-applicable (read-side type guard, no candidate mutation)",
     "justification": "Both ternaries pass protocolOutput into derivePublicAnswerQuality only when it is a string; otherwise they pass null as a function argument. They do not write, remove, or replace any stored answer.",
     "contexts": [
-      "trustClass: isDegraded ? \"degraded\" : \"certified\",",
-      "terminalAssessment: runtimeFeatureFlags.deliveryTiersV1"
+      "// once at serialization time from the same signals every other",
+      "withholdReasonDetail: (ai?.withholdReasonDetail as string | null) ?? null,"
     ]
   },
   {
@@ -5654,7 +5654,7 @@
     "classification": "not-applicable",
     "justification": "The ternary `typeof protocolOutput === 'string' ? protocolOutput : null` is a type-narrowing argument passed to derivePublicAnswerQuality() for quality-gate evaluation of the user-visible answer (Task #1698). It does not assign null to finalPublicAnswer or any canonical answer field; it signals to the quality evaluator that no output exists to evaluate when protocolOutput is not a string. No authorizeAnswerDiscard call is required here — this is not an answer-discard site.",
     "contexts": [
-      "dominantConstraint: rawDecisionConvergence.dominantConstraint,"
+      "};"
     ]
   },
   {
@@ -5735,7 +5735,7 @@
       11366
     ],
     "contexts": [
-      "console.log(`[TERMINAL-CONVERGENCE][POST-DELIVERY] Session ${sessionId}: Strict serializer output suppressed — delivered payload is frozen`);"
+      "publicDecisionOutput: LOCKED_FAILURE_RESPONSE,"
     ],
     "authority": "authorizeAnswerDiscard at line 11129 — terminal-convergence strict-serializer-failed",
     "classification": "canonical-contract-routed",
@@ -5819,7 +5819,7 @@
       12683
     ],
     "contexts": [
-      "}"
+      "{"
     ],
     "authority": "n/a — WITHHELD_INFRASTRUCTURE withhold envelope construction",
     "classification": "not-applicable (withhold-envelope construction, not a discard of a candidate answer)",
@@ -5831,7 +5831,7 @@
       12694
     ],
     "contexts": [
-      "return false;"
+      "};"
     ],
     "authority": "n/a — WITHHELD_INFRASTRUCTURE withhold envelope construction (same object as 12364)",
     "classification": "not-applicable (withhold-envelope construction, not a discard of a candidate answer)",
@@ -5872,7 +5872,7 @@
     "classification": "canonical-contract-routed",
     "justification": "The strict serializer produced no viable decision body. authorizeAnswerDiscard(\"no_viable_candidate\", \"phase-controller:terminal-convergence-strict-serializer-failed\", ...) is called immediately before publicDecisionOutput is replaced with LOCKED_FAILURE_RESPONSE, so the discard is attributable to the canonical block-reason contract.",
     "contexts": [
-      "console.log(`[TERMINAL-CONVERGENCE][POST-DELIVERY] Session ${sessionId}: Strict serializer output suppressed — delivered payload is frozen`);"
+      "publicDecisionOutput: LOCKED_FAILURE_RESPONSE,"
     ]
   },
   {
@@ -5884,7 +5884,7 @@
     "classification": "not-applicable (log text, not an answer-field assignment)",
     "justification": "The scanner matched the text 'standardOutput=null' inside a console.warn diagnostic. This line does not assign, clear, replace, or delete standardOutput; the enclosing guard only returns a 409 quarantine response when an unclassified baseline is already absent.",
     "contexts": [
-      "console.warn(`[BASELINE-QUARANTINE-STATUS] Session ${sessionId}: refusing to serve — standardOutput=null with no acknowledged degradation marker (persistedBaselineSourceType=${persistedBaselineSourceType ?? \"null\"}, status=${session.status})`);"
+      "endpoint: \"status\","
     ]
   },
   {
@@ -5896,7 +5896,7 @@
     "classification": "not-applicable (canonical non-delivery projection, not an independent discard)",
     "justification": "This admin-only compatibility branch runs when hasV2TerminalOutcome(viewAiData) is true and getCanonicalFinalAnswer(viewAiData) returned no body. Setting the local protocolOutput projection to null preserves the already-committed V2 non-delivery decision and prevents a stale synthesizedOutput fallback; this line does not make a new discard decision or mutate any persisted candidate.",
     "contexts": [
-      ") as \"running\" | \"completed\" | \"hardlocked\";"
+      ""
     ]
   },
   {
@@ -5943,8 +5943,8 @@
     "classification": "not-applicable (withhold-envelope construction)",
     "justification": "The fields are initialized as null in a new terminal outcome after an infrastructure failure. No prior candidate is discarded by this object construction.",
     "contexts": [
-      "const _preflightVerdict = await runDGBudgetPreflightCheck({",
-      "sessionId,"
+      "// ── Task #2358 — DG budget preflight check ───────────────────────────────",
+      "// Verify that the budget assigned to this session can cover the full phase"
     ]
   },
   {
@@ -5959,10 +5959,10 @@
     "classification": "not-applicable (read-side publication projection)",
     "justification": "These local protocolOutput assignments project the already-committed publication decision for a response. They do not mutate a stored candidate or make a new delivery decision.",
     "contexts": [
-      "",
-      "// from compatibility backfill resolution (\"v1-backfill\", computed at serialization time",
-      "resolvedFinalPublicAnswerSource = \"canonical_non_delivery\";",
-      ".filter(n => n > 0).sort((a, b) => a - b);"
+      "}",
+      "const isTerminal = status === \"completed\" || status === \"finalizing\" || status === \"hardlocked\" || status === \"knowledge_gap\" || status === \"completed_with_errors\";",
+      "if (nativeFinalAnswer) {",
+      "return sendCanonicalPublicDeliveryFailure("
     ]
   },
   {
@@ -5982,11 +5982,11 @@
     "contexts": [
       "const _r2Result = await runSynthesisRecoveryLadder({",
       "const adesHardFailResolved = resolveFinalPublicAnswer({",
-      "const _deliveryResult =",
-      "sourceAnswerType: \"runtime_error\",",
       "publicDecisionOutput: null,",
-      "standardOutput: null,",
-      "protocolOutput: null,"
+      "// for both audit attribution and reconstruction. Precedence is enforced internally:",
+      "publicDecisionOutput: null,",
+      "const _preflightRouteProfile = typeof _preflightAI.routeProfile === \"string\"",
+      "? _preflightAI.routeProfile"
     ]
   },
   {
@@ -6000,9 +6000,9 @@
     "classification": "not-applicable (read-side publication projection)",
     "justification": "These local protocolOutput assignments project an already-committed delivery/publication result into a response DTO. They do not mutate storage, replace a candidate, or make a publication decision.",
     "contexts": [
-      "compDelivery?.kind === \"deliverable\"",
-      "protocolOutput = null;",
-      "protocolOutput = null;"
+      "}",
+      "}",
+      "const viewHasPublicDecision = !!protocolOutput;"
     ]
   },
   {
@@ -6027,8 +6027,8 @@
     "classification": "not-applicable (new withheld terminal-envelope construction)",
     "justification": "These null fields are part of a newly constructed TerminalOutcome for a budget-preflight infrastructure failure. They do not clear or replace an accepted candidate: the outcome is created with sourceAnswerType \"runtime_error\", a withheld publication state, and a user-visible failure summary before persistence.",
     "contexts": [
-      "standardOutput: null,",
-      "protocolOutput: null,"
+      "finalAnswer: null,",
+      "standardOutput: null,"
     ]
   },
   {
@@ -6042,9 +6042,9 @@
     "classification": "not-applicable (read-side projection and preview safety suppression)",
     "justification": "protocolOutput is a local response variable in the comparison status-poll handler. The first assignment projects an existing deliverable body for a non-admin caller; the latter two suppress an unvalidated phase-log preview when it contains a decision scaffold or refusal. None mutates stored output or discards a completed canonical answer.",
     "contexts": [
-      "protocolOutput = compDelivery?.kind === \"deliverable\" ? compDelivery.body : null;",
-      "protocolOutput = null;",
-      "protocolOutput = null;"
+      "res,",
+      "const sessionPhaseRoute = session.phaseRoute || ALL_PHASE_IDS;",
+      "if (session.status === \"completed\" || session.status === \"completed_with_errors\") status = \"completed\";"
     ]
   },
   {
@@ -6056,7 +6056,7 @@
     "classification": "not-applicable (log message only, not an assignment)",
     "justification": "The scanner matches the text \"standardOutput=null\" inside this console.warn template literal. The statement only records why the baseline-quarantine guard returns a 409 response; it does not assign, clear, or replace an answer field.",
     "contexts": [
-      "console.warn(`[BASELINE-QUARANTINE-STATUS] Session ${sessionId}: refusing to serve — standardOutput=null with no acknowledged degradation marker (persistedBaselineSourceType=${persistedBaselineSourceType ?? \"null\"}, status=${session.status})`);"
+      ");"
     ]
   },
   {
@@ -6068,7 +6068,7 @@
     "classification": "not-applicable (read-side publication projection)",
     "justification": "This local response DTO assignment reflects an already-committed V2 terminal non-delivery outcome in the administrator forensic view. It neither persists a change nor makes a new answer-discard decision.",
     "contexts": [
-      "protocolOutput = null;"
+      ".map(pe => { const m = pe.phaseId.match(/\\d+/); return m ? parseInt(m[0]) : 0; })"
     ]
   },
   {
@@ -6080,7 +6080,7 @@
     "classification": "not-applicable (read-side publication projection)",
     "justification": "This local response DTO assignment reflects an already-committed V2 terminal non-delivery outcome in the administrator forensic view. It neither persists a change nor makes a new answer-discard decision.",
     "contexts": [
-      "protocolOutput = null;"
+      "const v2OnFinalAnswer = isTerminalOutcomeV2Enabled();"
     ]
   },
   {
@@ -6092,7 +6092,43 @@
     "classification": "not-applicable (log message only, not an assignment)",
     "justification": "The scanner matches the text \"standardOutput=null\" inside this console.warn template literal. The statement only records why the baseline-quarantine guard returns a 409 response; it does not assign, clear, or replace an answer field.",
     "contexts": [
-      "console.warn(`[BASELINE-QUARANTINE] Session ${sessionId}: refusing to serve — standardOutput=null with no acknowledged degradation marker (baselineSourceType=${baselineSourceTypeForGuard ?? \"null\"}, status=${session.status})`);"
+      "const baselineQuarantineTriggered ="
+    ]
+  },
+  {
+    "file": "server/lib/runtime/phase-controller.ts",
+    "lines": [
+      13657
+    ],
+    "authority": "no-viable-provider canonical withheld TerminalOutcome construction",
+    "classification": "not-applicable (new withheld terminal-envelope construction)",
+    "justification": "This standardOutput null is part of a newly constructed TerminalOutcome for permanent, all-candidate provider exhaustion. It does not clear an accepted candidate: the outcome is created with sourceAnswerType runtime_error, a withheld publication state, explicit withheld cause, user-visible failure summary, and is then persisted only through the canonical generation-fenced terminal writer.",
+    "contexts": [
+      "standardOutput: null,"
+    ]
+  },
+  {
+    "file": "server/lib/runtime/phase-controller.ts",
+    "lines": [
+      13658
+    ],
+    "authority": "no-viable-provider canonical withheld TerminalOutcome construction",
+    "classification": "not-applicable (new withheld terminal-envelope construction)",
+    "justification": "This protocolOutput null is part of the same newly constructed TerminalOutcome for permanent, all-candidate provider exhaustion. No accepted candidate is discarded at this site; canonical, generation-fenced terminal persistence records the withheld infrastructure disposition.",
+    "contexts": [
+      "protocolOutput: null,"
+    ]
+  },
+  {
+    "file": "server/routes.ts",
+    "lines": [
+      20717
+    ],
+    "authority": "user-facing trust-signal projection",
+    "classification": "not-applicable (read-side quality derivation)",
+    "justification": "This ternary only narrows the already-resolved protocolOutput into an optional input for derivePublicAnswerQuality while projecting a user-facing trust signal. It neither persists, clears, replaces, nor discards any stored candidate or canonical answer.",
+    "contexts": [
+      "typeof protocolOutput === \"string\" ? protocolOutput : null,"
     ]
   }
 ]

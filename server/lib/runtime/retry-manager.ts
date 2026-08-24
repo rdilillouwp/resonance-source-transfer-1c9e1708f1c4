@@ -1391,6 +1391,20 @@ export async function executeWithRetry(
         isRetryableProviderError(error) ||
         isCreditsExhaustedError(error);
       const quotaExhausted = isQuotaExhaustedError(error);
+      // A cascade that has exhausted only permanently unavailable, unsupported,
+      // unauthenticated, or credit-exhausted candidates cannot be repaired by
+      // retrying this phase. A transient/rate-limited candidate may also be
+      // `skipped_unhealthy`, but its short governor quarantine is explicitly
+      // retryable and must never cause a permanent session withholding.
+      const noViableProviderCandidate =
+        isRuntimeModelCascadeExhaustedError(error) &&
+        cascadeAttempts.length > 0 &&
+        cascadeAttempts.every((cascadeAttempt) =>
+          cascadeAttempt.failureKind === "model_unavailable" ||
+          cascadeAttempt.failureKind === "capability_unsupported" ||
+          cascadeAttempt.failureKind === "auth_failure" ||
+          cascadeAttempt.failureKind === "credits_exhausted",
+        );
 
       if (providerFallbackAttempted) {
         storage.updateSessionAdaptiveIntelligence(ctx.sessionId, {
@@ -1459,6 +1473,55 @@ export async function executeWithRetry(
               hardlocked: false,
               rules: [],
               summary: "All approved runtime model/provider candidates were exhausted by a non-transient quota condition.",
+              corrections: [errorMessage],
+            },
+            retries,
+            externalConstraintRetries,
+            infrastructureRetries,
+            model: lastCascadeAttempt?.model ?? (model || ""),
+            provider: (lastCascadeAttempt?.provider ?? activeProvider) as ProviderName,
+            promptTokens,
+            completionTokens,
+            providerReceipts: [...providerReceipts],
+            providerReceiptBodies: { ...providerReceiptBodies },
+            callError: lastCallError,
+          },
+          hardlocked: false,
+        };
+      }
+
+      if (noViableProviderCandidate) {
+        lastCallError = {
+          provider: lastCascadeAttempt?.provider ?? activeProvider,
+          model: lastCascadeAttempt?.model ?? (model || ""),
+          errorClass: "NoViableProviderCandidate",
+          errorMessage,
+          attempt,
+        };
+        await logSessionEvent(ctx.sessionId, "no_viable_provider_candidate", {
+          phaseId: phase.id,
+          attempt,
+          modelCascade: cascadeAttempts.map((cascadeAttempt) => ({
+            provider: cascadeAttempt.provider,
+            model: cascadeAttempt.model,
+            outcome: cascadeAttempt.outcome,
+            failureKind: cascadeAttempt.failureKind ?? null,
+          })),
+        }).catch(() => {});
+        return {
+          result: {
+            phaseId: phase.id,
+            phaseName: phase.name,
+            status: "failed",
+            output: applyShieldedMapping("[MODEL ERROR]: no compatible provider candidate", ctx),
+            prompt,
+            promptHash,
+            validatorResults: {
+              phaseId: phase.id,
+              passed: false,
+              hardlocked: false,
+              rules: [],
+              summary: "No compatible runtime provider candidate remained after canonical waterfall evaluation.",
               corrections: [errorMessage],
             },
             retries,

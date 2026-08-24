@@ -58,7 +58,6 @@ ${originalOutput}`;
 
   const result = await callModel({
     provider: phaseContext.provider as ProviderName,
-    model: phaseContext.model,
     role: "semantic_repair_candidate",
     messages,
     userApiKey: phaseContext.userApiKey,

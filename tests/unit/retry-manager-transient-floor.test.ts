@@ -552,4 +552,75 @@ describe("executeWithRetry — Task #1491 exponential backoff between retries", 
       path: "canonical_cascade_exhausted",
     });
   });
+
+  it("retries a cascade whose candidates are only temporarily quarantined", async () => {
+    const phase = makePhase({ retryLimit: undefined as unknown as number });
+    isRetryableProviderErrorMock.mockReturnValue(true);
+    const cascadeError = new RuntimeModelCascadeExhaustedError(
+      "canonical cascade temporarily quarantined",
+      [
+        {
+          provider: "openai",
+          model: "gpt-5",
+          role: "phase:phase_1:main",
+          outcome: "skipped_unhealthy",
+          failureKind: "transient",
+        },
+        {
+          provider: "gemini",
+          model: "gemini-2.5-pro",
+          role: "phase:phase_1:main",
+          outcome: "skipped_unhealthy",
+          failureKind: "rate_limited",
+        },
+      ],
+    );
+    callModelMock
+      .mockRejectedValueOnce(cascadeError)
+      .mockResolvedValueOnce(SUCCESS_CALL);
+    validatePhaseOutputMock.mockReturnValue(PASS_VALIDATION);
+
+    const runPromise = executeWithRetry(makeCtx(phase), 207);
+    await vi.runAllTimersAsync();
+    const { result } = await runPromise;
+
+    expect(result.status).toBe("passed");
+    expect(result.callError?.errorClass).not.toBe("NoViableProviderCandidate");
+    expect(callModelMock).toHaveBeenCalledTimes(2);
+  });
+
+  it("emits a terminal provider disposition only after every candidate fails permanently", async () => {
+    const cascadeError = new RuntimeModelCascadeExhaustedError(
+      "canonical cascade permanently unavailable",
+      [
+        {
+          provider: "openai",
+          model: "gpt-5",
+          role: "phase:phase_1:main",
+          outcome: "error",
+          failureKind: "model_unavailable",
+        },
+        {
+          provider: "gemini",
+          model: "gemini-2.5-pro",
+          role: "phase:phase_1:main",
+          outcome: "skipped_unhealthy",
+          failureKind: "capability_unsupported",
+        },
+      ],
+    );
+    callModelMock.mockRejectedValueOnce(cascadeError);
+
+    const { result } = await executeWithRetry(makeCtx(makePhase()), 208);
+
+    expect(result.status).toBe("failed");
+    expect(result.callError).toMatchObject({
+      errorClass: "NoViableProviderCandidate",
+    });
+    expect(logSessionEventMock).toHaveBeenCalledWith(
+      888_000,
+      "no_viable_provider_candidate",
+      expect.objectContaining({ phaseId: "phase_1" }),
+    );
+  });
 });

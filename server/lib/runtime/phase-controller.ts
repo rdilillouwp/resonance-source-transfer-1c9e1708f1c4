@@ -13225,6 +13225,7 @@ async function runSessionToCompletionInner(
          * another process holds the session lock for this phase.
          */
         isLockContention: result.nextPhaseIndex === -1,
+        noViableProvider: result.result?.callError?.errorClass === "NoViableProviderCandidate",
       };
     };
 
@@ -13264,6 +13265,7 @@ async function runSessionToCompletionInner(
         blockReason: result.completionSignal?.blockReason,
         completionSignalStatus: result.completionSignal?.status,
         isLockContention: result.nextPhaseIndex === -1,
+        noViableProvider: result.result?.callError?.errorClass === "NoViableProviderCandidate",
       };
     };
 
@@ -13621,6 +13623,64 @@ async function runSessionToCompletionInner(
           phaseEvents,
         };
       }
+    }
+
+    const _noViableProviderResult = groupResults.find((result) => result.noViableProvider);
+    if (_noViableProviderResult) {
+      // A cascade with no compatible candidate is not an ordinary phase
+      // validation failure. Re-dispatching the sealed plan would keep calling a
+      // provider governor that has already exhausted every approved candidate.
+      // Commit one truthful withheld outcome; its canonical terminal writer
+      // advances the generation and aborts every remaining worker.
+      const noViableProviderDetail =
+        `No compatible runtime provider candidate remained while executing ` +
+        `${_noViableProviderResult.phaseId}.`;
+      await storage.createAuditLog({
+        sessionId,
+        action: "no_viable_provider_candidate",
+        details: {
+          phaseId: _noViableProviderResult.phaseId,
+          source: "run_session_to_completion_provider_cascade",
+          reason: noViableProviderDetail,
+          generation: _coordinatorGeneration,
+        },
+      }).catch(() => {});
+      const { persistTerminalOutcome } = await import("./terminal-outcome/persist-terminal-outcome");
+      const outcome: TerminalOutcome = {
+        schemaVersion: "v2",
+        sessionId,
+        status: "withheld",
+        publicationState: "withheld",
+        publicationReasonCode: "WITHHELD_INFRASTRUCTURE",
+        sourceAnswerType: "runtime_error",
+        finalAnswer: null,
+        standardOutput: null,
+        protocolOutput: null,
+        userVisibleTitle: "Analysis Unavailable",
+        userVisibleSummary: "No compatible analysis provider is currently available. No answer was released.",
+        confidencePosture: "runtime_failed",
+        validationResult: "WITHHELD",
+        advisoryCauses: [],
+        withheldCauses: ["no_viable_provider_candidate"],
+        failureCause: noViableProviderDetail,
+        integrityScore: null,
+        routePhaseCount: phaseRoute.length,
+        phasesCompleted: _durablyCompletedPhaseIds.size,
+        proofHash: null,
+        debugTraceId: `provider-cascade-${sessionId}-${_coordinatorGeneration}`,
+        completedAt: new Date().toISOString(),
+      };
+      const terminalReceipt = await persistTerminalOutcome(storage, outcome, {
+        capturedGeneration: _coordinatorGeneration,
+      });
+      if (terminalReceipt.skipped) {
+        throw new SessionExecutionFenceLostError(
+          sessionId,
+          _coordinatorGeneration,
+          "no-viable-provider-terminal-persist",
+        );
+      }
+      return { finalized: true, hardlocked: false, phaseEvents };
     }
 
     const _groupDisposition = classifySchedulerGroupDisposition(groupResults);
@@ -18793,6 +18853,10 @@ async function advanceSessionInner(
                   reason: existingRepair.reason,
                 });
               } else {
+                 // A repair candidate is new provider work. Check the composed
+                 // session/generation abort signal at the dispatch boundary so
+                 // a terminal owner cannot leave a late repair call running.
+                 throwIfAbortRequested(signal, `semantic-rerun.before-execute:${currentPhase.id}`);
                 const { generateSemanticRepairCandidate } = await import("./semantic-repair-candidate");
                 const candidate = await generateSemanticRepairCandidate({
                   phaseContext: ctx,

@@ -31,6 +31,8 @@
  */
 
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { committedTerminalTruthReceipt } from "./terminal-truth-write-receipt-fixture";
 
 // ── 0. Hoisted spy declarations ────────────────────────────────────────────────
@@ -169,6 +171,11 @@ vi.mock("../../server/lib/runtime/providers/keepalive-transport", () => ({
 
 vi.mock("../../server/lib/runtime/phase-dependency-map", () => ({
   computeParallelGroups: vi.fn().mockReturnValue([["phase_1", "phase_2"]]),
+  // Keep this guard test on the serial scheduler path; it exercises terminal
+  // status polling, not dependency-ticket eligibility.
+  createDependencyReadyTickets: vi.fn().mockReturnValue([{ ready: false }]),
+  createPersistedDependencyReadyTickets: vi.fn().mockReturnValue([]),
+  matchesPersistedDependencyReadyTicket: vi.fn().mockReturnValue(false),
   isPreSynthesisSchedulerBoundary: vi.fn().mockReturnValue(false),
   rebuildPendingPhaseGroups: vi.fn().mockImplementation(
     ({ phaseRoute, disposedPhaseIds }: { phaseRoute: string[]; disposedPhaseIds: Set<string> }) =>
@@ -576,6 +583,20 @@ describe("cross-process terminal lock — G2: group-loop terminal-status poll (r
     ).catch(() => { /* post-phase stubs incomplete — only the call count matters */ });
 
     expect(executePhaseStub).toHaveBeenCalled();
+  });
+});
+
+describe("peer-deferred execution ownership", () => {
+  it("returns before completion telemetry and completion side effects", () => {
+    const routes = readFileSync(resolve(process.cwd(), "server/routes.ts"), "utf8");
+    const deferStart = routes.indexOf("const _deferredToAutoRun");
+    const completionStart = routes.indexOf("const finalExecs", deferStart);
+    const deferBlock = routes.slice(deferStart, completionStart);
+
+    expect(deferBlock).toContain("if (_deferredToAutoRun)");
+    expect(deferBlock).toContain("return;");
+    expect(deferBlock).toContain("without completion side effects");
+    expect(completionStart).toBeGreaterThan(deferStart);
   });
 });
 

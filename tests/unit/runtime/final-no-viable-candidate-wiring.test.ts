@@ -27,6 +27,10 @@ const noViable = readFileSync(
   join(process.cwd(), "server/lib/runtime/no-viable-candidate.ts"),
   "utf8",
 );
+const retryManager = readFileSync(
+  join(process.cwd(), "server/lib/runtime/retry-manager.ts"),
+  "utf8",
+);
 const officialEvidence = readFileSync(
   join(process.cwd(), "scripts/benchmarks/competitive/official-live-evidence.ts"),
   "utf8",
@@ -91,6 +95,22 @@ describe("final no-viable-candidate terminalization wiring", () => {
 
   it("aligns model rate-limit quarantine with the retry backoff window", () => {
     expect(cascade).toContain('readNonNegativeInt("MODEL_HEALTH_RATE_LIMITED_MS", 90_000)');
+    const providerDisposition = retryManager.slice(
+      retryManager.indexOf("const noViableProviderCandidate"),
+      retryManager.indexOf("if (providerFallbackAttempted)"),
+    );
+    expect(providerDisposition).toContain('failureKind === "credits_exhausted"');
+    expect(providerDisposition).not.toContain('outcome === "skipped_unhealthy" ||');
+    expect(providerDisposition).not.toContain('failureKind === "rate_limited"');
+  });
+
+  it("fences an unavailable-provider terminal outcome to its scheduler generation", () => {
+    const providerTerminalization = phaseController.slice(
+      phaseController.indexOf("const _noViableProviderResult"),
+      phaseController.indexOf("const _groupDisposition"),
+    );
+    expect(providerTerminalization).toContain("capturedGeneration: _coordinatorGeneration");
+    expect(providerTerminalization).toContain("SessionExecutionFenceLostError");
   });
 
   it("hydrates provider health once before first group dispatch", () => {

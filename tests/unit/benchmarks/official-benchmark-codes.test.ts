@@ -226,6 +226,13 @@ describe(".replit benchmark-official-part1 workflow command", () => {
     expect(codesMatch![1]).toBe("BENCH-OC1,BENCH-OC2,BENCH-OC3");
   });
 
+  it("provides the same official invite pool to the local readiness preflight", () => {
+    const content = fs.readFileSync(path.resolve(".replit"), "utf-8");
+    expect(content).toMatch(
+      /BENCHMARK_INVITE_CODES\s*=\s*"BENCH-OC1,BENCH-OC2,BENCH-OC3"/,
+    );
+  });
+
   it("does not contain --run-dir (stale partial-run resume argument)", () => {
     expect(args).not.toContain("--run-dir");
   });

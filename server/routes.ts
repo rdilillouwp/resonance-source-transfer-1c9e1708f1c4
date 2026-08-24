@@ -1870,6 +1870,14 @@ async function runSequentialLoopUnfenced(
     // not race the peer to finalization.
     const _deferredToAutoRun = _seqFinalResult !== null && !!_seqFinalResult.deferredToPeer;
 
+    if (_deferredToAutoRun) {
+      // A peer owns the remaining phase and, consequently, the only valid
+      // completion boundary. Do not emit completed/classification telemetry or
+      // run any downstream completion side effects from this worker.
+      console.log(`[SEQ] Session ${sessionId}: peer owns remaining execution; returning without completion side effects`);
+      return;
+    }
+
     if (!_deferredToAutoRun) {
       const finalExecs = await storage.getPhaseExecutions(sessionId);
       for (const exec of finalExecs) {
