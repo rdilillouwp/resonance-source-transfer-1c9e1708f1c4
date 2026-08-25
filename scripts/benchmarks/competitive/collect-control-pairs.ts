@@ -148,6 +148,10 @@ function getArg(flag: string): string | undefined {
   return idx !== -1 ? args[idx + 1] : undefined;
 }
 const EXPECTED_DEPLOYED_COMMIT = getArg("--expected-deployed-commit");
+const EXPECTED_GIT_HEAD =
+  getArg("--expected-git-head") ??
+  process.env.RESONANCE_EXPECTED_HEAD?.trim() ??
+  null;
 function requireArg(flag: string): string {
   const val = getArg(flag);
   if (!val) {
@@ -2342,6 +2346,11 @@ async function main(): Promise<void> {
   const runStartedAt = new Date(runStartedAtMs).toISOString();
   const collectorTiming = createCollectorTimingState();
   const gitProvenance = readGitProvenance();
+  if (EXPECTED_GIT_HEAD && gitProvenance.git_head !== EXPECTED_GIT_HEAD) {
+    throw new Error(
+      `Collector source HEAD mismatch: expected=${EXPECTED_GIT_HEAD} actual=${gitProvenance.git_head}`,
+    );
+  }
   let fixtures = fixtureSet === "dev" ? DEVELOPMENT_FIXTURES : HELD_OUT_FIXTURES;
 
   if (isSmokeMode) {
@@ -2401,6 +2410,7 @@ async function main(): Promise<void> {
     git_branch: gitProvenance.git_branch,
     git_dirty: gitProvenance.git_dirty,
     source_fingerprint: gitProvenance.source_fingerprint,
+    ...(EXPECTED_GIT_HEAD ? { expected_git_head: EXPECTED_GIT_HEAD } : {}),
     output_directory: path.resolve(outputDir),
     pilot_only: isPilotOnly,
     require_fresh_output: requireFreshOutput,

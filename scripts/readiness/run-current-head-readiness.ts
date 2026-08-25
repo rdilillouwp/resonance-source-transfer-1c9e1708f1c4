@@ -2,21 +2,20 @@
 /**
  * Authoritative current-HEAD readiness orchestrator.
  *
- * Runs the real build/static/unit/contract/integration gates, then (unless
- * --skip-live) a fresh authenticated runtime canary and a fresh three-fixture
- * pilot. It never runs the full competitive benchmark and never treats reused
- * output as fresh evidence.
+ * Recomputes the real non-live build/static/unit/contract gates for one exact
+ * committed HEAD. It intentionally does not launch a canary, pilot, official
+ * benchmark, release gate, or publication step. A development canary is a
+ * separate workflow that runs only after this command succeeds for the same
+ * HEAD.
  */
 import * as fs from "node:fs";
 import * as path from "node:path";
-import { spawn, type ChildProcess } from "node:child_process";
 import {
   commandManifestEntry,
   excludedGitTreeEntries,
   ensureDir,
   ensureUniqueDirectory,
   getGitProvenance,
-  readJson,
   repoRoot,
   requireCleanGit,
   runCommand,
@@ -26,14 +25,6 @@ import {
   utcStamp,
   writeJsonAtomic,
 } from "./common";
-import {
-  DEFAULT_DEPLOYMENT_APPROVAL_MAX_AGE_MS,
-  DEFAULT_DEPLOYMENT_APPROVAL_RECEIPT_PATH,
-  DEFAULT_VALIDATED_OFFICIAL_BENCHMARK_MAX_AGE_MS,
-  createDeploymentApprovalReceipt,
-  isSafeDeploymentApprovalReceiptPath,
-  releaseGateOutputIsAuthoritativePass,
-} from "./deployment-approval-contract";
 
 interface GateDefinition {
   id: string;
@@ -53,52 +44,15 @@ interface GateResult {
 }
 
 const ROOT = repoRoot();
-const skipLive = process.argv.includes("--skip-live");
-const forceLive = process.argv.includes("--force-live"); // proceed to live gates only for explicit diagnostic evidence collection
 const allowDirty = process.argv.includes("--allow-dirty");
-
-function positivePolicyMs(name: string, fallback: number): number {
-  const raw = process.env[name]?.trim();
-  const parsed = raw ? Number(raw) : fallback;
-  if (!Number.isFinite(parsed) || parsed <= 0) {
-    throw new Error(`${name} must be a positive number of milliseconds`);
-  }
-  return parsed;
-}
-
-const approvalReceiptRelativePath = process.env.RESONANCE_DEPLOYMENT_APPROVAL_RECEIPT?.trim()
-  || DEFAULT_DEPLOYMENT_APPROVAL_RECEIPT_PATH;
-if (!isSafeDeploymentApprovalReceiptPath(approvalReceiptRelativePath)) {
-  throw new Error(
-    "RESONANCE_DEPLOYMENT_APPROVAL_RECEIPT must remain under artifacts/readiness/ or .local/readiness/",
-  );
-}
-const approvalReceiptPath = path.resolve(ROOT, approvalReceiptRelativePath);
-if (!approvalReceiptPath.startsWith(`${path.resolve(ROOT)}${path.sep}`)) {
-  throw new Error("Deployment approval receipt path escapes the repository");
-}
-const approvalMaxAgeMs = positivePolicyMs(
-  "RESONANCE_DEPLOYMENT_APPROVAL_MAX_AGE_MS",
-  DEFAULT_DEPLOYMENT_APPROVAL_MAX_AGE_MS,
-);
-const validatedOfficialBenchmarkMaxAgeMs = positivePolicyMs(
-  "RESONANCE_RELEASE_BENCHMARK_MAX_AGE_MS",
-  DEFAULT_VALIDATED_OFFICIAL_BENCHMARK_MAX_AGE_MS,
-);
-if (approvalMaxAgeMs > DEFAULT_DEPLOYMENT_APPROVAL_MAX_AGE_MS) {
-  throw new Error("RESONANCE_DEPLOYMENT_APPROVAL_MAX_AGE_MS cannot exceed six hours");
-}
-if (validatedOfficialBenchmarkMaxAgeMs > DEFAULT_VALIDATED_OFFICIAL_BENCHMARK_MAX_AGE_MS) {
-  throw new Error("RESONANCE_RELEASE_BENCHMARK_MAX_AGE_MS cannot exceed six hours for deploy approval");
-}
-// Starting any new readiness determination revokes the prior deploy approval.
-// A crash, skipped-live run, or failed gate must never leave an older current
-// receipt available to the deployment build.
-try { fs.unlinkSync(approvalReceiptPath); } catch (error) {
-  if ((error as NodeJS.ErrnoException)?.code !== "ENOENT") throw error;
-}
+const expectedHead = process.env.RESONANCE_EXPECTED_HEAD?.trim() || null;
 const provenance = getGitProvenance(ROOT);
 if (!allowDirty) requireCleanGit(provenance);
+if (expectedHead && provenance.head !== expectedHead) {
+  throw new Error(
+    `Current HEAD changed before readiness started: expected=${expectedHead} actual=${provenance.head}`,
+  );
+}
 
 const outputRoot = path.resolve(
   ROOT,
@@ -108,97 +62,8 @@ const evidenceDir = ensureUniqueDirectory(
   path.join(outputRoot, `readiness-${utcStamp()}-${provenance.shortHead}`),
 );
 const commandLogDir = ensureDir(path.join(evidenceDir, "01_command_logs"));
-const runtimeRoot = ensureDir(path.join(evidenceDir, "02_runtime"));
 const sourceDir = ensureDir(path.join(evidenceDir, "04_source"));
 const checksumDir = ensureDir(path.join(evidenceDir, "05_checksums"));
-
-const configuredBaseUrl = process.env.RESONANCE_BASE_URL?.trim() || null;
-const readinessPort = process.env.RESONANCE_READINESS_PORT?.trim() || "5055";
-const readinessBaseUrl = configuredBaseUrl || `http://127.0.0.1:${readinessPort}`;
-const manageLocalServer = !skipLive && configuredBaseUrl === null && process.env.RESONANCE_READINESS_START_SERVER !== "0";
-let managedServer: ChildProcess | null = null;
-let managedServerPid: number | null = null;
-let managedServerLog: string | null = null;
-let managedServerSpawnError: string | null = null;
-let stoppingManagedServer = false;
-let canaryInFlight = false;
-
-function sleepSync(milliseconds: number): void {
-  const signal = new Int32Array(new SharedArrayBuffer(4));
-  Atomics.wait(signal, 0, 0, milliseconds);
-}
-
-function processGroupExists(pid: number): boolean {
-  try {
-    process.kill(-pid, 0);
-    return true;
-  } catch (error) {
-    const code = (error as NodeJS.ErrnoException)?.code;
-    return code === "EPERM";
-  }
-}
-
-function startManagedServer(): void {
-  if (!manageLocalServer) return;
-  if (managedServer) return;
-  managedServerLog = path.join(runtimeRoot, "managed_server.log");
-  const fd = fs.openSync(managedServerLog, "w");
-  managedServerSpawnError = null;
-  managedServer = spawn("npm", ["run", "start"], {
-    cwd: ROOT,
-    env: {
-      ...process.env,
-      NODE_ENV: "production",
-      PORT: readinessPort,
-      COMMIT_SHA: provenance.head,
-    },
-    detached: true,
-    stdio: ["ignore", fd, fd],
-  });
-  managedServer.once("error", (error) => {
-    managedServerSpawnError = error instanceof Error ? error.message : String(error);
-    fs.appendFileSync(managedServerLog!, `\n[readiness] managed server spawn error: ${managedServerSpawnError}\n`, "utf8");
-  });
-  fs.closeSync(fd);
-  managedServerPid = managedServer.pid ?? null;
-}
-
-function stopManagedServer(): void {
-  if (stoppingManagedServer) return;
-  stoppingManagedServer = true;
-  const child = managedServer;
-  const pid = child?.pid ?? managedServerPid;
-  managedServer = null;
-  managedServerPid = null;
-  try {
-    if (!pid) return;
-    try {
-      process.kill(-pid, "SIGTERM");
-    } catch {
-      try { child?.kill("SIGTERM"); } catch { /* already exited */ }
-    }
-
-    const deadline = Date.now() + 5_000;
-    while (Date.now() < deadline && processGroupExists(pid)) sleepSync(100);
-    if (processGroupExists(pid)) {
-      try { process.kill(-pid, "SIGKILL"); } catch {
-        try { child?.kill("SIGKILL"); } catch { /* already exited */ }
-      }
-    }
-  } finally {
-    stoppingManagedServer = false;
-  }
-}
-
-function cleanupReadinessOwnership(): void { stopManagedServer(); }
-
-process.once("exit", cleanupReadinessOwnership);
-for (const [signal, exitCode] of [["SIGINT", 130], ["SIGTERM", 143]] as const) {
-  process.once(signal, () => {
-    cleanupReadinessOwnership();
-    process.exit(exitCode);
-  });
-}
 
 const gates: GateDefinition[] = [
   { id: "typecheck", argv: ["npm", "run", "check"], timeoutMs: 20 * 60_000, required: true },
@@ -245,19 +110,6 @@ function walkFiles(directory: string): string[] {
   return files;
 }
 
-function findNewest(directory: string, filename: string): string | null {
-  if (!fs.existsSync(directory)) return null;
-  const matches = walkFiles(directory).filter((file) => path.basename(file) === filename);
-  matches.sort((a, b) => fs.statSync(b).mtimeMs - fs.statSync(a).mtimeMs);
-  return matches[0] ?? null;
-}
-
-function classifyLiveFailure(stderr: string): "BLOCKED" | "FAILED" {
-  return /Missing (live canary|fresh-pilot) environment|Required environment variable|Set RESONANCE_PILOT_INVITE_CODES|not configured|no api key/i.test(stderr)
-    ? "BLOCKED"
-    : "FAILED";
-}
-
 const commandLedger: Record<string, unknown>[] = [];
 const gateResults: GateResult[] = [];
 for (const gate of gates) {
@@ -281,81 +133,6 @@ for (const gate of gates) {
 
 const repositoryClean = !provenance.dirty;
 const staticPassed = repositoryClean && gateResults.filter((gate) => gate.required).every((gate) => gate.passed);
-let officialBenchmarkStatus: "NOT_RUN" | "PASS" | "FAILED" | "BLOCKED" | "SKIPPED" = skipLive ? "SKIPPED" : "NOT_RUN";
-let officialBenchmarkReceiptPath: string | null = null;
-let releaseGateStatus: "NOT_RUN" | "PASS" | "FAILED" | "BLOCKED" = "NOT_RUN";
-
-if ((staticPassed || forceLive) && !skipLive) {
-  const inviteCodes = process.env.BENCHMARK_INVITE_CODES?.trim();
-  const missingBenchmark = ["RESONANCE_ADMIN_EMAIL", "RESONANCE_ADMIN_PASSWORD"]
-    .filter((name) => !process.env[name]?.trim());
-  if (missingBenchmark.length > 0 || !inviteCodes) {
-    officialBenchmarkStatus = "BLOCKED";
-    fs.writeFileSync(path.join(runtimeRoot, "BLOCKED.txt"), `Missing official benchmark environment: ${[...missingBenchmark, ...(!inviteCodes ? ["BENCHMARK_INVITE_CODES"] : [])].join(", ")}\n`, "utf8");
-  } else {
-    try {
-      startManagedServer();
-      if (managedServerSpawnError) {
-        throw new Error(`Managed readiness server failed to start: ${managedServerSpawnError}`);
-      }
-      canaryInFlight = true;
-      const benchmarkRun = runCommand([
-        "npm", "run", "benchmark:control:official", "--",
-        "--model", process.env.BENCHMARK_BASE_MODEL?.trim() || "gpt-4o",
-        "--provider", process.env.BENCHMARK_PROVIDER?.trim() || "openai",
-        "--invite-codes", inviteCodes,
-        "--base-url", readinessBaseUrl,
-        "--fixtures", "dev",
-        "--repetitions", process.env.BENCHMARK_REPETITIONS?.trim() || "3",
-      ], {
-        cwd: ROOT,
-        id: "fresh_official_control_benchmark",
-        logDir: commandLogDir,
-        // The official collector owns heartbeat/liveness limits. Do not layer
-        // another wall timeout around its owned sessions.
-        env: {
-          RESONANCE_BASE_URL: readinessBaseUrl,
-          RESONANCE_ALLOW_DIRTY: "1",
-        },
-      });
-      canaryInFlight = false;
-      commandLedger.push(commandManifestEntry(benchmarkRun));
-      officialBenchmarkStatus = benchmarkRun.exitCode === 0 ? "PASS" : classifyLiveFailure(`${benchmarkRun.stdout}\n${benchmarkRun.stderr}`);
-      officialBenchmarkReceiptPath = findNewest(
-        path.join(ROOT, "benchmarks", "competitive", "runs"),
-        "official-benchmark-receipt.json",
-      );
-
-      if (officialBenchmarkStatus === "PASS" && officialBenchmarkReceiptPath) {
-        const cutoff = process.env.RESONANCE_RELEASE_CUTOFF_DATE?.trim();
-        if (!cutoff) {
-          releaseGateStatus = "BLOCKED";
-          fs.writeFileSync(path.join(runtimeRoot, "RELEASE_GATE_BLOCKED.txt"), "Missing RESONANCE_RELEASE_CUTOFF_DATE\n", "utf8");
-        } else {
-          const releaseRun = runCommand([
-            "npm", "exec", "--", "tsx", "scripts/release-gate.ts",
-            "--cutoff-date", cutoff,
-            "--validated-official-benchmark-manifest", officialBenchmarkReceiptPath,
-          ], {
-            cwd: ROOT,
-            id: "authoritative_release_gate",
-            logDir: commandLogDir,
-            timeoutMs: 30 * 60_000,
-            env: { GATE_BASE_URL: readinessBaseUrl },
-          });
-          commandLedger.push(commandManifestEntry(releaseRun));
-          releaseGateStatus = releaseGateOutputIsAuthoritativePass(
-            releaseRun.exitCode,
-            releaseRun.stdout,
-            releaseRun.stderr,
-          ) ? "PASS" : "FAILED";
-        }
-      }
-    } finally {
-      if (!canaryInFlight) stopManagedServer();
-    }
-  }
-}
 
 const sourceSnapshot = path.join(sourceDir, `resonance-source-${provenance.shortHead}.zip`);
 const sourceArchiveRun = runCommand(
@@ -417,30 +194,26 @@ writeJsonAtomic(
   sourceSnapshotProvenance,
 );
 
-let overallStatus: "READY_FOR_OWNER_REVIEW" | "NOT_READY" | "BLOCKED_FROM_DETERMINATION";
-if (
-  !staticPassed ||
-  sourceArchiveRun.exitCode !== 0 ||
-   officialBenchmarkStatus === "FAILED" ||
-   releaseGateStatus === "FAILED"
-) {
-  overallStatus = "NOT_READY";
-} else if (officialBenchmarkStatus !== "PASS" || releaseGateStatus !== "PASS") {
-  overallStatus = "BLOCKED_FROM_DETERMINATION";
-} else {
-  overallStatus = "READY_FOR_OWNER_REVIEW";
-}
+const finalProvenance = getGitProvenance(ROOT);
+const sourceIdentityStable =
+  finalProvenance.head === provenance.head &&
+  finalProvenance.tree === provenance.tree &&
+  finalProvenance.sourceFingerprint === provenance.sourceFingerprint;
+
+const overallStatus: "READY_FOR_DEVELOPMENT_CANARY" | "NOT_READY" =
+  staticPassed && sourceArchiveRun.exitCode === 0 && sourceIdentityStable
+    ? "READY_FOR_DEVELOPMENT_CANARY"
+    : "NOT_READY";
 
 const blockingGates = [
   ...(!repositoryClean ? ["repository_clean"] : []),
   ...gateResults.filter((gate) => gate.required && !gate.passed).map((gate) => gate.id),
   ...(sourceArchiveRun.exitCode !== 0 ? ["source_snapshot"] : []),
-   ...(officialBenchmarkStatus !== "PASS" ? [`official_benchmark:${officialBenchmarkStatus}`] : []),
-  ...(releaseGateStatus !== "PASS" ? [`release_gate:${releaseGateStatus}`] : []),
+  ...(!sourceIdentityStable ? ["source_identity_changed"] : []),
 ];
 
 const readiness = {
-  schema_version: 4,
+  schema_version: 5,
   generated_at: new Date().toISOString(),
   git_head: provenance.head,
   git_tree: provenance.tree,
@@ -448,31 +221,22 @@ const readiness = {
   source_fingerprint: provenance.sourceFingerprint,
   working_tree_dirty: provenance.dirty,
   overall_status: overallStatus,
-   runtime_ready: officialBenchmarkStatus === "PASS",
-  owner_review_ready: overallStatus === "READY_FOR_OWNER_REVIEW",
-  benchmark_smoke_ready: false,
+  development_canary_ready: overallStatus === "READY_FOR_DEVELOPMENT_CANARY",
+  verification_scope: "non_live_only",
+  development_canary_status: "NOT_RUN",
   full_benchmark_ready: false,
-  full_benchmark_note: "No benchmark or benchmark-like stage is authorized by readiness. Publication and any later benchmark require separate explicit owner authorization.",
+  full_benchmark_note: "No benchmark, release gate, deployment approval, or publication stage is authorized by current-HEAD readiness.",
   gates: {
     repository_clean: repositoryClean ? "PASS" : "FAIL",
+    source_identity: sourceIdentityStable ? "PASS" : "FAIL",
     ...Object.fromEntries(gateResults.map((gate) => [gate.id, gate.passed ? "PASS" : "FAIL"])),
   },
-   official_benchmark_status: officialBenchmarkStatus,
-  release_gate_status: releaseGateStatus,
-   official_benchmark_receipt: officialBenchmarkReceiptPath,
-  runtime_base_url: readinessBaseUrl,
-  managed_server: manageLocalServer,
-  managed_server_log: managedServerLog,
   source_snapshot: sourceSnapshotProvenance,
   blocking_defects: blockingGates,
   evidence_root: evidenceDir,
 };
 writeJsonAtomic(path.join(evidenceDir, "00_readiness.json"), readiness);
 writeJsonAtomic(path.join(evidenceDir, "00_manifest.json"), commandLedger);
-
-const officialBenchmarkSummary = officialBenchmarkReceiptPath && fs.existsSync(officialBenchmarkReceiptPath)
-  ? readJson<Record<string, unknown>>(officialBenchmarkReceiptPath)
-  : null;
 
 fs.writeFileSync(
   path.join(evidenceDir, "00_READ_ME_FIRST.md"),
@@ -483,13 +247,14 @@ fs.writeFileSync(
   `- Source fingerprint: ${provenance.sourceFingerprint}\n` +
   `- Repository clean: **${repositoryClean ? "YES" : "NO"}**\n` +
   `- Overall: **${overallStatus}**\n` +
-   `- Official benchmark receipt: **${officialBenchmarkStatus}**\n` +
+  `- Source identity stable: **${sourceIdentityStable ? "YES" : "NO"}**\n` +
+  `- Development canary: **NOT RUN**\n` +
   `- Publication: **NOT PERFORMED**\n` +
-  `- Benchmark: **NOT AUTHORIZED / NOT RUN**\n\n` +
+  `- Full benchmark: **NOT AUTHORIZED / NOT RUN**\n\n` +
   `## Application-source snapshot\n\nThis is not a full runnable repository archive. Application-source archive: \`${path.basename(sourceSnapshot)}\`; SHA-256: \`${sourceSnapshotSha256 ?? "unavailable"}\`; exact HEAD/tree: \`${provenance.head}\` / \`${provenance.tree}\`. Bulk evidence/report/download paths excluded from the zip: ${SOURCE_ARCHIVE_EXCLUDED_PATHS.map((excludedPath) => `\`${excludedPath}\``).join(", ")}. Their ${excludedTreeManifest.entry_count} tracked payloads (${excludedTreeManifest.total_bytes} bytes) remain bound by exact path, mode, blob id, and size in \`${path.basename(excludedTreeManifestPath)}\` (SHA-256 \`${excludedTreeManifestSha256}\`).\n\n` +
   `## Blocking gates\n\n${blockingGates.length ? blockingGates.map((gate) => `- ${gate}`).join("\n") : "None"}\n\n` +
   `## Static gates\n\n${gateResults.map((gate) => `- ${gate.id}: ${gate.passed ? "PASS" : "FAIL"} (exit ${gate.exit_code})`).join("\n")}\n\n` +
-   `## Official benchmark evidence\n\n${officialBenchmarkSummary ? `Cohort: ${String(officialBenchmarkSummary.cohort)}; scope: ${String(officialBenchmarkSummary.claim_scope)}; receipt: ${officialBenchmarkReceiptPath}.` : "No valid fresh official benchmark receipt."}\n`,
+  `## Next step\n\nRun the separately configured development canary only after this result is READY_FOR_DEVELOPMENT_CANARY. This command never starts that canary itself.\n`,
   "utf8",
 );
 
@@ -555,60 +320,12 @@ if (archiveValidation.exitCode !== 0) {
 const archiveSha = sha256File(archivePath);
 fs.writeFileSync(`${archivePath}.sha256`, `${archiveSha}  ${path.basename(archivePath)}\n`, "utf8");
 
-let deploymentApprovalReceipt: string | null = null;
-if (overallStatus === "READY_FOR_OWNER_REVIEW") {
-  if (!officialBenchmarkReceiptPath || !fs.existsSync(officialBenchmarkReceiptPath)) {
-    throw new Error("Ready status cannot mint deployment approval without the official benchmark receipt");
-  }
-  const finalProvenance = getGitProvenance(ROOT);
-  requireCleanGit(finalProvenance);
-  if (
-    finalProvenance.head !== provenance.head ||
-    finalProvenance.tree !== provenance.tree ||
-    finalProvenance.sourceFingerprint !== provenance.sourceFingerprint
-  ) {
-    throw new Error("Source identity changed during readiness; deployment approval was not minted");
-  }
-  const officialBenchmarkManifest = readJson<Record<string, unknown>>(officialBenchmarkReceiptPath);
-  const benchmarkFinishedAtMs = typeof officialBenchmarkManifest.completed_at === "string"
-    ? Date.parse(officialBenchmarkManifest.completed_at)
-    : Number.NaN;
-  if (!Number.isFinite(benchmarkFinishedAtMs)) {
-    throw new Error("Official benchmark receipt has no parseable completed_at timestamp");
-  }
-  const generatedAtMs = Date.now();
-  const expiresAtMs = Math.min(
-    generatedAtMs + approvalMaxAgeMs,
-    benchmarkFinishedAtMs + validatedOfficialBenchmarkMaxAgeMs,
-  );
-  if (expiresAtMs <= generatedAtMs) {
-    throw new Error("Official benchmark receipt expired before deployment approval could be minted");
-  }
-  const benchmarkRelativePath = path.relative(ROOT, officialBenchmarkReceiptPath).split(path.sep).join("/");
-  const receipt = createDeploymentApprovalReceipt({
-    source: finalProvenance,
-    generatedAtMs,
-    expiresAtMs,
-    officialBenchmarkManifest,
-    officialBenchmarkManifestPath: benchmarkRelativePath,
-    officialBenchmarkManifestSha256: sha256File(officialBenchmarkReceiptPath),
-    officialBenchmarkBaseUrl: readinessBaseUrl,
-    officialBenchmarkMaxAgeMs: validatedOfficialBenchmarkMaxAgeMs,
-    maxApprovalLifetimeMs: approvalMaxAgeMs,
-  });
-  writeJsonAtomic(approvalReceiptPath, receipt);
-  deploymentApprovalReceipt = approvalReceiptRelativePath;
-}
-
 process.stdout.write(`${JSON.stringify({
   ...readiness,
   archive: archivePath,
   archive_sha256: archiveSha,
   archive_validation: validationSidecar,
-  deployment_approval_receipt: deploymentApprovalReceipt,
 }, null, 2)}\n`);
-if (skipLive) {
-  if (!staticPassed || sourceArchiveRun.exitCode !== 0) process.exitCode = 1;
-} else if (overallStatus !== "READY_FOR_OWNER_REVIEW") {
+if (overallStatus !== "READY_FOR_DEVELOPMENT_CANARY") {
   process.exitCode = 1;
 }

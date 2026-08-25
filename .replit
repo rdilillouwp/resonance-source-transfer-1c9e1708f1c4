@@ -78,7 +78,7 @@ author = "agent"
 
 [[workflows.workflow.tasks]]
 task = "shell.exec"
-args = "npm run readiness:pilot"
+args = "HEAD=$(git rev-parse HEAD) && RESONANCE_EXPECTED_HEAD=$HEAD npx tsx scripts/readiness/run-current-head-readiness.ts --skip-live && RESONANCE_EXPECTED_HEAD=$HEAD npx tsx scripts/benchmarks/competitive/collect-control-pairs.ts --fixtures dev --model gpt-4o --provider openai --output .local/readiness/development-canary-$HEAD --invite-codes $BENCHMARK_INVITE_CODES --repetitions 1 --base-url http://127.0.0.1:5000 --concurrency 1 --canary-only --require-fresh-output --expected-deployed-commit $HEAD --expected-git-head $HEAD"
 
 [workflows.workflow.metadata]
 outputType = "console"
@@ -94,7 +94,7 @@ isValidation = true
 
 [[workflows.workflow.tasks]]
 task = "shell.exec"
-args = "RESONANCE_RELEASE_CUTOFF_DATE=2026-08-19T00:00:00.000Z RESONANCE_ADMIN_EMAIL=$ADMIN_EMAIL RESONANCE_ADMIN_PASSWORD=$ADMIN_PASSWORD npx tsx scripts/readiness/run-current-head-readiness.ts --force-live"
+args = "HEAD=$(git rev-parse HEAD) && RESONANCE_EXPECTED_HEAD=$HEAD npx tsx scripts/readiness/run-current-head-readiness.ts --skip-live"
 
 [[workflows.workflow]]
 name = "benchmark-official-part1"
@@ -106,17 +106,6 @@ outputType = "console"
 [[workflows.workflow.tasks]]
 task = "shell.exec"
 args = "npx tsx scripts/benchmarks/competitive/run-official-control-benchmark.ts --model gpt-4o --provider openai --invite-codes BENCH-OC1,BENCH-OC2,BENCH-OC3 --base-url https://urbanwolfprotocol.com --fixtures dev --repetitions 1 --skip-stages predictive_validity"
-
-[[workflows.workflow]]
-name = "benchmark-pilot"
-author = "agent"
-
-[workflows.workflow.metadata]
-outputType = "console"
-
-[[workflows.workflow.tasks]]
-task = "shell.exec"
-args = "npm run readiness:pilot"
 
 [[workflows.workflow]]
 name = "e2e-playwright"

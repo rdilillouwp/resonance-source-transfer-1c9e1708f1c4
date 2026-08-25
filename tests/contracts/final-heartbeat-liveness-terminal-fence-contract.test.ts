@@ -102,7 +102,7 @@ describe("final heartbeat liveness and terminal execution fencing contract", () 
     expect(storage).toContain("SESSION_LIVENESS_ACTIONS");
   });
 
-  it("requires phase accounting in the official release witness", () => {
+  it("requires phase accounting in the official release witness while keeping readiness non-live", () => {
     const endpoint = read("server/routes.ts");
     const evidence = read("scripts/benchmarks/competitive/official-live-evidence.ts");
     const readiness = read("scripts/readiness/run-current-head-readiness.ts");
@@ -110,7 +110,8 @@ describe("final heartbeat liveness and terminal execution fencing contract", () 
     expect(endpoint).toContain("phaseAccounting");
     expect(evidence).toContain("phase_executor_passed_count");
     expect(evidence).toContain("timing_record_count");
-    expect(readiness).toContain("officialBenchmarkReceiptPath");
+    expect(readiness).toContain('verification_scope: "non_live_only"');
+    expect(readiness).not.toContain("officialBenchmarkReceiptPath");
   });
 
 });

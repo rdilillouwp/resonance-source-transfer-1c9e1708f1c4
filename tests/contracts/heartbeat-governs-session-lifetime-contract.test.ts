@@ -12,10 +12,12 @@ describe("heartbeat-governed session lifetime contract", () => {
     expect(evidence).toContain("stopOwnedBenchmarkSession");
   });
 
-  it("readiness orchestrator does not launch duplicate canary or pilot children", () => {
+  it("current-head readiness is non-live and cannot launch benchmark children", () => {
     const source = read("scripts/readiness/run-current-head-readiness.ts");
-    expect(source).toContain('id: "fresh_official_control_benchmark"');
-    expect(source).not.toContain("readiness:canary");
+    expect(source).toContain('verification_scope: "non_live_only"');
+    expect(source).toContain('"READY_FOR_DEVELOPMENT_CANARY"');
+    expect(source).not.toContain("benchmark:control:official");
+    expect(source).not.toContain("release-gate.ts");
     expect(source).not.toContain("readiness:pilot");
   });
 

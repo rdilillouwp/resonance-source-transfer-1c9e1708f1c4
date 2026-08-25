@@ -12,25 +12,19 @@ describe("P0 deployment approval wiring", () => {
     expect(script).toContain("npm run build");
   });
 
-  it("mints the receipt only on fully ready status and revokes the prior receipt first", () => {
+  it("keeps current-head readiness independent from deployment approval", () => {
     const source = read("scripts/readiness/run-current-head-readiness.ts");
-    const contract = read("scripts/readiness/deployment-approval-contract.ts");
-    expect(source).toContain("fs.unlinkSync(approvalReceiptPath)");
-    expect(source).toContain('overallStatus === "READY_FOR_OWNER_REVIEW"');
-    expect(source).toContain("createDeploymentApprovalReceipt");
-    expect(source).toContain("releaseGateOutputIsAuthoritativePass");
-    expect(contract).toContain("RELEASE_READY_WITH_LIMITATIONS");
-    expect(source).toContain("finalProvenance.sourceFingerprint !== provenance.sourceFingerprint");
-    expect(source.indexOf("archiveValidation.exitCode !== 0"))
-      .toBeLessThan(source.indexOf("const receipt = createDeploymentApprovalReceipt"));
+    expect(source).toContain('"READY_FOR_DEVELOPMENT_CANARY"');
+    expect(source).toContain('verification_scope: "non_live_only"');
+    expect(source).not.toContain("createDeploymentApprovalReceipt");
+    expect(source).not.toContain("releaseGateOutputIsAuthoritativePass");
   });
 
-  it("uses one official benchmark receipt rather than a standalone canary or pilot", () => {
+  it("never launches a benchmark, pilot, or release gate", () => {
     const source = read("scripts/readiness/run-current-head-readiness.ts");
-    expect(source).toContain("--validated-official-benchmark-manifest");
-    expect(source).toContain("officialBenchmarkReceiptPath");
-    expect(source).not.toContain("readiness:canary");
+    expect(source).not.toContain("benchmark:control:official");
     expect(source).not.toContain("readiness:pilot");
+    expect(source).not.toContain("release-gate.ts");
   });
 
   it("never runs database-mutating suites through the live readiness connection", () => {
@@ -39,6 +33,6 @@ describe("P0 deployment approval wiring", () => {
     expect(source).not.toContain('id: "quality_gate_persistence"');
     expect(source).toContain("must only");
     expect(source).toContain("disposable test database");
-    expect(source).toContain("official benchmark");
+    expect(source).toContain("non-live");
   });
 });
