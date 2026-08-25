@@ -4493,11 +4493,9 @@ type = "unspecified"
 title = "ZIP of incremental Git bundle"
 description = "Private retained evidence. Search .local/release-evidence/RESTORATION_INDEX.jsonl for artifacts/incremental-git-bundle-after-577117839283-through-aaabea6f9175.zip before restoring. Extracted bundle SHA-256: 86ba8d7482189ab0f78a78c0bf8d8a46993a33386cd8543bc78a23b7d079032b. Original and extracted-entry size: 382,891 bytes. Byte comparison: PASS. ZIP size: 383,165 bytes."
 
-[release_evidence_retention]
-storage_root = ".local/release-evidence"
-restoration_index = ".local/release-evidence/RESTORATION_INDEX.jsonl"
-checksum_manifest = ".local/release-evidence/SHA256SUMS"
-recent_evidence_retention_start_utc = "2026-06-20T00:00:00Z"
-restoration_index_sha256 = "89b0aff9033c2b6f09cf25421441751cc84b94954ae76a49f1de23455fd3823c"
-checksum_manifest_sha256 = "681db5b8df2812a4fdfbeb6d5a81479feb0a8f1282f130c82d2d0f03066a45e6"
-permanent_foundation_paths = ["artifacts/bundles/rb3/", "artifacts/repository-state-bde12fbd2f1a.bundle", "artifacts/incremental-after-577117839283-through-aaabea6f9175.bundle", "artifacts/incremental-git-bundle-after-577117839283-through-aaabea6f9175.zip"]
+[[outputs]]
+id = "GQGK-rMWLVL0X2AN_gEHc"
+uri = "file://.local/downloads/RESONANCE_BENCHMARK_CURRENT_HEAD_EVIDENCE.zip"
+type = "unspecified"
+title = "RESONANCE benchmark current-HEAD evidence"
+description = "Read-only current-HEAD evidence export for external benchmark redesign review."
