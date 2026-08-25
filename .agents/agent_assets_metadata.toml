@@ -4499,3 +4499,24 @@ uri = "file://.local/downloads/RESONANCE_BENCHMARK_CURRENT_HEAD_EVIDENCE.zip"
 type = "unspecified"
 title = "RESONANCE benchmark current-HEAD evidence"
 description = "Read-only current-HEAD evidence export for external benchmark redesign review."
+
+[[outputs]]
+id = "sZMEQRIPCdpDpii8M33XN"
+uri = "file://.local/downloads/RESONANCE_TASK_2982_REBASED_CURRENT_HEAD_351023d1.patch"
+type = "unspecified"
+title = "Task #2982 rebased unified benchmark patch"
+description = "Machine-applicable patch rooted at authoritative HEAD 351023d1. SHA-256 0caf59618e1ab532f9d62b542663aea7e83c8f8b1255334d12d6fd631191ccf3; 83 files, 4,897 additions, 22,640 deletions."
+
+[[outputs]]
+id = "Fn7JnbcmS-pvifoZLBq5H"
+uri = "file://.local/downloads/task-2982-completion-report.md"
+type = "text"
+title = "Task #2982 completion report"
+description = "Evidence-backed completion report with interface review, test results, ownership reconciliation, and deletion-to-replacement coverage map."
+
+[[outputs]]
+id = "8DOmeZ7QFkZl-FespHDr1"
+uri = "file://.local/downloads/qa-report-task-2982.md"
+type = "text"
+title = "Task #2982 independent QA report"
+description = "Independent post-completion QA report with final APPROVED verdict."
