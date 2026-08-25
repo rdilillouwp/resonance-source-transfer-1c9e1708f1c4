@@ -355,6 +355,55 @@ describe("resolveCanonicalPublicDelivery", () => {
     expect(JSON.stringify(result)).not.toContain("REJECTED STALE ANSWER");
   });
 
+  it.each([
+    ["missing decision id", { terminalDecisionId: null }],
+    ["missing body hash", { terminalDecisionBodySha256: null }],
+    ["missing commit timestamp", { terminalCommittedAt: null }],
+    ["missing commit source", { terminalCommitSource: null }],
+    ["non-empty body hash", { terminalDecisionBodySha256: sha256("must not be published") }],
+    ["missing machine-readable reason", { publicationReasonCode: null }],
+  ] as const)("rejects a %s non-delivery before it becomes publicly final", (_label, overrides) => {
+    const session = certifiedSession({
+      status: "knowledge_gap",
+      finalStatus: "knowledge_gap",
+      outputStatus: "withheld",
+      publicationState: "withheld",
+      publicationReasonCode: "WITHHELD_EMPTY_OR_INVALID",
+      terminalDecisionBodySha256: sha256(""),
+      ...overrides,
+    });
+
+    expect(resolveCanonicalPublicDelivery(session, null)).toMatchObject({
+      kind: "integrity_error",
+      body: null,
+      publicationId: null,
+    });
+  });
+
+  it.each([
+    ["missing decision id", { terminalDecisionId: null }, "terminal_commit_receipt_incomplete"],
+    ["missing body hash", { terminalDecisionBodySha256: null }, "terminal_commit_receipt_incomplete"],
+    ["missing commit timestamp", { terminalCommittedAt: null }, "terminal_commit_receipt_incomplete"],
+    ["missing reason code", { publicationReasonCode: null }, "terminal_non_delivery_reason_missing"],
+  ] as const)("rejects a status-only terminal non-delivery with %s", (_label, overrides, reason) => {
+    const session = certifiedSession({
+      status: "knowledge_gap",
+      finalStatus: "knowledge_gap",
+      outputStatus: "withheld",
+      publicationState: null,
+      publicationReasonCode: "WITHHELD_OTHER",
+      terminalDecisionBodySha256: sha256(""),
+      ...overrides,
+    });
+
+    expect(resolveCanonicalPublicDelivery(session, null)).toMatchObject({
+      kind: "integrity_error",
+      body: null,
+      publicationId: null,
+      reason,
+    });
+  });
+
   it("treats an active publication on a non-delivery row as integrity failure without exposing it", () => {
     const session = certifiedSession({
       status: "hardlocked",

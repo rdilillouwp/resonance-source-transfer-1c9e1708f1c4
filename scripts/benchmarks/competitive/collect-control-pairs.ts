@@ -2080,14 +2080,6 @@ function buildCanarySessionData(
   // Detect canned no-usable-answer envelope
   const isCannedNoUsableAnswer = isCannedNoUsableAnswerEnvelope(publicOutput);
 
-  // Derive terminal receipt existence: a completed session that has a valid
-  // publication_state and a session ID has an implicit receipt.
-  // Set false when the session never reached a terminal publication state.
-  const TERMINAL_PUB_STATES = new Set(["certified", "advisory", "withheld", "failed"]);
-  const hasTerminalPub =
-    publicationState !== null && TERMINAL_PUB_STATES.has(publicationState.split("_")[0]);
-  const terminalReceiptExists = sessionId !== null && hasTerminalPub;
-
   // False-premise correction: for false_premise_acceptance fixtures, match
   // the fixture's requiredConcepts and claims[].requiredCorrections against
   // the public output.  At least one match anywhere in the output signals
@@ -2128,6 +2120,7 @@ function buildCanarySessionData(
     requiredPhasesFailed: null,
     hasRequiredPhaseUsableOutputFalsePass: false,
     candidateInventory: null,    // populated by enrichCanarySessionData
+    nonDeliveryCause: null,      // populated by enrichCanarySessionData
     selectedArtifactId: null,
     selectedArtifactSource: null,
     certificationDiagnostic: null, // populated by enrichCanarySessionData
@@ -2138,7 +2131,9 @@ function buildCanarySessionData(
     adaptiveWriteErrorInputContentType: null,
     adaptiveWriteErrorPsychLockedRouteShadowOnly: null,
     ecreStatus: null,            // populated by enrichCanarySessionData
-    terminalReceiptExists,
+    // A publication state is not a receipt. This remains false until the
+    // owner diagnostic endpoint verifies the persisted terminal tuple.
+    terminalReceiptExists: false,
     outputLength: publicOutput.length,
     isCannedNoUsableAnswer,
     falsePremiseCorrected,
@@ -2194,8 +2189,11 @@ async function enrichCanarySessionData(
       status?: string | null;
       publicationState?: string | null;
       publicationReasonCode?: string | null;
+      terminalReceiptExists?: boolean;
+      nonDeliveryCause?: string | null;
       // AI blob fields
       synthesisStatus?: string | null;
+      synthesisAttempted?: boolean | null;
       lockedRouteFamily?: string | null;
       routeProfile?: string | null;
       inputContentType?: string | null;
@@ -2221,9 +2219,12 @@ async function enrichCanarySessionData(
       phaseProviders?: string[];
     };
 
-    // Synthesis: derive synthesisAttempted from non-null synthesisStatus
+    // Prefer the durable attempted flag. Older sessions may not have it, in
+    // which case synthesis status remains the conservative compatibility signal.
     const synthesisStatus = typeof d.synthesisStatus === "string" ? d.synthesisStatus : null;
-    const synthesisAttempted = synthesisStatus !== null;
+    const synthesisAttempted = typeof d.synthesisAttempted === "boolean"
+      ? d.synthesisAttempted
+      : synthesisStatus !== null;
 
     // ECRE status:
     //   ecpePipelineError===true     → "failed"
@@ -2293,6 +2294,8 @@ async function enrichCanarySessionData(
       status: (typeof d.status === "string" ? d.status : null) ?? data.status,
       publicationState: (typeof d.publicationState === "string" ? d.publicationState : null) ?? data.publicationState,
       publicationReasonCode: typeof d.publicationReasonCode === "string" ? d.publicationReasonCode : null,
+      terminalReceiptExists: d.terminalReceiptExists === true,
+      nonDeliveryCause: typeof d.nonDeliveryCause === "string" ? d.nonDeliveryCause : null,
       deliveryState: null,   // not exposed by current endpoint
       lockedRouteFamily: lockedRF,
       route: typeof d.routeProfile === "string" ? d.routeProfile : null,

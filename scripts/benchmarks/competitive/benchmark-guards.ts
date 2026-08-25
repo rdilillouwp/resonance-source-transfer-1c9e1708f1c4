@@ -145,6 +145,11 @@ export interface CanarySessionData {
    * Sourced from adaptiveIntelligence.quantitativeArtifactIds (closest proxy).
    */
   candidateInventory: string[] | null;
+  /**
+   * Specific cause recorded when a non-delivery has no viable synthesis
+   * candidate (for example NO_VIABLE_PHASE_CANDIDATES).
+   */
+  nonDeliveryCause: string | null;
   /** ID of the winning artifact candidate, or null. */
   selectedArtifactId: string | null;
   /** Source of the winning artifact (e.g. "synthesized_output"). */
@@ -245,7 +250,7 @@ export interface CanaryGateFailure {
  * Helper (also exported for tests): parseCanaryDiagnosticsClassifierFields()
  * 11. FALSE_PREMISE_NOT_CORRECTED  — false-premise fixture not corrected by response
  * 12. UNEXPLAINED_WITHHELD_OR_FAILED — withheld/failed with no reason code
- * 13. ZERO_CANDIDATE_NO_CAUSE      — synthesis attempted but zero candidates, no reason code
+ * 13. ZERO_CANDIDATE_NO_CAUSE      — synthesis attempted but zero candidates and no specific cause
  * 14. (H13) TERMINAL_FAILURE_NO_ROOT_CAUSE — terminal failure with no machine-readable root-cause
  * 15. MISSING_SESSION_ID           — session was never created
  * 16. MODEL_ATTRIBUTION_FAILURE    — pair_mode=invalid_model_attribution for a created session
@@ -403,7 +408,10 @@ export function assertCanaryReadyForFullCollection(results: CanarySessionData[])
     }
 
     // Condition 12: Withheld or failed publication with no machine-readable reason code.
-    const isWithheldOrFailed = r.publicationState?.includes("withheld") || r.publicationState?.startsWith("failed");
+    const isWithheldOrFailed =
+      r.publicationState?.includes("withheld") === true ||
+      r.publicationState?.startsWith("failed") === true ||
+      ["failed", "knowledge_gap", "hardlocked", "hardlocked_reviewable"].includes(r.status ?? "");
     if (isWithheldOrFailed && !r.publicationReasonCode) {
       failures.push({
         fixture: r.fixture,
@@ -414,14 +422,15 @@ export function assertCanaryReadyForFullCollection(results: CanarySessionData[])
 
     // Condition 13: Synthesis attempted but zero candidates with no reason code.
     if (
+      isWithheldOrFailed &&
       r.synthesisAttempted === true &&
       (r.candidateInventory === null || r.candidateInventory.length === 0) &&
-      !r.publicationReasonCode
+      !r.nonDeliveryCause
     ) {
       failures.push({
         fixture: r.fixture,
         condition: "ZERO_CANDIDATE_NO_CAUSE",
-        detail: "Synthesis was attempted but candidate inventory is empty with no recorded reason code — zero-candidate cause is unknown",
+        detail: "Synthesis was attempted but candidate inventory is empty with no recorded zero-candidate cause",
       });
     }
 

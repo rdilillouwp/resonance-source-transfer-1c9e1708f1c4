@@ -40,6 +40,7 @@ function makeCleanSession(overrides?: Partial<CanarySessionData>): CanarySession
     requiredPhasesFailed: 0,
     hasRequiredPhaseUsableOutputFalsePass: false,
     candidateInventory: ["synth_1"],
+    nonDeliveryCause: null,
     selectedArtifactId: "synth_1",
     selectedArtifactSource: "synthesized_output",
     certificationDiagnostic: null,
@@ -131,11 +132,13 @@ describe("assertCanaryReadyForFullCollection — pass", () => {
     expect(() => assertCanaryReadyForFullCollection([session])).not.toThrow();
   });
 
-  it("does not throw for a withheld session that has a reason code", () => {
-    // withheld with a reason code is legitimate (condition 12 requires reason code)
+  it("does not throw for an explained zero-candidate withheld session", () => {
     const session = makeCleanSession({
       publicationState: "withheld",
-      publicationReasonCode: "quality_gate_degraded",
+      publicationReasonCode: "WITHHELD_EMPTY_OR_INVALID",
+      synthesisAttempted: true,
+      candidateInventory: [],
+      nonDeliveryCause: "NO_VIABLE_PHASE_CANDIDATES",
       outputLength: 0,
       isCannedNoUsableAnswer: false,
     });
@@ -346,27 +349,48 @@ describe("assertCanaryReadyForFullCollection — condition 12: UNEXPLAINED_WITHH
       "[CANARY GATE FAIL]",
     );
   });
+
+  it("throws when a status-only terminal non-delivery has no reason code", () => {
+    const session = makeCleanSession({
+      status: "knowledge_gap",
+      publicationState: null,
+      publicationReasonCode: null,
+    });
+    expect(() => assertCanaryReadyForFullCollection([session])).toThrow(
+      "UNEXPLAINED_WITHHELD_OR_FAILED",
+    );
+  });
 });
 
 describe("assertCanaryReadyForFullCollection — condition 13: ZERO_CANDIDATE_NO_CAUSE", () => {
-  it("throws when synthesis was attempted but candidate inventory is empty with no reason code", () => {
+  it("throws when synthesis was attempted but candidate inventory is empty with no specific cause", () => {
     const session = makeCleanSession({
       synthesisAttempted: true,
       candidateInventory: [],
-      publicationReasonCode: null,
-      // Need to override publicationState to non-withheld/failed so only condition 13 fires
-      publicationState: "advisory",
+      nonDeliveryCause: null,
+      publicationState: "withheld",
+      publicationReasonCode: "WITHHELD_EMPTY_OR_INVALID",
     });
     expect(() => assertCanaryReadyForFullCollection([session])).toThrow(
       "ZERO_CANDIDATE_NO_CAUSE",
     );
   });
 
-  it("does NOT throw when candidateInventory is null but reason code is present", () => {
+  it("does NOT throw when candidateInventory is null but a zero-candidate cause is present", () => {
     const session = makeCleanSession({
       synthesisAttempted: true,
       candidateInventory: null,
-      publicationReasonCode: "synthesis_no_candidates_quality_gate",
+      nonDeliveryCause: "NO_VIABLE_PHASE_CANDIDATES",
+    });
+    expect(() => assertCanaryReadyForFullCollection([session])).not.toThrow();
+  });
+
+  it("does not treat a deliverable without quantitative artifacts as a zero-candidate failure", () => {
+    const session = makeCleanSession({
+      publicationState: "advisory",
+      synthesisAttempted: true,
+      candidateInventory: [],
+      nonDeliveryCause: null,
     });
     expect(() => assertCanaryReadyForFullCollection([session])).not.toThrow();
   });

@@ -1,4 +1,5 @@
 import { beforeAll, describe, expect, it } from "vitest";
+import { createHash } from "node:crypto";
 import { storage } from "../../server/storage";
 import { terminalizeNoViableCandidate } from "../../server/lib/runtime/no-viable-candidate-terminalizer";
 
@@ -49,6 +50,10 @@ describe("H10 canonical no-viable terminalization", () => {
     expect(after!.outputStatus).toBe("withheld");
     expect(after!.synthesizedOutput).toBeNull();
     expect(after!.synthesizedOutputStale).toBe(true);
+    expect(after!.terminalDecisionId).toBe(result.canonicalPublicationDecisionId);
+    expect(after!.terminalDecisionBodySha256).toBe(createHash("sha256").update("", "utf8").digest("hex"));
+    expect(after!.terminalCommittedAt).toBeInstanceOf(Date);
+    expect(after!.terminalCommitSource).toBeTruthy();
 
     const ai = (after!.adaptiveIntelligence ?? {}) as Record<string, unknown>;
     expect(ai.terminalStateLocked).toBe(true);

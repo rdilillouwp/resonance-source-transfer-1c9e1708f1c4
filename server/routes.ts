@@ -11190,7 +11190,11 @@ Rules:
       ]);
       const phaseLogs = auditLogs.filter((l) => l.action === "phase_passed");
       const models = phaseLogs
-        .map((l) => (l.details as Record<string, unknown>)?.model as string | undefined)
+        .map((l) => {
+          const details = l.details as Record<string, unknown> | null;
+          const model = details?.model ?? details?.actualModel;
+          return typeof model === "string" ? model : undefined;
+        })
         .filter((m): m is string => typeof m === "string" && m.length > 0);
       const providers = phaseLogs
         .map((l) => (l.details as Record<string, unknown>)?.provider as string | undefined)
@@ -11335,7 +11339,11 @@ Rules:
 
       // Phase model/provider attribution (same as /phase-models)
       const phaseModels = passedPhaseLogs
-        .map((l) => (l.details as Record<string, unknown>)?.model as string | undefined)
+        .map((l) => {
+          const details = l.details as Record<string, unknown> | null;
+          const model = details?.model ?? details?.actualModel;
+          return typeof model === "string" ? model : undefined;
+        })
         .filter((m): m is string => typeof m === "string" && m.length > 0);
       const phaseProviders = passedPhaseLogs
         .map((l) => (l.details as Record<string, unknown>)?.provider as string | undefined)
@@ -11397,16 +11405,54 @@ Rules:
         typeof ai.routeClassifierDegradedFromPrimary === "boolean"
           ? ai.routeClassifierDegradedFromPrimary : null;
 
+      // Owner-scoped diagnostics expose receipt presence, not its identifier,
+      // body hash, or commit source. This lets the collector prove a terminal
+      // non-delivery used the canonical writer without widening this surface.
+      const terminalReceiptExists =
+        typeof session.terminalDecisionId === "string" &&
+        session.terminalDecisionId.trim().length > 0 &&
+        typeof session.terminalDecisionBodySha256 === "string" &&
+        /^[0-9a-f]{64}$/.test(session.terminalDecisionBodySha256) &&
+        session.terminalCommittedAt !== null &&
+        Number.isFinite(
+          session.terminalCommittedAt instanceof Date
+            ? session.terminalCommittedAt.getTime()
+            : Date.parse(String(session.terminalCommittedAt)),
+        ) &&
+        typeof session.terminalCommitSource === "string" &&
+        session.terminalCommitSource.trim().length > 0;
+      const noUsableAnswerReason = ai.noUsableAnswerReason;
+      const noUsableAnswerCode =
+        noUsableAnswerReason !== null &&
+        typeof noUsableAnswerReason === "object" &&
+        typeof (noUsableAnswerReason as Record<string, unknown>).code === "string"
+          ? (noUsableAnswerReason as Record<string, unknown>).code as string
+          : null;
+      const nonDeliveryCause =
+        (typeof session.withholdReason === "string" && session.withholdReason.trim().length > 0
+          ? session.withholdReason
+          : null) ??
+        noUsableAnswerCode ??
+        (typeof ai.synthesisFailureClass === "string" && ai.synthesisFailureClass.trim().length > 0
+          ? ai.synthesisFailureClass
+          : null);
+      const synthesisAttempted = typeof ai.synthesisAttempted === "boolean"
+        ? ai.synthesisAttempted
+        : typeof ai.synthesisStatus === "string";
+
       return res.json({
         sessionId,
         // Session-level fields
         status: session.status ?? null,
         publicationState: canaryDelivery?.publicationState ?? null,
-        publicationReasonCode: canaryDelivery?.kind === "deliverable"
-          ? (session as unknown as Record<string, unknown>).publicationReasonCode ?? null
+        publicationReasonCode: typeof session.publicationReasonCode === "string"
+          ? session.publicationReasonCode
           : null,
+        terminalReceiptExists,
+        nonDeliveryCause,
         // AI blob fields
         synthesisStatus: typeof ai.synthesisStatus === "string" ? ai.synthesisStatus : null,
+        synthesisAttempted,
         lockedRouteFamily: typeof ai.lockedRouteFamily === "string" ? ai.lockedRouteFamily : null,
         routeProfile: typeof ai.routeProfile === "string" ? ai.routeProfile : null,
         inputContentType: typeof ai.inputContentType === "string" ? ai.inputContentType : null,

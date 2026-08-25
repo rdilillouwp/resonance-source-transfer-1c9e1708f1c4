@@ -64,7 +64,8 @@ export type CanonicalPublicIntegrityReason =
   | "publication_body_empty"
   | "publication_rendered_hash_mismatch"
   | "publication_internal_hash_mismatch"
-  | "terminal_body_hash_mismatch";
+  | "terminal_body_hash_mismatch"
+  | "terminal_non_delivery_reason_missing";
 
 export type CanonicalPublicDeliveryResult =
   | {
@@ -132,6 +133,13 @@ function hasValidCommitTimestamp(value: Date | string | null): boolean {
   return Number.isFinite(timestamp);
 }
 
+function hasCompleteTerminalReceipt(session: CanonicalPublicDeliverySession): boolean {
+  return (session.terminalDecisionId?.trim() ?? "").length > 0
+    && /^[0-9a-f]{64}$/.test(session.terminalDecisionBodySha256?.trim() ?? "")
+    && hasValidCommitTimestamp(session.terminalCommittedAt)
+    && (session.terminalCommitSource?.trim() ?? "").length > 0;
+}
+
 function isExactPositiveTuple(
   session: CanonicalPublicDeliverySession,
 ): session is CanonicalPublicDeliverySession & {
@@ -184,6 +192,19 @@ export function resolveCanonicalPublicDelivery(
     if (activePublication !== null) {
       return integrityError(session, "non_delivery_has_active_publication");
     }
+    // A public non-delivery is final only after the canonical terminal writer
+    // has durably sealed its receipt. Returning a final withheld/failed response
+    // from bare status columns would make the root cause and execution outcome
+    // unverifiable.
+    if (!hasCompleteTerminalReceipt(session)) {
+      return integrityError(session, "terminal_commit_receipt_incomplete");
+    }
+    if (session.terminalDecisionBodySha256 !== sha256Utf8("")) {
+      return integrityError(session, "terminal_body_hash_mismatch");
+    }
+    if ((session.publicationReasonCode?.trim() ?? "").length === 0) {
+      return integrityError(session, "terminal_non_delivery_reason_missing");
+    }
     return {
       kind: "non_delivery",
       body: null,
@@ -198,6 +219,20 @@ export function resolveCanonicalPublicDelivery(
   if (session.publicationState !== "certified" && session.publicationState !== "advisory") {
     if (activePublication !== null) {
       return integrityError(session, "non_delivery_has_active_publication");
+    }
+    // Status-only terminal rows are also final non-deliveries. They must not
+    // bypass receipt and reason-code validation merely because a legacy or
+    // interrupted path left publicationState unset.
+    if (NON_DELIVERY_STATUSES.has(session.status ?? "")) {
+      if (!hasCompleteTerminalReceipt(session)) {
+        return integrityError(session, "terminal_commit_receipt_incomplete");
+      }
+      if (session.terminalDecisionBodySha256 !== sha256Utf8("")) {
+        return integrityError(session, "terminal_body_hash_mismatch");
+      }
+      if ((session.publicationReasonCode?.trim() ?? "").length === 0) {
+        return integrityError(session, "terminal_non_delivery_reason_missing");
+      }
     }
     return {
       kind: "non_delivery",

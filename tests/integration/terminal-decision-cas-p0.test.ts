@@ -206,6 +206,16 @@ describe("P0 atomic terminal decision receipt", () => {
 
     const receipt = await storage.persistTerminalTruthAtomic(base);
     expect(receipt).toMatchObject({ disposition: "committed", selectedBodySha256: emptySha256 });
+    const row = await storage.getSession(sessionId);
+    expect(row).toMatchObject({
+      status: "failed",
+      publicationState: "failed",
+      publicationReasonCode: "RUNTIME_FAILURE",
+      terminalDecisionId: decisionId,
+      terminalDecisionBodySha256: emptySha256,
+    });
+    expect(row?.terminalCommittedAt).toBeInstanceOf(Date);
+    expect(row?.terminalCommitSource).toBe("terminal-decision-cas-p0-test");
     expect(await storage.getActivePublicationRecord(sessionId)).toBeNull();
 
     const anotherSessionId = await createLiveSession();

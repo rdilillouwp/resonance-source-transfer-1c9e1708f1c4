@@ -112,6 +112,7 @@ describe("IP certificate canonical publication authority", () => {
         outputStatus: "failed",
         publicationState: "failed",
         publicationReasonCode: "RUNTIME_FAILURE",
+        terminalDecisionBodySha256: sha256(""),
       }),
     );
     storageMocks.getActivePublicationRecord.mockResolvedValueOnce(null);

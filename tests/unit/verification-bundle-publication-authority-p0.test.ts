@@ -111,10 +111,7 @@ describe("verification bundle publication authority", () => {
       outputStatus: "withheld",
       publicationState: "withheld",
       publicationReasonCode: "WITHHELD_VALIDATOR_BLOCKING",
-      terminalDecisionId: null,
-      terminalDecisionBodySha256: null,
-      terminalCommittedAt: null,
-      terminalCommitSource: null,
+      terminalDecisionBodySha256: createHash("sha256").update("", "utf8").digest("hex"),
     }));
 
     expect(authority).toEqual({

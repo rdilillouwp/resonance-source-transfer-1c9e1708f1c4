@@ -201,6 +201,7 @@ describe("certificate canonical publication authority", () => {
           outputStatus: "failed",
           publicationState: "failed",
           publicationReasonCode: "RUNTIME_FAILURE",
+          terminalDecisionBodySha256: sha256(""),
         }),
       );
     storageMocks.getActivePublicationRecord
@@ -260,6 +261,7 @@ describe("certificate canonical publication authority", () => {
         outputStatus,
         publicationState,
         publicationReasonCode,
+        terminalDecisionBodySha256: sha256(""),
       }),
     );
     storageMocks.getActivePublicationRecord.mockResolvedValueOnce(null);
@@ -338,6 +340,7 @@ describe("certificate canonical publication authority", () => {
         outputStatus: "failed",
         publicationState: "failed",
         publicationReasonCode: "RUNTIME_FAILURE",
+        terminalDecisionBodySha256: sha256(""),
       }),
     );
     storageMocks.getActivePublicationRecord.mockResolvedValueOnce(null);

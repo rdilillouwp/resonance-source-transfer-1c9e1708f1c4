@@ -27,6 +27,18 @@
  */
 
 import { describe, it, expect } from "vitest";
+import { readFileSync } from "node:fs";
+
+const routesSource = readFileSync("server/routes.ts", "utf8");
+
+function routeSourceBetween(startRoute: string, endMarker: string): string {
+  const start = routesSource.indexOf(startRoute);
+  const end = routesSource.indexOf(endMarker, start);
+  if (start < 0 || end < 0) {
+    throw new Error(`Could not find route source between ${startRoute} and ${endMarker}`);
+  }
+  return routesSource.slice(start, end);
+}
 
 // ── Shapes mirrored by official collector evidence ───────────────────────────
 
@@ -194,6 +206,30 @@ describe("canary observability: full-export 400 must not block phase attribution
 
     const evidence = computeLinkedEvidence(audit, provenance, phaseModels, fullExport, 10, 10);
     expect(evidence.fullExport).toBe(true);
+  });
+
+  it("projects historical actualModel audit events through the owner phase-models route", () => {
+    const phaseModelsRoute = routeSourceBetween(
+      'app.get("/api/sessions/:id/phase-models"',
+      'app.get("/api/sessions/:id/canary-diagnostics"',
+    );
+
+    expect(phaseModelsRoute).toContain("details?.model ?? details?.actualModel");
+  });
+
+  it("returns only safe non-delivery receipt evidence from owner canary diagnostics", () => {
+    const canaryDiagnosticsRoute = routeSourceBetween(
+      'app.get("/api/sessions/:id/canary-diagnostics"',
+      'logApiError(req, err, "canary-diagnostics")',
+    );
+    const responseStart = canaryDiagnosticsRoute.lastIndexOf("res.json({");
+    const response = canaryDiagnosticsRoute.slice(responseStart);
+
+    expect(response).toContain("terminalReceiptExists");
+    expect(response).toContain("nonDeliveryCause");
+    expect(response).not.toContain("terminalDecisionId");
+    expect(response).not.toContain("terminalDecisionBodySha256");
+    expect(response).not.toContain("terminalCommitSource");
   });
 });
 
