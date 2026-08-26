@@ -1,9 +1,9 @@
 /**
  * Task #2653 — Unit tests: orchestrator invariants and on-disk fixture validation.
  *
- * Test case 14 loads the actual on-disk benchmarks/competitive/runs/post-2625/
- * directory to verify the placeholder detection logic correctly identifies the
- * defects present in that legacy run.
+ * Test case 14 loads the committed historical
+ * benchmarks/competitive/runs/post-2625/ fixture to verify the placeholder
+ * detection logic correctly identifies the defects present in that legacy run.
  */
 
 import { describe, it, expect } from "vitest";
@@ -95,8 +95,6 @@ describe("post-2625 on-disk run (defect verification)", () => {
   });
 
   it("detects placeholder run IDs in any JSON files in post-2625 directory", () => {
-    if (!fs.existsSync(POST_2625_DIR)) return; // guard for CI
-
     const jsonFiles = findJsonFiles(POST_2625_DIR);
     const placeholderFiles: string[] = [];
 
@@ -118,10 +116,10 @@ describe("post-2625 on-disk run (defect verification)", () => {
       }
     }
 
-    // The post-2625 run is known to have placeholder provenance — confirm detection works
-    // (Note: the specific files depend on what's present; we just verify no false negatives
-    // by checking that our detector is correctly classifying what's there)
-    expect(typeof placeholderFiles).toBe("object"); // always true — just verifies the scan ran
+    // The post-2625 fixture is known to have placeholder provenance. These
+    // assertions ensure a clean checkout cannot silently pass with no fixture.
+    expect(jsonFiles.length).toBeGreaterThan(0);
+    expect(placeholderFiles.length).toBeGreaterThan(0);
   });
 });
 
@@ -129,18 +127,12 @@ describe("post-2625 on-disk run (defect verification)", () => {
 
 describe("legacy outputs disclaimer", () => {
   it("outputs-post-2625 directory has a LEGACY-DISCLAIMER.md", () => {
-    if (!fs.existsSync(LEGACY_OUTPUTS_DIR)) {
-      // Directory may not exist in all environments; skip
-      return;
-    }
     const disclaimerPath = path.join(LEGACY_OUTPUTS_DIR, "LEGACY-DISCLAIMER.md");
     expect(fs.existsSync(disclaimerPath)).toBe(true);
   });
 
   it("LEGACY-DISCLAIMER.md mentions the known defects", () => {
-    if (!fs.existsSync(LEGACY_OUTPUTS_DIR)) return;
     const disclaimerPath = path.join(LEGACY_OUTPUTS_DIR, "LEGACY-DISCLAIMER.md");
-    if (!fs.existsSync(disclaimerPath)) return;
     const content = fs.readFileSync(disclaimerPath, "utf8");
     // Verify the disclaimer mentions key defect categories
     expect(content).toMatch(/placeholder|post-2625|legacy/i);

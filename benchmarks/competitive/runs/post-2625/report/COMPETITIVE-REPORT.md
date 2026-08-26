@@ -63,7 +63,7 @@
 > ❌ **PART 1B INVALID — KEY ACCOUNTING DEFECT.** This run is non-publishable. Defective keys:
 > - **Missing keys** (3): car-01::gpt-5, car-02::gpt-5, car-02::resonance
 
-> Part 1B measures Task Fulfillment / Predicted User Utility using a producer-excluded dual-judge panel. 
+> Part 1B measures Task Fulfillment / Predicted User Utility using a producer-excluded dual-judge panel.
 > Scores are gate-enforced and are NEVER blended with Part 1A (Layer 5) scores.
 
 > ❌ **PART 1B NOT COMPARABLE.** Reasons:
