@@ -124,7 +124,7 @@ describe("0104 exact V1 billing authority", () => {
     const listen = index.indexOf("httpServer.listen");
     const trafficReady = index.indexOf("bootReady = true", startup);
     const backgroundRelease = index.indexOf("signalBound()", startup);
-    const postDeployTrigger = index.indexOf('import("./lib/boot/post-deploy-trigger")', startup);
+    const backgroundRecovery = index.indexOf("const stuckSessionRecoverySweep", startup);
     expect(startupGate).toBeGreaterThanOrEqual(0);
     expect(startupGate).toBeLessThan(cookieParser);
     expect(startupGate).toBeLessThan(bodyParser);
@@ -138,7 +138,7 @@ describe("0104 exact V1 billing authority", () => {
     expect(legacyFinancial).toBeLessThan(trafficReady);
     expect(startup).toBeLessThan(trafficReady);
     expect(trafficReady).toBeLessThan(backgroundRelease);
-    expect(backgroundRelease).toBeLessThan(postDeployTrigger);
+    expect(backgroundRelease).toBeLessThan(backgroundRecovery);
     expect(index.match(/bootReady = true/g)).toHaveLength(1);
     for (const path of ["/healthz/live", "/healthz/ready", "/healthz", "/api/health"]) {
       expect(index).toContain(`"${path}"`);

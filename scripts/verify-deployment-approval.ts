@@ -68,12 +68,12 @@ if (!fs.existsSync(receiptPath)) {
 }
 
 const receipt = readJson<Record<string, unknown>>(receiptPath);
-const benchmark = receipt.validated_official_benchmark;
+const benchmark = receipt.validated_unified_benchmark;
 const benchmarkRelative = benchmark !== null && typeof benchmark === "object" && !Array.isArray(benchmark)
   ? (benchmark as Record<string, unknown>).manifest_path
   : null;
 if (!isSafeRepoRelativeEvidencePath(benchmarkRelative)) {
-  throw new Error("[DEPLOYMENT_APPROVAL_INVALID] receipt has no safe validated official benchmark path");
+  throw new Error("[DEPLOYMENT_APPROVAL_INVALID] receipt has no safe validated unified benchmark path");
 }
 const benchmarkPath = resolveInsideRepository(root, benchmarkRelative);
 const benchmarkExists = fs.existsSync(benchmarkPath) && fs.statSync(benchmarkPath).isFile();
@@ -83,12 +83,12 @@ const provenance = getGitProvenance(root);
 
 const assessment = assessDeploymentApprovalReceipt({
   receipt,
-    officialBenchmarkManifest: benchmarkManifest,
-    actualOfficialBenchmarkManifestSha256: benchmarkManifestSha256,
+  unifiedBenchmarkManifest: benchmarkManifest,
+  actualUnifiedBenchmarkManifestSha256: benchmarkManifestSha256,
   currentSource: provenance,
   nowMs: Date.now(),
   maxApprovalLifetimeMs: approvalMaxAgeMs,
-    expectedOfficialBenchmarkMaxAgeMs: benchmarkMaxAgeMs,
+  expectedUnifiedBenchmarkMaxAgeMs: benchmarkMaxAgeMs,
 });
 if (!assessment.valid) {
   throw new Error(`[DEPLOYMENT_APPROVAL_INVALID]\n- ${assessment.errors.join("\n- ")}`);
@@ -96,5 +96,5 @@ if (!assessment.valid) {
 
 process.stdout.write(
   `[DEPLOYMENT_APPROVAL_PASS] head=${provenance.head} tree=${provenance.tree} ` +
-  `receipt=${receiptRelative} official_benchmark=${benchmarkRelative}\n`,
+    `receipt=${receiptRelative} unified_benchmark=${benchmarkRelative}\n`,
 );

@@ -1,4 +1,5 @@
 import path from "node:path";
+import react from "@vitejs/plugin-react";
 import { defineConfig } from "vitest/config";
 
 /** Shared suite settings. Keep suite membership in the per-suite configs. */
@@ -13,6 +14,7 @@ export const SHARED_EXCLUDES = [
 ];
 
 export const sharedVitestConfig = defineConfig({
+  plugins: [react()],
   resolve: {
     alias: {
       "@": path.resolve(process.cwd(), "client/src"),

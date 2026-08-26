@@ -1,14 +1,26 @@
 import { describe, expect, it } from "vitest";
 import { createDeploymentApprovalReceipt, assessDeploymentApprovalReceipt } from "../../../scripts/readiness/deployment-approval-contract";
-import { sealOfficialBenchmarkReceipt, sha256OfficialEvidence } from "../../../scripts/benchmarks/competitive/official-live-evidence";
-import { OFFICIAL_CANARY_FIXTURE_IDS } from "../../../scripts/benchmarks/competitive/benchmark-guards";
 
 const source = { head: "a".repeat(40), tree: "b".repeat(40), sourceFingerprint: "c".repeat(64), dirty: false };
-const now = Date.now(); const h = sha256OfficialEvidence("body");
-const official = sealOfficialBenchmarkReceipt({ schema_version: "official-benchmark-receipt/v1", kind: "official_control_benchmark_receipt", cohort: "control-v1", fixture_version: "1", evaluator_version: "1", evidence_role: "structural_release_evidence", claim_scope: "structural release evidence only; not ordinary-user-quality proof", run_id: "r", started_at: new Date(now - 1000).toISOString(), completed_at: new Date(now).toISOString(), source_runtime_provenance: { git_head: source.head, git_tree: source.tree, source_fingerprint: source.sourceFingerprint, working_tree_dirty: false, base_url: "https://x.test", deployed_commit: source.head }, run_state: { fresh: true, resumed: false, skipped_collection: false, cached_artifacts: false, complete: true }, canary: { fixture_ids: [...OFFICIAL_CANARY_FIXTURE_IDS], required_fixture_ids: [...OFFICIAL_CANARY_FIXTURE_IDS], passed: true, report_sha256: h, release_evidence_witness: { fixture_id: "fac-dev-03", session_id: 1, endpoint_state: "published", terminal_status: "completed", publication_state: "advisory", public_answer_sha256: h, public_answer_length: 4, frozen_publication_sha256: h, frozen_publication_length: 4, publication_id: "p", finalization_ledger: { publication_id: "p", final_public_body_sha256: h, final_public_body_len: 4, publication_state: "advisory" }, observability: { audit_trace: true, output_provenance: true, phase_models: true, phase_timing: true, model_attribution: true }, phase_executor_passed_count: 1, attributed_phase_record_count: 1, timing_record_count: 1, observed_at: new Date(now).toISOString() } }, collection: { status: "completed", scoring_status: "completed", publishable: true, publishability_reason: "complete" }, cleanup: { status: "complete", attempts: [] } });
+const now = Date.now();
+const unifiedBenchmarkManifest = {
+  generatedAtIso: new Date(now - 1_000).toISOString(),
+  manifest: {
+    commitHash: source.head,
+    sourceIdentity: { head: source.head, tree: source.tree, sourceFingerprint: source.sourceFingerprint, workingTreeDirty: false },
+    openingInspection: { required: true, status: "passed" },
+    runtimeContract: { sameRuntimePathForEveryResonanceOrder: true, resonanceEntryPoint: "/api/public/run" },
+    config: { baseUrl: "https://x.test" },
+  },
+  integrity: { allResonanceOrdersUsedNormalRuntimePath: true, authoritativeJudging: true },
+  failures: { pre_order: 0, kitchen: 0, judging: 0, reporting: 0 },
+  judgeSummary: { diagnosticPanels: 0, failedPanels: 0 },
+  historicalComparison: { status: "exact_match" },
+};
+const unifiedBenchmarkManifestSha256 = "d".repeat(64);
 describe("deployment approval authority", () => {
-  it("mints only from an exact hash-verified official receipt", () => {
-    const receipt = createDeploymentApprovalReceipt({ source, generatedAtMs: now, expiresAtMs: now + 1_000, officialBenchmarkManifest: official, officialBenchmarkManifestPath: "artifacts/readiness/official.json", officialBenchmarkManifestSha256: sha256OfficialEvidence(official), officialBenchmarkBaseUrl: "https://x.test", officialBenchmarkMaxAgeMs: 10_000, maxApprovalLifetimeMs: 10_000 });
-    expect(assessDeploymentApprovalReceipt({ receipt, officialBenchmarkManifest: official, actualOfficialBenchmarkManifestSha256: sha256OfficialEvidence(official), currentSource: source, nowMs: now, maxApprovalLifetimeMs: 10_000, expectedOfficialBenchmarkMaxAgeMs: 10_000 }).valid).toBe(true);
+  it("mints only from an exact hash-verified unified benchmark receipt", () => {
+    const receipt = createDeploymentApprovalReceipt({ source, generatedAtMs: now, expiresAtMs: now + 1_000, unifiedBenchmarkManifest, unifiedBenchmarkManifestPath: "artifacts/readiness/unified.json", unifiedBenchmarkManifestSha256, unifiedBenchmarkBaseUrl: "https://x.test", unifiedBenchmarkMaxAgeMs: 10_000, maxApprovalLifetimeMs: 10_000 });
+    expect(assessDeploymentApprovalReceipt({ receipt, unifiedBenchmarkManifest, actualUnifiedBenchmarkManifestSha256: unifiedBenchmarkManifestSha256, currentSource: source, nowMs: now, maxApprovalLifetimeMs: 10_000, expectedUnifiedBenchmarkMaxAgeMs: 10_000 }).valid).toBe(true);
   });
 });

@@ -204,26 +204,26 @@ describe("seedOfficialBenchmarkCode — top-up (remaining uses below floor)", ()
   });
 });
 
-// ── 8–9. Workflow command invariants ─────────────────────────────────────────
+// ── 8–9. Unified benchmark workflow invariants ───────────────────────────────
 
-describe(".replit benchmark-official-part1 workflow command", () => {
+describe(".replit benchmark workflow command", () => {
   let args: string;
 
   beforeAll(() => {
     const content = fs.readFileSync(path.resolve(".replit"), "utf-8");
-    // Extract the args line for the benchmark-official-part1 workflow.
-    // TOML structure: name = "benchmark-official-part1" ... args = "..."
+    // Extract the args line for the unified benchmark workflow.
+    // TOML structure: name = "benchmark" ... args = "..."
     const match = content.match(
-      /name\s*=\s*"benchmark-official-part1"[\s\S]*?args\s*=\s*"([^"]+)"/,
+      /name\s*=\s*"benchmark"[\s\S]*?args\s*=\s*"([^"]+)"/,
     );
-    if (!match) throw new Error("benchmark-official-part1 workflow not found in .replit");
+    if (!match) throw new Error("benchmark workflow not found in .replit");
     args = match[1];
   });
 
-  it("uses exactly BENCH-OC1,BENCH-OC2,BENCH-OC3 as invite codes (no C-series, no dev codes)", () => {
+  it("uses the configured official invite-code pool", () => {
     const codesMatch = args.match(/--invite-codes\s+(\S+)/);
-    expect(codesMatch, "--invite-codes flag not found in benchmark-official-part1 args").toBeTruthy();
-    expect(codesMatch![1]).toBe("BENCH-OC1,BENCH-OC2,BENCH-OC3");
+    expect(codesMatch, "--invite-codes flag not found in benchmark args").toBeTruthy();
+    expect(codesMatch![1]).toBe("$BENCHMARK_INVITE_CODES");
   });
 
   it("provides the same official invite pool to the local readiness preflight", () => {
@@ -237,17 +237,18 @@ describe(".replit benchmark-official-part1 workflow command", () => {
     expect(args).not.toContain("--run-dir");
   });
 
-  it("targets https://urbanwolfprotocol.com (production, not localhost)", () => {
-    expect(args).toContain("--base-url https://urbanwolfprotocol.com");
+  it("runs the historical and real-life benchmark sections", () => {
+    expect(args).toContain("--sections historical,real-life");
   });
 
-  it("uses --model gpt-4o and --provider openai", () => {
-    expect(args).toContain("--model gpt-4o");
-    expect(args).toContain("--provider openai");
+  it("runs the configured comparison model set through the managed server", () => {
+    expect(args).toContain("--models resonance,gpt-5,claude-sonnet-4-5");
+    expect(args).toContain("--server-mode managed");
   });
 
-  it("skips predictive_validity stage", () => {
-    expect(args).toContain("--skip-stages predictive_validity");
+  it("keeps the benchmark run bounded and reproducible", () => {
+    expect(args).toContain("--repetitions 1");
+    expect(args).toContain("--concurrency 3");
   });
 });
 

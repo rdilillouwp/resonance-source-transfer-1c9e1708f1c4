@@ -156,3 +156,4 @@
 - [Naturalistic public-delivery provenance](naturalistic-public-delivery-provenance.md) — canonical non-deliveries use HTTP 422; score RESONANCE only when public bytes match the sealed owner ledger.
 - [Benchmark wall-time reconstruction](benchmark-wall-time-reconstruction.md) — terminal receipts can be post-hoc repairs; report active execution separately from later lifecycle cleanup.
 - [Readiness contract-suite coverage](readiness-contract-suite-coverage.md) — source-level readiness redesigns must run the full required contract gate; focused tests can miss stale static assertions.
+- [Dependency security under Node 20](dependency-security-node20.md) — keep npm and pnpm locks aligned; PDF.js must remain on its Node-20-compatible safe line unless the runtime is upgraded.

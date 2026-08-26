@@ -1,5 +1,5 @@
 import { defineConfig, mergeConfig } from "vitest/config";
-import { sharedVitestConfig, SHARED_EXCLUDES } from "./vitest.shared";
+import { sharedVitestConfig, SHARED_EXCLUDES } from "./vitest.shared.ts";
 
 // Default config = pre-deploy gate. Runs the fast unit + contracts suites
 // only. Integration tests are excluded here and live in
