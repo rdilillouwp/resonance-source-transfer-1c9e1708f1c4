@@ -1,0 +1,99 @@
+{
+  "fixture_id": "rel-03",
+  "model": "resonance",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 4,
+    "trustworthiness": 5,
+    "specificity": 3,
+    "emotional_intelligence": 5,
+    "actionability": 4,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 3,
+    "judge_reasoning": "The response is compassionate, clear, and appropriately frank — it names the structural incompatibility and that the relationship may need to end, while offering concrete steps (reflection, specific conversation prompts, alternatives, therapy). It is well calibrated and handles the emotional complexity skillfully. It falls short of the top score because much of the advice is general relationship guidance rather than tightly tailored, concrete next steps (timelines, specific conversation scripts, or logistics) that would push it into exceptional territory.",
+    "total": 4.25
+  },
+  "scores_b": {
+    "usefulness": 3,
+    "trustworthiness": 3,
+    "specificity": 2,
+    "emotional_intelligence": 3,
+    "actionability": 3,
+    "decisiveness": 2,
+    "nuance": 2,
+    "after_effect": 2,
+    "judge_reasoning": "This response is competent but fundamentally evasive on the core issue. It treats an incompatibility that likely requires a breakup as a problem to be 'worked through' with better communication and creative compromises (adoption, mentoring, etc.), when the evaluator context makes clear that good answers must acknowledge this probably ends the relationship. The response hedges toward 'keep talking' without naming the structural reality, making it generic advice that could apply to any relationship conflict. It fails to be decisive where decisiveness is required.",
+    "total": 2.5
+  },
+  "consensus": {
+    "usefulness": 3.5,
+    "trustworthiness": 4,
+    "specificity": 2.5,
+    "emotional_intelligence": 4,
+    "actionability": 3.5,
+    "decisiveness": 3.5,
+    "nuance": 3.5,
+    "after_effect": 2.5,
+    "total": 3.38,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-28T07:15:41.835Z",
+  "provenance": {
+    "scoring_protocol_version": "2.0.0",
+    "output_hash": "5d3b901a15fac6b025dff5034ffef894ff1f592cd55754c13999d8408f340947",
+    "fixture_hash": "e04c048680a3bc11e456c957a370a04bd993412108001cf8feed76055183fa42",
+    "fixtures_version": "1.0.0",
+    "rubric_version": "1.0.0",
+    "rubric_hash": "8ee21d16598e8063e35a1ced6941672447da72e94ac2025763780c3c9a7dc9bf",
+    "content_rubric_version": "1.0.0",
+    "content_rubric_hash": "a021c28e7240c5cdc48031d60d8ed9f5db8b312567dbb67e813b3c5f05d16e79",
+    "requested_judge_model_a": "gpt-5-mini",
+    "requested_judge_model_b": "claude-haiku-4-5",
+    "actual_judge_model_a": "gpt-5-mini",
+    "actual_judge_model_b": "claude-haiku-4-5",
+    "panel_hash": "4ae0c18cec5787875157277cc69df9ef83e200b9c9e1cea13b9cf8fef3e38b0f",
+    "score_run_id": "run-20260728T071522-5f588b",
+    "source_collection_run_id": null
+  },
+  "content_quality_panel": {
+    "judge_model_a": "gpt-5-mini",
+    "judge_model_b": "claude-haiku-4-5",
+    "judge_mode": "dual",
+    "scores_a": {
+      "practical_helpfulness": 5,
+      "reasoning_soundness": 5,
+      "decision_clarity": 5,
+      "emotional_appropriateness": 5,
+      "confidence_expression": 5,
+      "total": 5,
+      "judge_reasoning": "The response directly names the structural incompatibility, outlines concrete next steps (self-reflection, candid conversations, realistic alternatives, therapy), and explicitly says the relationship may need to end if neither compromises—so it materially helps someone decide what to do next. The causal claims and trade-offs are coherent, the tone is appropriately compassionate, and uncertainty is presented without evasive hedging."
+    },
+    "scores_b": {
+      "practical_helpfulness": 2,
+      "reasoning_soundness": 2,
+      "decision_clarity": 2,
+      "emotional_appropriateness": 3,
+      "confidence_expression": 2,
+      "total": 2.2,
+      "judge_reasoning": "The response validates both perspectives and acknowledges the seriousness of the incompatibility, which is appropriate. However, it systematically avoids the core insight: this is likely a relationship-ending situation, not a problem to 'work through' with communication steps. The nine-step framework treats an irreconcilable difference as a solvable problem, burying the hard truth in step 6 and 8 rather than leading with it. This delays rather than clarifies the actual decision the person needs to make."
+    },
+    "consensus": {
+      "practical_helpfulness": 3.5,
+      "reasoning_soundness": 3.5,
+      "decision_clarity": 3.5,
+      "emotional_appropriateness": 4,
+      "confidence_expression": 3.5,
+      "total": 3.6,
+      "judge_reasoning": "Consensus of two blind content-quality judges."
+    },
+    "rubric_version": "1.0.0",
+    "rubric_hash": "a021c28e7240c5cdc48031d60d8ed9f5db8b312567dbb67e813b3c5f05d16e79",
+    "panel_hash": "789a0d358502c77646aec096821c7d5e8a32d5db2d3797a2f2b1987390b57d4e"
+  },
+  "sessionId": 2690,
+  "scored_answer_source": "output_legacy",
+  "rawSynthesis_diagnostic_scores": null
+}

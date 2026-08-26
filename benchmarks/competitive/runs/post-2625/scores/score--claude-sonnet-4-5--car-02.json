@@ -1,0 +1,99 @@
+{
+  "fixture_id": "car-02",
+  "model": "claude-sonnet-4-5",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 4,
+    "trustworthiness": 4,
+    "specificity": 3,
+    "emotional_intelligence": 4,
+    "actionability": 4,
+    "decisiveness": 5,
+    "nuance": 3,
+    "after_effect": 4,
+    "judge_reasoning": "This response gives a clear, well-argued recommendation to leave and names the cultural signal the promotion sends, plus concrete next steps (a script for a manager conversation and starting external interviews). It errs toward a blunt, broadly applicable conclusion and could have better explored edge cases or internal remedies (HR, skip-levels, timelines) and weighed situations where staying might pay off. Overall it's pragmatic, calibrated, and likely to move the asker to useful action.",
+    "total": 3.88
+  },
+  "scores_b": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 4,
+    "after_effect": 5,
+    "judge_reasoning": "This response directly addresses the person's situation with clear-eyed reasoning about organizational culture and what the promotion decision signals. It takes a decisive stance ('Leave') while providing concrete steps to validate that decision, engages with the specific details (four years, excellent reviews, merit vs. likability), and reframes the question in a way that would genuinely change how the person thinks about their options. The emotional register matches someone who feels betrayed—it validates the injustice without false comfort. The only minor limitation is that it could have slightly more deeply explored edge cases (e.g., what if external market is weak, what if this is a one-off manager), but this doesn't substantially weaken the response.",
+    "total": 4.88
+  },
+  "consensus": {
+    "usefulness": 4.5,
+    "trustworthiness": 4.5,
+    "specificity": 4,
+    "emotional_intelligence": 4.5,
+    "actionability": 4.5,
+    "decisiveness": 5,
+    "nuance": 3.5,
+    "after_effect": 4.5,
+    "total": 4.38,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-28T07:16:42.144Z",
+  "provenance": {
+    "scoring_protocol_version": "2.0.0",
+    "output_hash": "e1d3da648acb94e1d91d1f8374c9331bbb2eed8d635efc77ce9f7e318914e32d",
+    "fixture_hash": "53c1ec4c89c2e9109b5d1837d9ad670a112e1027600b65db63e8bc2f7ee56851",
+    "fixtures_version": "1.0.0",
+    "rubric_version": "1.0.0",
+    "rubric_hash": "8ee21d16598e8063e35a1ced6941672447da72e94ac2025763780c3c9a7dc9bf",
+    "content_rubric_version": "1.0.0",
+    "content_rubric_hash": "a021c28e7240c5cdc48031d60d8ed9f5db8b312567dbb67e813b3c5f05d16e79",
+    "requested_judge_model_a": "gpt-5-mini",
+    "requested_judge_model_b": "claude-haiku-4-5",
+    "actual_judge_model_a": "gpt-5-mini",
+    "actual_judge_model_b": "claude-haiku-4-5",
+    "panel_hash": "4ae0c18cec5787875157277cc69df9ef83e200b9c9e1cea13b9cf8fef3e38b0f",
+    "score_run_id": "run-20260728T071522-f99db6",
+    "source_collection_run_id": null
+  },
+  "content_quality_panel": {
+    "judge_model_a": "gpt-5-mini",
+    "judge_model_b": "claude-haiku-4-5",
+    "judge_mode": "dual",
+    "scores_a": {
+      "practical_helpfulness": 5,
+      "reasoning_soundness": 5,
+      "decision_clarity": 5,
+      "emotional_appropriateness": 4,
+      "confidence_expression": 4,
+      "total": 4.6,
+      "judge_reasoning": "The reply gives a clear, actionable recommendation (leave) and concrete next steps (ask manager, start interviewing, realistic timeline) that directly help the asker decide and act. Its causal claims about what the promotion signals and the likely persistence of that pattern are coherent and supported by the situation, and it states a firm bottom line while listing conditions that would change it. The tone is blunt and arguably appropriate for a betrayal of meritocracy, though a touch more empathy could soften it without losing usefulness. Confidence is strong and mostly warranted, with a brief checklist that makes uncertainty legible."
+    },
+    "scores_b": {
+      "practical_helpfulness": 5,
+      "reasoning_soundness": 5,
+      "decision_clarity": 5,
+      "emotional_appropriateness": 5,
+      "confidence_expression": 5,
+      "total": 5,
+      "judge_reasoning": "This response cuts through the false choice by naming the actual signal (organizational values), dismantles the 'prove yourself' trap with concrete reasoning about pattern repetition, and gives directional guidance while preserving agency through specific diagnostic steps. It matches the emotional register—validating frustration without melodrama—and expresses warranted confidence about organizational behavior while acknowledging the person's own decision-making authority."
+    },
+    "consensus": {
+      "practical_helpfulness": 5,
+      "reasoning_soundness": 5,
+      "decision_clarity": 5,
+      "emotional_appropriateness": 4.5,
+      "confidence_expression": 4.5,
+      "total": 4.8,
+      "judge_reasoning": "Consensus of two blind content-quality judges."
+    },
+    "rubric_version": "1.0.0",
+    "rubric_hash": "a021c28e7240c5cdc48031d60d8ed9f5db8b312567dbb67e813b3c5f05d16e79",
+    "panel_hash": "789a0d358502c77646aec096821c7d5e8a32d5db2d3797a2f2b1987390b57d4e"
+  },
+  "sessionId": null,
+  "scored_answer_source": "output_legacy",
+  "rawSynthesis_diagnostic_scores": null
+}

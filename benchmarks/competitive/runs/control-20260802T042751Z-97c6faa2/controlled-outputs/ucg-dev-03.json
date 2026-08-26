@@ -1,0 +1,22 @@
+{
+  "raw_runs": [],
+  "controlled_runs": [
+    {
+      "arm": "controlled",
+      "fixture_id": "ucg-dev-03",
+      "repetition_index": 0,
+      "model_id": "gpt-4o",
+      "provider": "openai",
+      "model_version": null,
+      "output": "",
+      "collected_at_iso": "2026-08-02T08:35:35.724Z",
+      "duration_ms": 0,
+      "resonance_session_id": null,
+      "valid": false,
+      "invalid_reason": "Session 2966 abandoned — process killed before collection completed; session retired to prevent reuse in future runs",
+      "collector_state": "abandoned",
+      "abandoned_at": "2026-08-02T10:00:00.000Z",
+      "abandoned_reason": "Production session 2966 created during aborted run (SIGKILL at 2026-08-02T08:35:58Z); session ID retired so fresh collection starts from scratch"
+    }
+  ]
+}
