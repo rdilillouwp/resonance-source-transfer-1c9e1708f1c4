@@ -4520,3 +4520,10 @@ uri = "file://.local/downloads/qa-report-task-2982.md"
 type = "text"
 title = "Task #2982 independent QA report"
 description = "Independent post-completion QA report with final APPROVED verdict."
+
+[[outputs]]
+id = "BJMK9RITAq3giBgfWAVNl"
+uri = "file://artifacts/resonance-evidence-dump-2026-08-26.zip"
+type = "unspecified"
+title = "RESONANCE unified benchmark evidence dump"
+description = "Complete 2026-08-26 evidence archive: 147 benchmark files, per-order answers, per-panel scores, runtime and runner logs, all five release-gate reports, README index, and SHA-256 checksums. Archive integrity verified; final release verdict was BLOCKED and nothing was published."
