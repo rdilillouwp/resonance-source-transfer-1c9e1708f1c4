@@ -59,7 +59,7 @@ vi.mock("../../server/lib/admin-access-control/validators", () => ({
   validateSynthesisInputGuard: () => ({ valid: true, errors: [] }),
 }));
 
-// ── Fixture prompts (verbatim from scripts/benchmarks/competitive/fixtures.ts) ──
+// ── Fixture prompts (verbatim from scripts/benchmarks/unified/historical-fixtures.ts) ──
 
 const GRIEF_01 =
   "My father died three months ago and I still can't function normally. " +

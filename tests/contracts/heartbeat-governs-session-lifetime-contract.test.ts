@@ -15,19 +15,19 @@ describe("heartbeat-governed session lifetime contract", () => {
   it("current-head readiness is non-live and cannot launch benchmark children", () => {
     const source = read("scripts/readiness/run-current-head-readiness.ts");
     expect(source).toContain('verification_scope: "non_live_only"');
-    expect(source).toContain('"READY_FOR_DEVELOPMENT_CANARY"');
+    expect(source).toContain('"READY_FOR_BENCHMARK"');
     expect(source).not.toContain("benchmark:control:official");
     expect(source).not.toContain("release-gate.ts");
     expect(source).not.toContain("readiness:pilot");
   });
 
-  it("official collector has no fixed per-session lifetime deadline", () => {
-    const source = read("scripts/benchmarks/competitive/collect-control-pairs.ts");
+  it("unified collector has no implicit per-session lifetime deadline", () => {
+    const source = read("scripts/benchmarks/unified/runtime-client.ts");
     expect(source).not.toContain("const maxWaitMs = 1_200_000");
     expect(source).not.toContain("const deadline = Date.now() + maxWaitMs");
-    expect(source).toContain("BENCHMARK_SESSION_STALL_TIMEOUT_MS");
-    expect(source).toContain("fetchSessionLiveness");
-    expect(source).toContain("total wall-clock age");
+    expect(source).toContain("this.options.maxSessionMs !== null");
+    expect(source).toContain("explicitly configured maximum session duration");
+    expect(source).toContain("/api/sessions/${sessionId}/public-response");
   });
 
   it("owner phase-models route exposes durable liveness", () => {

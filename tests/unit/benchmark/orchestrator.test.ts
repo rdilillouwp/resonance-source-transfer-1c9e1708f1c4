@@ -602,36 +602,36 @@ function simulateSourceHashCheck(
 describe("resume provenance: hash change detection", () => {
   it("reports no changes when all hashes match", () => {
     const h = {
-      "scripts/benchmarks/competitive/collect-control-pairs.ts": "abc123",
-      "scripts/benchmarks/competitive/run-official-control-benchmark.ts": "def456",
+      "scripts/benchmarks/unified/run.ts": "abc123",
+      "scripts/benchmarks/unified/server-lifecycle.ts": "def456",
     };
     expect(simulateSourceHashCheck(h, { ...h })).toHaveLength(0);
   });
 
   it("detects a single changed file", () => {
-    const stored  = { "scripts/benchmarks/competitive/collect-control-pairs.ts": "abc123" };
-    const current = { "scripts/benchmarks/competitive/collect-control-pairs.ts": "xyz999" };
+    const stored  = { "scripts/benchmarks/unified/run.ts": "abc123" };
+    const current = { "scripts/benchmarks/unified/run.ts": "xyz999" };
     const changed = simulateSourceHashCheck(stored, current);
     expect(changed).toHaveLength(1);
-    expect(changed).toContain("scripts/benchmarks/competitive/collect-control-pairs.ts");
+    expect(changed).toContain("scripts/benchmarks/unified/run.ts");
   });
 
   it("detects multiple changed files, skipping unchanged ones", () => {
     const stored = {
-      "scripts/benchmarks/competitive/collect-control-pairs.ts":       "aaa",
-      "scripts/benchmarks/competitive/run-official-control-benchmark.ts": "bbb",
-      "scripts/benchmarks/competitive/control-run-context.ts":          "ccc",
+      "scripts/benchmarks/unified/run.ts":       "aaa",
+      "scripts/benchmarks/unified/server-lifecycle.ts": "bbb",
+      "scripts/benchmarks/unified/runtime-client.ts":          "ccc",
     };
     const current = {
-      "scripts/benchmarks/competitive/collect-control-pairs.ts":       "xxx", // changed
-      "scripts/benchmarks/competitive/run-official-control-benchmark.ts": "bbb", // same
-      "scripts/benchmarks/competitive/control-run-context.ts":          "yyy", // changed
+      "scripts/benchmarks/unified/run.ts":       "xxx", // changed
+      "scripts/benchmarks/unified/server-lifecycle.ts": "bbb", // same
+      "scripts/benchmarks/unified/runtime-client.ts":          "yyy", // changed
     };
     const changed = simulateSourceHashCheck(stored, current);
     expect(changed).toHaveLength(2);
-    expect(changed).toContain("scripts/benchmarks/competitive/collect-control-pairs.ts");
-    expect(changed).toContain("scripts/benchmarks/competitive/control-run-context.ts");
-    expect(changed).not.toContain("scripts/benchmarks/competitive/run-official-control-benchmark.ts");
+    expect(changed).toContain("scripts/benchmarks/unified/run.ts");
+    expect(changed).toContain("scripts/benchmarks/unified/runtime-client.ts");
+    expect(changed).not.toContain("scripts/benchmarks/unified/server-lifecycle.ts");
   });
 
   it("skips 'unavailable' entries (files absent at run start)", () => {
@@ -641,10 +641,10 @@ describe("resume provenance: hash change detection", () => {
   });
 
   it("treats a file present at run start but now gone as changed", () => {
-    const stored  = { "scripts/benchmarks/competitive/collect-control-pairs.ts": "abc123" };
+    const stored  = { "scripts/benchmarks/unified/run.ts": "abc123" };
     const current = {}; // file gone
     const changed = simulateSourceHashCheck(stored, current);
-    expect(changed).toContain("scripts/benchmarks/competitive/collect-control-pairs.ts");
+    expect(changed).toContain("scripts/benchmarks/unified/run.ts");
   });
 
   it("reports no changes on an empty hash map (fresh run, no prior hashes)", () => {
@@ -657,16 +657,16 @@ describe("resume provenance: hash change detection", () => {
     // the current HEAD, but git diff HEAD showed [] because the changes were
     // committed.  Verify the hash-comparison approach catches this.
     const atRunStart = {
-      "scripts/benchmarks/competitive/run-official-control-benchmark.ts": "hash-at-97c6faa2-a",
-      "scripts/benchmarks/competitive/collect-control-pairs.ts":          "hash-at-97c6faa2-b",
-      "scripts/benchmarks/competitive/control-run-context.ts":            "hash-at-97c6faa2-c",
-      "scripts/benchmarks/competitive/types.ts":                          "hash-at-97c6faa2-d",
+      "scripts/benchmarks/unified/server-lifecycle.ts": "hash-at-97c6faa2-a",
+      "scripts/benchmarks/unified/run.ts":          "hash-at-97c6faa2-b",
+      "scripts/benchmarks/unified/runtime-client.ts":            "hash-at-97c6faa2-c",
+      "scripts/benchmarks/unified/types.ts":                          "hash-at-97c6faa2-d",
     };
     const atCurrentHead = {
-      "scripts/benchmarks/competitive/run-official-control-benchmark.ts": "hash-at-8159f56ff-a",
-      "scripts/benchmarks/competitive/collect-control-pairs.ts":          "hash-at-8159f56ff-b",
-      "scripts/benchmarks/competitive/control-run-context.ts":            "hash-at-8159f56ff-c",
-      "scripts/benchmarks/competitive/types.ts":                          "hash-at-8159f56ff-d",
+      "scripts/benchmarks/unified/server-lifecycle.ts": "hash-at-8159f56ff-a",
+      "scripts/benchmarks/unified/run.ts":          "hash-at-8159f56ff-b",
+      "scripts/benchmarks/unified/runtime-client.ts":            "hash-at-8159f56ff-c",
+      "scripts/benchmarks/unified/types.ts":                          "hash-at-8159f56ff-d",
     };
     const changed = simulateSourceHashCheck(atRunStart, atCurrentHead);
     expect(changed).toHaveLength(4); // all four core harness files changed

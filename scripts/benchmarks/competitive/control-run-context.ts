@@ -263,16 +263,22 @@ export function createControlRunContext(
   }
 
   // Hash key benchmark source files at run start so any change can be detected
+  // Historical run manifests remain readable, but any new source snapshot must
+  // fingerprint the unified external product benchmark rather than retired
+  // collectors. This module is historical-read-only and is not an execution
+  // entry point.
   const trackedSourceFiles = [
-    "scripts/benchmarks/competitive/collect-control-pairs.ts",
-    "scripts/benchmarks/competitive/score-control-effectiveness.ts",
-    "scripts/benchmarks/competitive/run-official-control-benchmark.ts",
-    "scripts/benchmarks/competitive/control-run-context.ts",
-    "scripts/benchmarks/competitive/control-fixtures.ts",
-    "server/lib/benchmark/control-fixture-schema.ts",
-    "server/lib/benchmark/claim-integrity-scorer.ts",
-    "server/lib/benchmark/control-gate-scorer.ts",
-    "server/lib/benchmark/control-effectiveness.ts",
+    "scripts/benchmarks/unified/run.ts",
+    "scripts/benchmarks/unified/runtime-client.ts",
+    "scripts/benchmarks/unified/server-lifecycle.ts",
+    "scripts/benchmarks/unified/fixtures.ts",
+    "scripts/benchmarks/unified/historical-fixtures.ts",
+    "scripts/benchmarks/unified/judges.ts",
+    "scripts/benchmarks/unified/judge-cascade.ts",
+    "scripts/benchmarks/unified/rubric.ts",
+    "scripts/benchmarks/unified/report.ts",
+    "scripts/benchmarks/unified/types.ts",
+    "scripts/benchmarks/unified/benchmark-config.ts",
   ];
 
   const tracked_source_file_hashes_at_start: Record<string, string> = {};

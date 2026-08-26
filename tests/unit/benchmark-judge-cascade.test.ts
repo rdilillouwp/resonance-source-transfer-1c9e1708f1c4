@@ -7,8 +7,8 @@ import {
   isAuthError,
   getAdoptedOpenAIJudge,
   _resetAdoptedOpenAIJudge,
-} from "../../scripts/benchmarks/competitive/judge-cascade";
-import { OPENAI_JUDGE_MODEL_PRIORITY } from "../../scripts/benchmarks/competitive/benchmark-config";
+} from "../../scripts/benchmarks/unified/judge-cascade";
+import { OPENAI_JUDGE_MODEL_PRIORITY } from "../../scripts/benchmarks/unified/benchmark-config";
 
 const P = OPENAI_JUDGE_MODEL_PRIORITY;
 

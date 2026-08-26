@@ -3,10 +3,9 @@
  * Authoritative current-HEAD readiness orchestrator.
  *
  * Recomputes the real non-live build/static/unit/contract gates for one exact
- * committed HEAD. It intentionally does not launch a canary, pilot, official
- * benchmark, release gate, or publication step. A development canary is a
- * separate workflow that runs only after this command succeeds for the same
- * HEAD.
+ * committed HEAD. It intentionally does not submit benchmark orders, publish,
+ * or deploy. The unified benchmark runner invokes this opening inspection once
+ * before it starts and owns the application for the rest of the run.
  */
 import * as fs from "node:fs";
 import * as path from "node:path";
@@ -73,9 +72,9 @@ const gates: GateDefinition[] = [
   // These suites perform INSERT/UPDATE/DELETE/ALTER operations and must only
   // run against a disposable test database. Current-head readiness inherits
   // the live deployment DATABASE_URL so it deliberately excludes them; the
-  // authenticated canary and release gate exercise the live system instead.
+  // unified benchmark exercises the live order path after this inspection passes.
   {
-    id: "scoring_authority_smoke",
+    id: "scoring_authority_check",
     argv: ["npm", "exec", "--", "vitest", "run", "tests/unit/benchmark-scoring-authority.test.ts", "--config", "vitest.unit.config.ts"],
     timeoutMs: 20 * 60_000,
     required: true,
@@ -200,9 +199,9 @@ const sourceIdentityStable =
   finalProvenance.tree === provenance.tree &&
   finalProvenance.sourceFingerprint === provenance.sourceFingerprint;
 
-const overallStatus: "READY_FOR_DEVELOPMENT_CANARY" | "NOT_READY" =
+const overallStatus: "READY_FOR_BENCHMARK" | "NOT_READY" =
   staticPassed && sourceArchiveRun.exitCode === 0 && sourceIdentityStable
-    ? "READY_FOR_DEVELOPMENT_CANARY"
+    ? "READY_FOR_BENCHMARK"
     : "NOT_READY";
 
 const blockingGates = [
@@ -213,7 +212,7 @@ const blockingGates = [
 ];
 
 const readiness = {
-  schema_version: 5,
+  schema_version: 6,
   generated_at: new Date().toISOString(),
   git_head: provenance.head,
   git_tree: provenance.tree,
@@ -221,11 +220,10 @@ const readiness = {
   source_fingerprint: provenance.sourceFingerprint,
   working_tree_dirty: provenance.dirty,
   overall_status: overallStatus,
-  development_canary_ready: overallStatus === "READY_FOR_DEVELOPMENT_CANARY",
+  benchmark_ready: overallStatus === "READY_FOR_BENCHMARK",
   verification_scope: "non_live_only",
-  development_canary_status: "NOT_RUN",
-  full_benchmark_ready: false,
-  full_benchmark_note: "No benchmark, release gate, deployment approval, or publication stage is authorized by current-HEAD readiness.",
+  benchmark_status: "NOT_RUN",
+  benchmark_note: "This inspection authorizes the unified benchmark runner to begin; it does not submit orders, publish, or deploy by itself.",
   gates: {
     repository_clean: repositoryClean ? "PASS" : "FAIL",
     source_identity: sourceIdentityStable ? "PASS" : "FAIL",
@@ -248,13 +246,12 @@ fs.writeFileSync(
   `- Repository clean: **${repositoryClean ? "YES" : "NO"}**\n` +
   `- Overall: **${overallStatus}**\n` +
   `- Source identity stable: **${sourceIdentityStable ? "YES" : "NO"}**\n` +
-  `- Development canary: **NOT RUN**\n` +
-  `- Publication: **NOT PERFORMED**\n` +
-  `- Full benchmark: **NOT AUTHORIZED / NOT RUN**\n\n` +
+  `- Benchmark orders: **NOT RUN**\n` +
+  `- Publication: **NOT PERFORMED**\n\n` +
   `## Application-source snapshot\n\nThis is not a full runnable repository archive. Application-source archive: \`${path.basename(sourceSnapshot)}\`; SHA-256: \`${sourceSnapshotSha256 ?? "unavailable"}\`; exact HEAD/tree: \`${provenance.head}\` / \`${provenance.tree}\`. Bulk evidence/report/download paths excluded from the zip: ${SOURCE_ARCHIVE_EXCLUDED_PATHS.map((excludedPath) => `\`${excludedPath}\``).join(", ")}. Their ${excludedTreeManifest.entry_count} tracked payloads (${excludedTreeManifest.total_bytes} bytes) remain bound by exact path, mode, blob id, and size in \`${path.basename(excludedTreeManifestPath)}\` (SHA-256 \`${excludedTreeManifestSha256}\`).\n\n` +
   `## Blocking gates\n\n${blockingGates.length ? blockingGates.map((gate) => `- ${gate}`).join("\n") : "None"}\n\n` +
   `## Static gates\n\n${gateResults.map((gate) => `- ${gate.id}: ${gate.passed ? "PASS" : "FAIL"} (exit ${gate.exit_code})`).join("\n")}\n\n` +
-  `## Next step\n\nRun the separately configured development canary only after this result is READY_FOR_DEVELOPMENT_CANARY. This command never starts that canary itself.\n`,
+  `## Next step\n\nRun the unified benchmark only after this result is READY_FOR_BENCHMARK. The benchmark runner may invoke this inspection automatically before it opens the restaurant.\n`,
   "utf8",
 );
 
@@ -326,6 +323,6 @@ process.stdout.write(`${JSON.stringify({
   archive_sha256: archiveSha,
   archive_validation: validationSidecar,
 }, null, 2)}\n`);
-if (overallStatus !== "READY_FOR_DEVELOPMENT_CANARY") {
+if (overallStatus !== "READY_FOR_BENCHMARK") {
   process.exitCode = 1;
 }

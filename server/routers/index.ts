@@ -14,7 +14,6 @@ import explainRouter from "./explain";
 import invitesRouter from "./invites";
 import operationsRouter from "./operations";
 import patternsRouter from "./patterns";
-import deployHookRouter from "./deploy-hook";
 
 /**
  * Mount domain routers onto the Express app.
@@ -48,7 +47,6 @@ import deployHookRouter from "./deploy-hook";
  *   - operations    : cost & speed dashboard, evaluation runner, issue reports,
  *                     admin log-sessions, pricing & shielded-mode settings
  *   - patterns      : cross-run patterns, behavioral feedback, resonance patterns
- *   - deploy-hook   : post-deploy benchmark trigger + run history
  *
  * Shared HTTP helpers (so future router extractions are mechanical):
  *   server/lib/http/helpers.ts — getSessionToken, requireAdminToken,
@@ -70,5 +68,4 @@ export function mountDomainRouters(app: Express): void {
   app.use(invitesRouter);
   app.use(operationsRouter);
   app.use(patternsRouter);
-  app.use(deployHookRouter);
 }

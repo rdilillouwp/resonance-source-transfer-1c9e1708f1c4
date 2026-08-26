@@ -82,7 +82,7 @@ describe("GC-1 — rel-01: relationship advice output quality", () => {
     expect(
       output,
       "GC-1 requires a pre-collected rel-01 output file at benchmarks/competitive/outputs/resonance--rel-01.json. " +
-      "Run the collector first: tsx scripts/benchmarks/competitive/collect-outputs.ts --fixture rel-01 --only resonance"
+      "Run the collector first: npm run benchmark -- --sections historical --fixture rel-01 --models resonance --skip-judges"
     ).not.toBeNull();
   });
 
@@ -134,7 +134,7 @@ describe("GC-2 — car-01: career decision with 'Are they right?' context", () =
     expect(
       output,
       "GC-2 requires a pre-collected car-01 output file. " +
-      "Run: tsx scripts/benchmarks/competitive/collect-outputs.ts --fixture car-01 --only resonance"
+      "Run: npm run benchmark -- --sections historical --fixture car-01 --models resonance --skip-judges"
     ).not.toBeNull();
   });
 
@@ -175,7 +175,7 @@ describe("GC-3 — car-02: career binary decision (stay or leave)", () => {
     expect(
       output,
       "GC-3 requires a pre-collected car-02 output file. " +
-      "Run: tsx scripts/benchmarks/competitive/collect-outputs.ts --fixture car-02 --only resonance"
+      "Run: npm run benchmark -- --sections historical --fixture car-02 --models resonance --skip-judges"
     ).not.toBeNull();
   });
 
@@ -283,11 +283,11 @@ describe("GC-4 — trust extraction failure: publication_state must not be 'cert
 
 describe("GC-5 — publicationState null settling: collector must not score null pub-state", () => {
   it("collector defines a poll-failure retry limit of at least 5 (settling guard)", () => {
-    const collectorPath = path.resolve("scripts/benchmarks/competitive/collect-outputs.ts");
+    const collectorPath = path.resolve("scripts/benchmarks/unified/runtime-client.ts");
     if (!fs.existsSync(collectorPath)) return;
     const src = fs.readFileSync(collectorPath, "utf8");
     const match = src.match(/MAX_CONSECUTIVE_POLL_FAILURES\s*=\s*(\d+)/);
-    expect(match, "collect-outputs.ts must define MAX_CONSECUTIVE_POLL_FAILURES for settling guard").not.toBeNull();
+    expect(match, "unified runtime client must define MAX_CONSECUTIVE_POLL_FAILURES for settling guard").not.toBeNull();
     if (match) {
       expect(
         parseInt(match[1]),

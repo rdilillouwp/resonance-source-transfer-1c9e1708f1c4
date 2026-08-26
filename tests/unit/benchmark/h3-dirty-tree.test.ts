@@ -17,7 +17,7 @@ import { describe, it, expect } from "vitest";
 
 // ── Replica: getTrackedSourceChanges filtering ────────────────────────────
 //
-// Real implementation (run-official-control-benchmark.ts, line ~436):
+// Real implementation (unified/run.ts, line ~436):
 //
 //   function getTrackedSourceChanges(): string[] {
 //     try {
@@ -40,7 +40,7 @@ function applyTrackedSourceFilter(rawLines: string[]): string[] {
 
 // ── Replica: fresh-run dirty gate ─────────────────────────────────────────
 //
-// Real guard (run-official-control-benchmark.ts, lines ~693-701):
+// Real guard (unified/run.ts, lines ~693-701):
 //
 //   if (!resolvedRunDir && trackedChangesAtRunStart.length > 0) {
 //     // … abort …
@@ -56,7 +56,7 @@ function shouldAbortForDirtyTree(
 
 // ── Replica: end-of-run delta ─────────────────────────────────────────────
 //
-// Real logic (run-official-control-benchmark.ts, lines ~995-996):
+// Real logic (unified/run.ts, lines ~995-996):
 //
 //   const endChanges = getTrackedSourceChanges();
 //   const newlyIntroduced = endChanges.filter((f) => !trackedChangesAtRunStart.includes(f));
@@ -83,13 +83,13 @@ describe("H3 getTrackedSourceChanges: filtering invariants", () => {
 
   it("includes source files not under the runs/ directory", () => {
     const raw = [
-      "scripts/benchmarks/competitive/collect-control-pairs.ts",
-      "scripts/benchmarks/competitive/run-official-control-benchmark.ts",
+      "scripts/benchmarks/unified/run.ts",
+      "scripts/benchmarks/unified/server-lifecycle.ts",
     ];
     const filtered = applyTrackedSourceFilter(raw);
     expect(filtered).toHaveLength(2);
-    expect(filtered).toContain("scripts/benchmarks/competitive/collect-control-pairs.ts");
-    expect(filtered).toContain("scripts/benchmarks/competitive/run-official-control-benchmark.ts");
+    expect(filtered).toContain("scripts/benchmarks/unified/run.ts");
+    expect(filtered).toContain("scripts/benchmarks/unified/server-lifecycle.ts");
   });
 
   it("filters runs/ paths while keeping unrelated dirty files", () => {
@@ -128,7 +128,7 @@ describe("H3 getTrackedSourceChanges: filtering invariants", () => {
 
   it("strips empty strings produced by trailing newlines in git output", () => {
     // execSync output may end with "\n", split("\n") yields a trailing "".
-    const raw = ["scripts/benchmarks/competitive/collect-control-pairs.ts", ""];
+    const raw = ["scripts/benchmarks/unified/run.ts", ""];
     const filtered = applyTrackedSourceFilter(raw);
     expect(filtered).toHaveLength(1);
     expect(filtered).not.toContain("");
@@ -158,8 +158,8 @@ describe("H3 dirty-at-start gate: gated on !resolvedRunDir", () => {
 
   it("does NOT abort a resume when resolvedRunDir is auto-detected (non-null)", () => {
     const dirtyFiles = [
-      "scripts/benchmarks/competitive/collect-control-pairs.ts",
-      "scripts/benchmarks/competitive/score-track1.ts",
+      "scripts/benchmarks/unified/run.ts",
+      "scripts/benchmarks/unified/judges.ts",
     ];
     const autoDetectedRunDir =
       "benchmarks/competitive/runs/control-20260801T120000Z-aabb1122";
@@ -167,7 +167,7 @@ describe("H3 dirty-at-start gate: gated on !resolvedRunDir", () => {
   });
 
   it("aborts a fresh run (resolvedRunDir = null) that has dirty tracked files", () => {
-    const dirtyFiles = ["scripts/benchmarks/competitive/collect-control-pairs.ts"];
+    const dirtyFiles = ["scripts/benchmarks/unified/run.ts"];
     expect(shouldAbortForDirtyTree(null, dirtyFiles)).toBe(true);
   });
 
@@ -201,7 +201,7 @@ describe("H3 dirty-at-start gate: gated on !resolvedRunDir", () => {
 
 describe("H3 end-of-run delta: only newly-introduced changes recorded", () => {
   it("returns empty delta when end-snapshot equals start-snapshot", () => {
-    const snap = ["scripts/benchmarks/competitive/collect-control-pairs.ts"];
+    const snap = ["scripts/benchmarks/unified/run.ts"];
     expect(computeRunDelta(snap, snap)).toHaveLength(0);
   });
 
@@ -212,9 +212,9 @@ describe("H3 end-of-run delta: only newly-introduced changes recorded", () => {
   });
 
   it("returns new files that appear in end-snapshot but not in start-snapshot", () => {
-    const start = ["scripts/benchmarks/competitive/collect-control-pairs.ts"];
+    const start = ["scripts/benchmarks/unified/run.ts"];
     const end   = [
-      "scripts/benchmarks/competitive/collect-control-pairs.ts",
+      "scripts/benchmarks/unified/run.ts",
       "server/lib/runtime/routes.ts",
     ];
     const delta = computeRunDelta(start, end);
@@ -224,18 +224,18 @@ describe("H3 end-of-run delta: only newly-introduced changes recorded", () => {
 
   it("does not include files that were already dirty at run start", () => {
     const start = [
-      "scripts/benchmarks/competitive/collect-control-pairs.ts",
+      "scripts/benchmarks/unified/run.ts",
       "server/lib/runtime/routes.ts",
     ];
     const end = [
-      "scripts/benchmarks/competitive/collect-control-pairs.ts",
+      "scripts/benchmarks/unified/run.ts",
       "server/lib/runtime/routes.ts",
-      "scripts/benchmarks/competitive/score-track1.ts", // new during run
+      "scripts/benchmarks/unified/judges.ts", // new during run
     ];
     const delta = computeRunDelta(start, end);
     expect(delta).toHaveLength(1);
-    expect(delta).toContain("scripts/benchmarks/competitive/score-track1.ts");
-    expect(delta).not.toContain("scripts/benchmarks/competitive/collect-control-pairs.ts");
+    expect(delta).toContain("scripts/benchmarks/unified/judges.ts");
+    expect(delta).not.toContain("scripts/benchmarks/unified/run.ts");
     expect(delta).not.toContain("server/lib/runtime/routes.ts");
   });
 
@@ -245,12 +245,12 @@ describe("H3 end-of-run delta: only newly-introduced changes recorded", () => {
 
   it("returns all end-snapshot files as delta when start-snapshot was clean", () => {
     const end = [
-      "scripts/benchmarks/competitive/score-track1.ts",
+      "scripts/benchmarks/unified/judges.ts",
       "server/lib/runtime/routes.ts",
     ];
     const delta = computeRunDelta([], end);
     expect(delta).toHaveLength(2);
-    expect(delta).toContain("scripts/benchmarks/competitive/score-track1.ts");
+    expect(delta).toContain("scripts/benchmarks/unified/judges.ts");
     expect(delta).toContain("server/lib/runtime/routes.ts");
   });
 
@@ -259,11 +259,11 @@ describe("H3 end-of-run delta: only newly-introduced changes recorded", () => {
     // A developer had two files dirty when they resumed an interrupted run.
     // During the resumed run they edited a third file (an unrelated server file).
     const dirtyAtResume = [
-      "scripts/benchmarks/competitive/collect-control-pairs.ts",
+      "scripts/benchmarks/unified/run.ts",
       "scripts/benchmarks/competitive/benchmark-guards.ts",
     ];
     const dirtyAtEnd = [
-      "scripts/benchmarks/competitive/collect-control-pairs.ts",
+      "scripts/benchmarks/unified/run.ts",
       "scripts/benchmarks/competitive/benchmark-guards.ts",
       "server/lib/runtime/finalization-gate.ts", // edited mid-run
     ];
@@ -272,7 +272,7 @@ describe("H3 end-of-run delta: only newly-introduced changes recorded", () => {
     expect(delta).toHaveLength(1);
     expect(delta).toContain("server/lib/runtime/finalization-gate.ts");
     // Pre-existing dirty files must NOT appear in the delta
-    expect(delta).not.toContain("scripts/benchmarks/competitive/collect-control-pairs.ts");
+    expect(delta).not.toContain("scripts/benchmarks/unified/run.ts");
     expect(delta).not.toContain("scripts/benchmarks/competitive/benchmark-guards.ts");
   });
 

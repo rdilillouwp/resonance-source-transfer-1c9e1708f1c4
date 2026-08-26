@@ -29,6 +29,11 @@ import {
 import {
   computePackagePublishability,
 } from "../../../scripts/benchmarks/competitive/package-publishability";
+import {
+  BENCHMARK_ANTHROPIC_JUDGE_MODEL,
+  BENCHMARK_JUDGE_MODEL,
+  BENCHMARK_JUDGE_PANEL_IDENTITY,
+} from "../../../scripts/benchmarks/unified/benchmark-config";
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -265,9 +270,18 @@ describe("computePackagePublishability — H4 veto preservation", () => {
   it("rejects when source files changed during run (no prior veto)", () => {
     const { publishable, publishabilityReason } = computePackagePublishability({
       ...BASE_GOOD,
-      sourceFilesChangedDuringRun: ["scripts/benchmarks/competitive/run-official-control-benchmark.ts"],
+      sourceFilesChangedDuringRun: ["scripts/benchmarks/unified/run.ts"],
     });
     expect(publishable).toBe(false);
     expect(publishabilityReason).toContain("Source files changed during run");
+  });
+});
+
+
+describe("unified calibrated judge authority", () => {
+  it("uses the central approved benchmark model authority", () => {
+    expect(BENCHMARK_JUDGE_MODEL).toBeTruthy();
+    expect(BENCHMARK_ANTHROPIC_JUDGE_MODEL).toBeTruthy();
+    expect(BENCHMARK_JUDGE_PANEL_IDENTITY).toMatch(/^[a-f0-9]{64}$/);
   });
 });

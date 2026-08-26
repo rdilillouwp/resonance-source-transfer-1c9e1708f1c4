@@ -19,6 +19,10 @@
  *   tsx scripts/benchmarks/competitive/report.ts \
  *     --scores benchmarks/competitive/scores \
  *     --output benchmarks/competitive
+
+ * HISTORICAL-ONLY / NON-AUTHORITATIVE: this module may render retained legacy
+ * score artifacts. It must not initiate collection or be presented as the
+ * current external benchmark. New runs use scripts/benchmarks/unified/run.ts.
  */
 
 import * as fs from "fs";
@@ -1063,7 +1067,7 @@ export function buildMarkdown(
   if (!p1b || p1b.status === "NOT_AVAILABLE — PREDATES PART 1B") {
     lines.push(`**Status:** ⏳ NOT_AVAILABLE — PREDATES PART 1B`);
     lines.push("");
-    lines.push(`*Run score-track1.ts with --run-scope official_full to populate Part 1B scores.*`);
+    lines.push(`*Historical Part 1B scores are shown only when retained artifacts exist. New runs use \`npm run benchmark\`.*`);
   } else {
     const p1bStatusEmoji: Record<string, string> = {
       "COMPLETE": "✅",
@@ -1219,8 +1223,8 @@ export function buildMarkdown(
   }
   lines.push("");
   lines.push(`---`);
-  lines.push(`*Re-run Layer 5 (Comparative Analysis) scoring: \`tsx scripts/benchmarks/competitive/score-track1.ts\`*`);
-  lines.push(`*Collect fresh outputs: \`tsx scripts/benchmarks/competitive/collect-outputs.ts\`*`);
+  lines.push(`*Historical read-only report. New authoritative runs use \`npm run benchmark\`.*`);
+  lines.push(`*Do not collect new outputs with retired legacy collectors.*`);
 
   return lines.join("\n");
 }
@@ -1237,7 +1241,7 @@ async function main(): Promise<void> {
   console.log(`Loaded ${scores.length} score records from ${SCORES_DIR}`);
 
   if (scores.length === 0) {
-    console.warn("No scores found. Run score-track1.ts first (Layer 5: Comparative Analysis).");
+    console.warn("No retained legacy scores found. This historical reader does not collect or score new outputs.");
     process.exit(1);
   }
 

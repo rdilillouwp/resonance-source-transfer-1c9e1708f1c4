@@ -27,7 +27,7 @@
 //   BENCH_TOPUP  uses to add when topping up an exhausted code  (default: 1000)
 //
 // Workflow command references (confirmed, no changes required):
-//   scripts/benchmarks/competitive/collect-track2.ts  --invite-code BENCH-BASELINE
+//   npm run benchmark -- --invite-codes BENCH-BASELINE
 //   scripts/benchmarks/run-suite.ts                   --invite-code BENCH-BASELINE (default)
 //
 // Usage:

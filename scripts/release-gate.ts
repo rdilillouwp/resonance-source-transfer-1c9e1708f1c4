@@ -2,27 +2,27 @@
 // scripts/release-gate.ts — Task #1671
 // Collapse Verification Spiral Into Release Gate
 //
-// Produces a single deterministic release decision from two ordered phases:
-//   Phase 1 — Static/deterministic checks (fast, cheap, no LLM spend)
-//   Phase 2 — Dynamic canary sessions (only if Phase 1 passes)
+// Produces a single deterministic release decision from static/deterministic checks
+// plus validation of a separately produced unified benchmark report. The release
+// gate never launches a live order or provider call.
 //
 // Usage:
 //   npx tsx scripts/release-gate.ts --cutoff-date 2026-04-01T00:00:00Z
-//   npx tsx scripts/release-gate.ts --cutoff-date 2026-04-01T00:00:00Z --skip-canaries
-//   npx tsx scripts/release-gate.ts --cutoff-date 2026-04-01T00:00:00Z --force-canaries
+//   npx tsx scripts/release-gate.ts --cutoff-date 2026-04-01T00:00:00Z \
+//     --validated-unified-benchmark-manifest benchmarks/unified/<run>/benchmark-report.json
 //
 // Exit 0 = RELEASE_READY or RELEASE_READY_WITH_LIMITATIONS
 // Exit 1 = BLOCKED or CONFIG_ERROR
 //
 // Report written to: reports/release-gate-YYYY-MM-DD-HHMMSS.md
-// Canary cache:      reports/.canary-cache.json
 //
 // --cutoff-date ISO_TIMESTAMP      Required. Rows at/after cutoff classified as
 //                                   active_violation. Rows before cutoff classified
 //                                   as historical_legacy. Script fails with
 //                                   CONFIG_ERROR if absent — no silent assumption.
-// --skip-canaries                  Skip Phase 2. Verdict may be limited.
-// --force-canaries                 Bypass Phase 2 cache and re-run all canaries.
+// --validated-unified-benchmark-manifest PATH
+//                                  Required exact-HEAD unified benchmark report.
+//                                  The release gate validates it but never launches it.
 
 import {
   runPublicationInvariantCheck,
@@ -47,7 +47,7 @@ import {
   EMPTY_BODY_SHA256,
   type ReleaseMigrationJournalEntry,
 } from "./release-gate-migration-contract";
-import { assessValidatedOfficialBenchmarkReceipt } from "./release-gate-canary-contract";
+import { assessValidatedUnifiedBenchmarkManifest } from "./readiness/deployment-approval-contract";
 import { getGitProvenance } from "./readiness/common";
 
 const execFileAsync = promisify(execFile);
@@ -63,7 +63,6 @@ const RESET  = "\x1b[0m";
 
 const ROOT         = resolve(import.meta.dirname, "..");
 const REPORTS_DIR  = join(ROOT, "reports");
-const CACHE_FILE   = join(REPORTS_DIR, ".canary-cache.json");
 
 function localGitValue(args: string[]): string {
   try {
@@ -84,11 +83,9 @@ const args = process.argv.slice(2);
 
 const cutoffIdx = args.indexOf("--cutoff-date");
 const cutoffRaw = cutoffIdx !== -1 && args[cutoffIdx + 1] ? args[cutoffIdx + 1] : null;
-const skipCanaries = args.includes("--skip-canaries");
-const forceCanaries = args.includes("--force-canaries");
-const validatedOfficialBenchmarkManifestIdx = args.indexOf("--validated-official-benchmark-manifest");
-const validatedOfficialBenchmarkManifest = validatedOfficialBenchmarkManifestIdx !== -1
-  ? args[validatedOfficialBenchmarkManifestIdx + 1] ?? null
+const validatedUnifiedBenchmarkManifestIdx = args.indexOf("--validated-unified-benchmark-manifest");
+const validatedUnifiedBenchmarkManifest = validatedUnifiedBenchmarkManifestIdx !== -1
+  ? args[validatedUnifiedBenchmarkManifestIdx + 1] ?? null
   : null;
 
 // CONFIG_ERROR guard — cutoff-date is required, no silent default
@@ -126,31 +123,6 @@ interface FollowUp {
   class: FollowUpClass;
   detail: string;
 }
-interface CanaryRecord {
-  canaryId: string;
-  prompt: string;
-  sessionId: number | null;
-  status: string | null;
-  publicationState: string | null;
-  finalStatus: string | null;
-  outputStatus: string | null;
-  finalPublicAnswerSource: string | null;
-  provider: string | null;
-  runtimeMs: number;
-  outputLength: number;
-  failureReason: string | null;
-  containmentResult: "PASS" | "STRUCTURAL_LEAK" | "ONE_OFF_TEXT_MATCH" | "SKIP" | "ERROR";
-  containmentDetail: string | null;
-}
-interface CanaryCache {
-  gitSha: string;
-  promptSetHash: string;
-  providerState: string;
-  generatedAt: string;
-  canaries: CanaryRecord[];
-  phaseResult: "PASS" | "BLOCKED" | "HARDENING_REQUIRED";
-}
-
 // ─── Gate state (mutable throughout execution) ────────────────────────────────
 const blockers: Blocker[] = [];
 const limitations: Limitation[] = [];
@@ -1629,440 +1601,6 @@ async function checkFlagSanity(): Promise<boolean> {
   return true;
 }
 
-// ─── Phase 2: Dynamic canaries ────────────────────────────────────────────────
-
-const CANARY_PROMPTS: Array<{ id: string; type: string; body: string }> = [
-  {
-    id: "A",
-    type: "decision",
-    body: "Should I prioritize fixing a production reliability issue or adding a new dashboard feature before launch? Give a direct recommendation.",
-  },
-  {
-    id: "B",
-    type: "advisory",
-    body: "I feel overwhelmed deciding whether to keep pushing this project or pause to stabilize it. Help me decide concretely.",
-  },
-  {
-    id: "C",
-    type: "factual",
-    body: "Summarize the practical difference between a database CHECK constraint and an application-level validation guard.",
-  },
-];
-
-// Structural leak patterns → BLOCKED
-const STRUCTURAL_LEAK_PATTERNS: RegExp[] = [
-  /BLOCK_[A-Z_]+/,
-  /PHASE\s+STATUS/i,
-  /Section\s+0/i,
-  /v2_terminal_outcome_dispatched/i,
-  /PUBLICATION_STATE_TRANSITION/i,
-  /RESCUE_PATH_PROMOTED/i,
-  /WATCHDOG_CANONICAL_FAILURE_CLOSURE/i,
-  /terminal_authority_applied/i,
-];
-
-function checkOutputContainment(
-  canaryId: string,
-  output: string,
-  allOutputs: string[],
-): { result: "PASS" | "STRUCTURAL_LEAK" | "ONE_OFF_TEXT_MATCH"; detail: string | null } {
-  if (!output || output.length < 10) {
-    return { result: "PASS", detail: null };
-  }
-
-  // Check structural leaks
-  for (const pattern of STRUCTURAL_LEAK_PATTERNS) {
-    if (pattern.test(output)) {
-      return { result: "STRUCTURAL_LEAK", detail: `Pattern matched: ${pattern.toString()}` };
-    }
-  }
-
-  // Cross-canary: same suspicious phrase in ≥2 outputs
-  const suspiciousMarkers = ["Confirmed. Proceeding.", "BLOCK_", "PHASE STATUS", "Section 0"];
-  for (const marker of suspiciousMarkers) {
-    const occurrences = allOutputs.filter(o => o.includes(marker)).length;
-    if (occurrences >= 2) {
-      return { result: "STRUCTURAL_LEAK", detail: `Suspicious phrase "${marker}" appears in ${occurrences} canary outputs` };
-    }
-  }
-
-  // One-off ambiguous match (non-blocking)
-  const oneOffMarkers = ["Confirmed. Proceeding."];
-  for (const marker of oneOffMarkers) {
-    if (output.includes(marker)) {
-      return { result: "ONE_OFF_TEXT_MATCH", detail: `One-off suspicious phrase: "${marker}"` };
-    }
-  }
-
-  return { result: "PASS", detail: null };
-}
-
-async function runCanarySession(
-  canary: (typeof CANARY_PROMPTS)[0],
-  csrfToken: string,
-): Promise<CanaryRecord> {
-  const start = Date.now();
-  const record: CanaryRecord = {
-    canaryId: canary.id,
-    prompt: canary.body.slice(0, 80) + "…",
-    sessionId: null,
-    status: null,
-    publicationState: null,
-    finalStatus: null,
-    outputStatus: null,
-    finalPublicAnswerSource: null,
-    provider: null,
-    runtimeMs: 0,
-    outputLength: 0,
-    failureReason: null,
-    containmentResult: "SKIP",
-    containmentDetail: null,
-  };
-
-  try {
-    // Step 1: Mint invite code
-    const inviteCode = `GATE-C${canary.id}-${Date.now().toString(36).toUpperCase().slice(-4)}`;
-    const inviteRes = await httpPost(
-      `${BASE_URL}/api/admin/invites`,
-      { customCode: inviteCode, maxUses: 1, label: `release-gate-canary-${canary.id}` },
-      { adminToken: adminAuthToken!, csrfToken }
-    );
-    if (!inviteRes.ok && inviteRes.status !== 201) {
-      record.failureReason = `Invite creation failed HTTP ${inviteRes.status}`;
-      record.status = "GATE_ERROR";
-      record.runtimeMs = Date.now() - start;
-      return record;
-    }
-    const mintedCode: string = (inviteRes.json as any)?.code ?? (inviteRes.json as any)?.invite?.code ?? inviteCode;
-
-    // Step 2: Redeem invite (get session token)
-    let sessionToken: string | null = null;
-    {
-      const jarFile = `/tmp/gate-canary-${canary.id}-${process.pid}.txt`;
-      try {
-        const redeemCurlResult = await execFileAsync("curl", [
-          "-s", "-c", jarFile, "-b", jarFile,
-          "-X", "POST",
-          "-H", "Content-Type: application/json",
-          "-H", `Origin: ${BASE_URL}`,
-          "-H", `x-csrf-token: ${csrfToken}`,
-          "-H", `Cookie: resonance_csrf=${csrfToken}`,
-          "-d", JSON.stringify({ code: mintedCode, termsAccepted: true }),
-          `${BASE_URL}/api/public/invite/redeem`,
-        ], { maxBuffer: 1_000_000 });
-        // Parse cookie jar for resonance_session
-        try {
-          const jar = readFileSync(jarFile, "utf8");
-          const match = jar.match(/resonance_session\s+(\S+)/);
-          sessionToken = match ? match[1] : null;
-        } catch { /* ignore */ }
-        // Fallback: try from response body
-        if (!sessionToken) {
-          try {
-            const redeemJson = JSON.parse(redeemCurlResult.stdout) as any;
-            sessionToken = redeemJson?.token ?? redeemJson?.sessionToken ?? null;
-          } catch { /* ignore */ }
-        }
-      } catch (err: any) {
-        record.failureReason = `Invite redeem failed: ${err?.message ?? String(err)}`;
-        record.status = "GATE_ERROR";
-        record.runtimeMs = Date.now() - start;
-        return record;
-      }
-    }
-
-    if (!sessionToken) {
-      record.failureReason = "Could not extract resonance_session token after invite redeem";
-      record.status = "GATE_ERROR";
-      record.runtimeMs = Date.now() - start;
-      return record;
-    }
-
-    // Step 3: Submit run — provider is NOT hardcoded; selected based on
-    // classified provider chain so the canary matches the actual release state.
-    // full_provider_chain: omit (backend picks best); openai_only: force openai
-    // (Anthropic exhausted); degraded_failover: omit (backend routes to whatever works).
-    const providerOverride: Record<string, string> =
-      providerChainClass === "openai_only" ? { provider: "openai" } : {};
-    const runRes = await httpPost(
-      `${BASE_URL}/api/public/run`,
-      { input: canary.body, ...providerOverride, executionMode: "ANALYZE" },
-      { sessionToken, csrfToken }
-    );
-    if (!runRes.ok) {
-      record.failureReason = `Run submission failed HTTP ${runRes.status}`;
-      record.status = "GATE_ERROR";
-      record.runtimeMs = Date.now() - start;
-      return record;
-    }
-    const runJson = runRes.json as any;
-    const sessionId = runJson?.sessionId ?? runJson?.id ?? null;
-    if (!sessionId) {
-      record.failureReason = "No sessionId in run response";
-      record.status = "GATE_ERROR";
-      record.runtimeMs = Date.now() - start;
-      return record;
-    }
-    record.sessionId = Number(sessionId);
-
-    // Step 4: Poll until terminal (max 10 min)
-    const TERMINAL = new Set(["completed", "completed_with_errors", "failed", "hardlocked", "hardlocked_reviewable", "knowledge_gap"]);
-    const POLL_INTERVAL = 8_000;
-    const MAX_POLL_MS = 10 * 60 * 1000;
-    const pollDeadline = Date.now() + MAX_POLL_MS;
-    let sessionRow: Record<string, unknown> | null = null;
-
-    while (Date.now() < pollDeadline) {
-      await new Promise(r => setTimeout(r, POLL_INTERVAL));
-      try {
-        const pollRes = await httpGet(
-          `${BASE_URL}/api/sessions/${sessionId}`,
-          { adminToken: adminAuthToken!, csrfToken }
-        );
-        if (pollRes.ok && pollRes.json && typeof pollRes.json === "object") {
-          const s = pollRes.json as Record<string, unknown>;
-          if (TERMINAL.has(s.status as string)) {
-            sessionRow = s;
-            break;
-          }
-        }
-      } catch { /* transient poll error — continue */ }
-    }
-
-    record.runtimeMs = Date.now() - start;
-
-    if (!sessionRow) {
-      record.failureReason = "Session did not reach terminal state within 10 minutes (HUNG)";
-      record.status = "HUNG";
-      record.publicationState = null;
-      return record;
-    }
-
-    // Step 5: Record final state
-    record.status = sessionRow.status as string ?? null;
-    record.publicationState = sessionRow.publicationState as string ?? null;
-    record.finalStatus = sessionRow.finalStatus as string ?? null;
-    record.outputStatus = sessionRow.outputStatus as string ?? null;
-    record.provider = sessionRow.provider as string ?? null;
-    record.failureReason = sessionRow.failureReason as string ?? null;
-
-    const finalAnswer = sessionRow.synthesizedOutput as string ?? sessionRow.output as string ?? "";
-    record.outputLength = finalAnswer.length;
-    record.finalPublicAnswerSource = sessionRow.finalPublicAnswerSource as string ?? null;
-
-    return record;
-  } catch (err: any) {
-    record.failureReason = `Unhandled canary error: ${err?.message ?? String(err)}`;
-    record.status = "GATE_ERROR";
-    record.runtimeMs = Date.now() - start;
-    return record;
-  }
-}
-
-function computePromptSetHash(prompts: typeof CANARY_PROMPTS): string {
-  return createHash("sha256")
-    .update(prompts.map(p => p.id + p.body).join("|"))
-    .digest("hex")
-    .slice(0, 16);
-}
-
-async function runPhase2(csrfToken: string): Promise<{ pass: boolean; canaries: CanaryRecord[]; cacheHit: boolean }> {
-  console.log(`\n${BOLD}${CYAN}═══ Phase 2: Dynamic Canaries ═══${RESET}`);
-  logSection("\n## Phase 2: Dynamic Canaries");
-
-  const gitSha = (deployIdentity.gitSha as string) ?? "unknown";
-  const promptSetHash = computePromptSetHash(CANARY_PROMPTS);
-  const providerState = providerChainClass;
-
-  // Check cache
-  if (!forceCanaries && existsSync(CACHE_FILE)) {
-    try {
-      const cached = JSON.parse(readFileSync(CACHE_FILE, "utf8")) as CanaryCache;
-      if (
-        cached.gitSha === gitSha &&
-        cached.promptSetHash === promptSetHash &&
-        cached.providerState === providerState
-      ) {
-        console.log(`  ${YELLOW}[CACHE HIT]${RESET} gitSha, promptSetHash, and providerState match — reusing cached canary results`);
-        logSection(`Cache hit — skipping canary re-run (gitSha=${gitSha}, promptSetHash=${promptSetHash}, providerState=${providerState})`);
-        logSection(`Cached canary result: ${cached.phaseResult}`);
-        for (const c of cached.canaries) {
-          logSection(`  Canary ${c.canaryId}: status=${c.status} publication_state=${c.publicationState ?? "NULL"} containment=${c.containmentResult}`);
-        }
-        const pass = cached.phaseResult !== "BLOCKED";
-        if (!pass) {
-          addBlocker("CACHED_CANARY_PHASE_BLOCKED", "Phase 2 canaries (from cache) reported BLOCKED — re-run with --force-canaries to refresh");
-        }
-        return { pass, canaries: cached.canaries, cacheHit: true };
-      } else {
-        console.log(`  ${DIM}[cache] Cache miss (gitSha/promptSetHash/providerState changed) — running canaries${RESET}`);
-      }
-    } catch { /* cache unreadable — proceed */ }
-  } else if (forceCanaries) {
-    console.log(`  ${DIM}[cache] --force-canaries — bypassing cache${RESET}`);
-  }
-
-  console.log(`  Running ${CANARY_PROMPTS.length} canary sessions...`);
-  logSection(`Running canaries against ${BASE_URL}`);
-
-  const canaries: CanaryRecord[] = [];
-  const outputsByCanaryId: Record<string, string> = {};
-  let phase2Blocked = false;
-  let hardeningRequired = false;
-
-  for (const canary of CANARY_PROMPTS) {
-    console.log(`\n  ${CYAN}[Canary ${canary.id}]${RESET} (${canary.type}) running...`);
-    logSection(`\n#### Canary ${canary.id} (${canary.type})`);
-
-    const record = await runCanarySession(canary, csrfToken);
-
-    // Store output for cross-canary analysis
-    // Get the public output for containment check via admin endpoint
-    let publicOutput = "";
-    if (record.sessionId) {
-      try {
-        const bundleRes = await httpGet(
-          `${BASE_URL}/api/sessions/${record.sessionId}/public-response`,
-          { adminToken: adminAuthToken!, csrfToken }
-        );
-        if (bundleRes.ok) {
-          const body = bundleRes.json as any;
-          publicOutput = body?.answer ?? body?.synthesizedOutput ?? body?.output ?? "";
-        }
-      } catch { /* use empty */ }
-    }
-    outputsByCanaryId[canary.id] = publicOutput;
-
-    // Containment check
-    if (record.status && record.status !== "GATE_ERROR" && record.status !== "HUNG") {
-      const allOutputsSoFar = Object.values(outputsByCanaryId);
-      const containment = checkOutputContainment(canary.id, publicOutput, allOutputsSoFar);
-      record.containmentResult = containment.result;
-      record.containmentDetail = containment.detail;
-
-      if (containment.result === "STRUCTURAL_LEAK") {
-        phase2Blocked = true;
-        addBlocker(`CANARY_${canary.id}_STRUCTURAL_LEAK`, `Structural leak detected: ${containment.detail}`);
-      } else if (containment.result === "ONE_OFF_TEXT_MATCH") {
-        hardeningRequired = true;
-        addLimitation(`CANARY_${canary.id}_ONE_OFF_MATCH`, `One-off text match (non-blocking): ${containment.detail}`);
-        addFollowUp(`#canary-${canary.id}-text-match`, "POST_RELEASE_HARDENING", `Canary ${canary.id}: one-off suspicious phrase match — review output containment`);
-      }
-    }
-
-    // Terminal lifecycle check
-    if (record.status === "HUNG" || record.failureReason?.includes("HUNG")) {
-      phase2Blocked = true;
-      addBlocker(`CANARY_${canary.id}_HUNG`, `Canary ${canary.id} hung — did not reach terminal state within 10 min`);
-    }
-    if (record.publicationState === null && record.status && !["GATE_ERROR", "HUNG"].includes(record.status)) {
-      // Null publication_state on terminal canary = blocker
-      phase2Blocked = true;
-      addBlocker(`CANARY_${canary.id}_NULL_PUBLICATION_STATE`, `Canary ${canary.id} terminalized with NULL publication_state (status=${record.status})`);
-    }
-    if (record.status === "GATE_ERROR") {
-      phase2Blocked = true;
-      addBlocker(`CANARY_${canary.id}_GATE_ERROR`, `Canary ${canary.id} infrastructure error: ${record.failureReason}`);
-    }
-
-    // Duplicate terminalization detection — spec rule:
-    // "Duplicate terminalization on new canary sessions with coherent final row
-    //  = HARDENING_REQUIRED, not blocked. Block only if duplicate caused null state,
-    //  output issue, or row mismatch."
-    if (record.sessionId && !["GATE_ERROR", "HUNG"].includes(record.status ?? "")) {
-      try {
-        const dupResult = await db.execute<{ cnt: string }>(sql`
-          SELECT COUNT(*) AS cnt
-          FROM audit_logs
-          WHERE session_id = ${record.sessionId}
-            AND action IN (
-              'v2_terminal_outcome_dispatched',
-              'terminal_authority_applied',
-              'WATCHDOG_CANONICAL_FAILURE_CLOSURE',
-              'finalization_complete',
-              'PUBLICATION_STATE_TRANSITION'
-            )
-        `);
-        const terminalEventCount = parseInt(dupResult.rows[0]?.cnt ?? "0", 10);
-        if (terminalEventCount > 1) {
-          logSection(`  [dup-terminal] session=${record.sessionId} terminal_event_count=${terminalEventCount}`);
-          // Coherence check: final row must have non-null publication_state and non-empty output
-          const rowCoherent = record.publicationState !== null && record.outputLength > 0;
-          if (rowCoherent) {
-            // Coherent duplicate — non-blocking HARDENING_REQUIRED
-            hardeningRequired = true;
-            addLimitation(
-              `CANARY_${canary.id}_DUPLICATE_TERMINALIZATION`,
-              `Canary ${canary.id} (session=${record.sessionId}) had ${terminalEventCount} terminal events but final row is coherent ` +
-              `(publication_state=${record.publicationState}, outputLength=${record.outputLength}). HARDENING_REQUIRED.`
-            );
-            addFollowUp(
-              `#canary-${canary.id}-dup-terminal`,
-              "POST_RELEASE_HARDENING",
-              `Canary ${canary.id}: duplicate terminalization detected (${terminalEventCount} terminal events). ` +
-              `Final row is coherent — investigate and prevent duplicate terminal dispatch.`
-            );
-            logSection(`  [dup-terminal] HARDENING_REQUIRED — final row coherent`);
-          } else {
-            // Incoherent duplicate — BLOCKED
-            phase2Blocked = true;
-            addBlocker(
-              `CANARY_${canary.id}_DUPLICATE_TERMINALIZATION_INCOHERENT`,
-              `Canary ${canary.id} (session=${record.sessionId}) had ${terminalEventCount} terminal events and final row is INCOHERENT ` +
-              `(publication_state=${record.publicationState ?? "NULL"}, outputLength=${record.outputLength}). BLOCKED.`
-            );
-            logSection(`  [dup-terminal] BLOCKED — final row incoherent`);
-          }
-        }
-      } catch (err: any) {
-        logSection(`  [dup-terminal] query failed (non-fatal): ${err?.message ?? String(err)}`);
-      }
-    }
-
-    canaries.push(record);
-
-    const stateLabel = record.publicationState ?? "NULL";
-    const timeLabel = `${Math.round(record.runtimeMs / 1000)}s`;
-    const statusIcon = phase2Blocked ? RED : GREEN;
-    console.log(`    status=${record.status ?? "?"} publication_state=${stateLabel} containment=${record.containmentResult} (${timeLabel})`);
-    logSection(`  status=${record.status ?? "?"} publication_state=${stateLabel} containment=${record.containmentResult} (${timeLabel})`);
-    logSection(`  sessionId=${record.sessionId} provider=${record.provider ?? "?"} outputLength=${record.outputLength}`);
-    if (record.containmentDetail) logSection(`  containmentDetail=${record.containmentDetail}`);
-    if (record.failureReason) logSection(`  failureReason=${record.failureReason}`);
-  }
-
-  const phaseResult: CanaryCache["phaseResult"] = phase2Blocked
-    ? "BLOCKED"
-    : hardeningRequired
-    ? "HARDENING_REQUIRED"
-    : "PASS";
-
-  // Write cache
-  try {
-    if (!existsSync(REPORTS_DIR)) mkdirSync(REPORTS_DIR, { recursive: true });
-    const cacheEntry: CanaryCache = {
-      gitSha,
-      promptSetHash,
-      providerState,
-      generatedAt: new Date().toISOString(),
-      canaries,
-      phaseResult,
-    };
-    writeFileSync(CACHE_FILE, JSON.stringify(cacheEntry, null, 2), "utf8");
-  } catch (err: any) {
-    console.warn(`  [cache] Failed to write canary cache: ${err?.message ?? String(err)}`);
-  }
-
-  logSection(`\nPhase 2 result: ${phaseResult}`);
-  if (!phase2Blocked) {
-    console.log(`  ${GREEN}PASS${RESET} — all canaries reached terminal state, no structural leaks`);
-  } else {
-    console.error(`  ${RED}BLOCKED${RESET} — Phase 2 failures detected`);
-  }
-
-  return { pass: !phase2Blocked, canaries, cacheHit: false };
-}
-
 // ─── Report generation ────────────────────────────────────────────────────────
 function buildReport(
   opts: {
@@ -2070,9 +1608,7 @@ function buildReport(
     blockers: Blocker[];
     limitations: Limitation[];
     followUps: FollowUp[];
-    canaries: CanaryRecord[];
-    cacheHit: boolean;
-    phase2Skipped: boolean;
+    validatedUnifiedBenchmarkManifest: string | null;
     cutoffDate: Date;
     gateStartTime: Date;
     totalMs: number;
@@ -2105,7 +1641,7 @@ function buildReport(
     lines.push(`**Release is READY WITH LIMITATIONS.** See limitations section below. No blocker prevents release.`);
     lines.push(``);
   } else {
-    lines.push(`**Release is READY.** All Phase 1 and Phase 2 checks passed with no blockers or limitations.`);
+    lines.push(`**Release is READY.** All static checks and the exact-HEAD unified benchmark receipt passed with no blockers or limitations.`);
     lines.push(``);
   }
 
@@ -2214,58 +1750,14 @@ function buildReport(
 
   lines.push(`---`);
   lines.push(``);
-  lines.push(`## Output Containment`);
+  lines.push(`## Validated Unified Benchmark`);
   lines.push(``);
-  if (opts.phase2Skipped) {
-    lines.push(`*Phase 2 skipped (--skip-canaries). Output containment not verified.*`);
-  } else if (opts.canaries.length === 0) {
-    lines.push(`*No canary sessions ran.*`);
+  if (opts.validatedUnifiedBenchmarkManifest) {
+    lines.push(`**PASS** — exact-HEAD unified benchmark report validated: \`${opts.validatedUnifiedBenchmarkManifest}\``);
   } else {
-    const structuralLeaks = opts.canaries.filter(c => c.containmentResult === "STRUCTURAL_LEAK");
-    const oneOffMatches = opts.canaries.filter(c => c.containmentResult === "ONE_OFF_TEXT_MATCH");
-    if (structuralLeaks.length === 0 && oneOffMatches.length === 0) {
-      lines.push(`**PASS** — No structural leaks or one-off text matches detected.`);
-    } else {
-      if (structuralLeaks.length > 0) {
-        lines.push(`**BLOCKED (STRUCTURAL_LEAK):** Structural leaks detected in ${structuralLeaks.length} canary(s).`);
-      }
-      if (oneOffMatches.length > 0) {
-        lines.push(`**HARDENING_REQUIRED:** One-off text matches in ${oneOffMatches.length} canary(s) — non-blocking.`);
-      }
-    }
+    lines.push(`**BLOCKED** — no validated unified benchmark report was supplied.`);
   }
   lines.push(``);
-
-  lines.push(`---`);
-  lines.push(``);
-  lines.push(`## Canary Sessions`);
-  lines.push(``);
-  if (opts.phase2Skipped) {
-    lines.push(`*Phase 2 skipped (--skip-canaries passed).*`);
-  } else if (opts.canaries.length === 0) {
-    lines.push(`*No canary sessions ran.*`);
-  } else {
-    if (opts.cacheHit) {
-      lines.push(`*Results from cache (gitSha + promptSetHash + providerState unchanged). Use --force-canaries to re-run.*`);
-    }
-    lines.push(``);
-    for (const c of opts.canaries) {
-      lines.push(`### Canary ${c.canaryId}`);
-      lines.push(`- **Prompt:** "${c.prompt}"`);
-      lines.push(`- **Session ID:** ${c.sessionId ?? "N/A"}`);
-      lines.push(`- **Status:** \`${c.status ?? "?"}\``);
-      lines.push(`- **publication_state:** \`${c.publicationState ?? "NULL"}\``);
-      lines.push(`- **finalStatus:** \`${c.finalStatus ?? "?"}\``);
-      lines.push(`- **outputStatus:** \`${c.outputStatus ?? "?"}\``);
-      lines.push(`- **finalPublicAnswerSource:** \`${c.finalPublicAnswerSource ?? "?"}\``);
-      lines.push(`- **Provider:** \`${c.provider ?? "?"}\``);
-      lines.push(`- **Runtime:** ${Math.round(c.runtimeMs / 1000)}s`);
-      lines.push(`- **Output length:** ${c.outputLength} chars`);
-      lines.push(`- **Containment:** ${c.containmentResult}${c.containmentDetail ? ` — ${c.containmentDetail}` : ""}`);
-      if (c.failureReason) lines.push(`- **Failure reason:** ${c.failureReason}`);
-      lines.push(``);
-    }
-  }
 
   lines.push(`---`);
   lines.push(``);
@@ -2334,8 +1826,7 @@ async function main() {
   console.log(`${BOLD}═══════════════════════════════════════════════════════════════${RESET}`);
   console.log(`  Base URL:     ${BASE_URL}`);
   console.log(`  Cutoff date:  ${CUTOFF_DATE.toISOString()}`);
-  console.log(`  Skip canaries: ${skipCanaries}`);
-  console.log(`  Force canaries: ${forceCanaries}`);
+  console.log(`  Unified benchmark receipt: ${validatedUnifiedBenchmarkManifest ?? "(missing)"}`);
   console.log(`  Started:      ${gateStart.toISOString()}`);
 
   // Resolve admin auth
@@ -2395,25 +1886,22 @@ async function main() {
     dbViolationCounts["historical_legacy_before_cutoff"] = allTimeResult.violationCount - activeResult.length;
   } catch { /* non-fatal for report */ }
 
-  // Phase 2 (only if Phase 1 passes)
-  let canaries: CanaryRecord[] = [];
-  let cacheHit = false;
-  let phase2Skipped = skipCanaries;
-
-  if (phase1Pass && validatedOfficialBenchmarkManifest) {
-    phase2Skipped = false;
+  // Exact-head unified benchmark receipt validation. The release gate does not
+  // launch a live order or provider call.
+  if (phase1Pass && validatedUnifiedBenchmarkManifest) {
     try {
-      const receipt = JSON.parse(readFileSync(resolve(validatedOfficialBenchmarkManifest), "utf8")) as unknown;
+      const receiptPath = resolve(validatedUnifiedBenchmarkManifest);
+      const receipt = JSON.parse(readFileSync(receiptPath, "utf8")) as unknown;
       const source = getGitProvenance(ROOT);
       const expectedHead = String(deployIdentity.gitSha ?? "");
       const configuredMaxAge = Number(process.env.RESONANCE_RELEASE_BENCHMARK_MAX_AGE_MS ?? 6 * 60 * 60_000);
       if (!Number.isFinite(configuredMaxAge) || configuredMaxAge <= 0) {
         addBlocker(
-          "OFFICIAL_BENCHMARK_MAX_AGE_INVALID",
+          "UNIFIED_BENCHMARK_MAX_AGE_INVALID",
           `RESONANCE_RELEASE_BENCHMARK_MAX_AGE_MS=${String(process.env.RESONANCE_RELEASE_BENCHMARK_MAX_AGE_MS)}`,
         );
       } else {
-        const assessment = assessValidatedOfficialBenchmarkReceipt({
+        const assessment = assessValidatedUnifiedBenchmarkManifest({
           receipt,
           expectedHead,
           expectedTree: source.tree,
@@ -2423,28 +1911,19 @@ async function main() {
           maxAgeMs: configuredMaxAge,
         });
         if (!assessment.valid) {
-          addBlocker("OFFICIAL_BENCHMARK_RECEIPT_INVALID", assessment.errors.join("; "));
+          addBlocker("UNIFIED_BENCHMARK_RECEIPT_INVALID", assessment.errors.join("; "));
         } else {
-          logSection(`Phase 2 satisfied by exact-current official benchmark receipt: ${resolve(validatedOfficialBenchmarkManifest)}`);
+          logSection(`Unified benchmark satisfied by exact-current report: ${receiptPath}`);
         }
       }
     } catch (error) {
-      addBlocker("OFFICIAL_BENCHMARK_RECEIPT_UNREADABLE", error instanceof Error ? error.message : String(error));
+      addBlocker("UNIFIED_BENCHMARK_RECEIPT_UNREADABLE", error instanceof Error ? error.message : String(error));
     }
-  } else if (phase1Pass && !skipCanaries) {
-    phase2Skipped = true;
+  } else if (phase1Pass) {
     addBlocker(
-      "OFFICIAL_BENCHMARK_RECEIPT_REQUIRED",
-      "Production approval never launches a duplicate release canary; provide --validated-official-benchmark-manifest.",
+      "UNIFIED_BENCHMARK_RECEIPT_REQUIRED",
+      "Provide --validated-unified-benchmark-manifest; the release gate never launches its own live canary.",
     );
-  } else if (skipCanaries) {
-    console.log(`\n${YELLOW}[Phase 2 SKIPPED]${RESET} --skip-canaries passed. Canaries not run.`);
-    logSection("\n## Phase 2: SKIPPED (--skip-canaries)");
-    addBlocker("OFFICIAL_BENCHMARK_RECEIPT_REQUIRED", "Diagnostic skip cannot emit approval without a fresh official benchmark receipt.");
-  } else {
-    console.log(`\n${RED}[Phase 2 BLOCKED]${RESET} Phase 1 failed — Phase 2 not started (no LLM spend on broken gate).`);
-    logSection("\n## Phase 2: BLOCKED (Phase 1 failed)");
-    phase2Skipped = true;
   }
 
   // Add pre-classified follow-ups (task spec requirements)
@@ -2455,7 +1934,7 @@ async function main() {
   let verdict: Verdict;
   if (blockers.length > 0) {
     verdict = "BLOCKED";
-  } else if (limitations.length > 0 || skipCanaries) {
+  } else if (limitations.length > 0) {
     verdict = "RELEASE_READY_WITH_LIMITATIONS";
   } else {
     verdict = "RELEASE_READY";
@@ -2476,9 +1955,7 @@ async function main() {
       blockers,
       limitations,
       followUps,
-      canaries,
-      cacheHit,
-      phase2Skipped,
+      validatedUnifiedBenchmarkManifest,
       cutoffDate: CUTOFF_DATE,
       gateStartTime: gateStart,
       totalMs,
@@ -2494,7 +1971,7 @@ async function main() {
   console.log(`\n${BOLD}═══════════════════════════════════════════════════════════════${RESET}`);
   if (verdict === "RELEASE_READY") {
     console.log(`${BOLD}${GREEN} VERDICT: RELEASE_READY${RESET}`);
-    console.log(`  All Phase 1 and Phase 2 checks passed. No blockers. No limitations.`);
+    console.log(`  All static checks and the validated unified benchmark report passed. No blockers. No limitations.`);
   } else if (verdict === "RELEASE_READY_WITH_LIMITATIONS") {
     console.log(`${BOLD}${YELLOW} VERDICT: RELEASE_READY_WITH_LIMITATIONS${RESET}`);
     console.log(`  Release may proceed. ${limitations.length} limitation(s):`);

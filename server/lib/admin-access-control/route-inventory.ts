@@ -314,9 +314,6 @@ export const ROUTE_INVENTORY: RouteInventoryEntry[] = [
   { method: "GET", path: "/api/admin/sessions/:id/cross-run-notes", policy: "admin-only", returnsSessionData: true, description: "Cross-run notes" },
   { method: "GET", path: "/api/admin/resolver-metrics", policy: "admin-only", returnsSessionData: false, description: "Resolver telemetry counters" },
   { method: "POST", path: "/api/admin/resolver-metrics/reset", policy: "admin-only", returnsSessionData: false, description: "Reset resolver telemetry counters" },
-  { method: "POST", path: "/api/admin/deploy-hook", policy: "admin-only", returnsSessionData: false, description: "Trigger post-deploy benchmark (deploy secret)" },
-  { method: "GET", path: "/api/admin/deploy-hook/latest", policy: "admin-only", returnsSessionData: false, description: "Latest post-deploy benchmark run" },
-  { method: "GET", path: "/api/admin/deploy-hook/runs", policy: "admin-only", returnsSessionData: false, description: "Post-deploy benchmark run history" },
 
   // Task #2906 — routes discovered by the runtime inventory audit and the
   // source-level parity contract.  Keeping these routes explicit is security
@@ -348,7 +345,6 @@ export const ROUTE_INVENTORY: RouteInventoryEntry[] = [
   { method: "GET", path: "/api/sessions/:id/public-response", policy: "public-serialized", returnsSessionData: true, description: "Owner-authorized canonical public response" },
   { method: "GET", path: "/api/sessions/:id/output-provenance", policy: "public-serialized", returnsSessionData: true, description: "Owner-authorized immutable publication provenance" },
   { method: "GET", path: "/api/sessions/:id/phase-models", policy: "public-serialized", returnsSessionData: true, description: "Owner-authorized phase model attribution" },
-  { method: "GET", path: "/api/sessions/:id/canary-diagnostics", policy: "public-serialized", returnsSessionData: true, description: "Owner-authorized canary diagnostics" },
   { method: "GET", path: "/api/sessions/:id/artifact.txt", policy: "public-serialized", returnsSessionData: true, description: "Owner-authorized text artifact export" },
   { method: "GET", path: "/api/sessions/:id/artifact.pdf", policy: "public-serialized", returnsSessionData: true, description: "Owner-authorized PDF artifact export" },
   { method: "GET", path: "/api/sessions/:id/trustworthiness", policy: "public-serialized", returnsSessionData: true, description: "Owner-authorized trustworthiness summary" },

@@ -72,17 +72,6 @@ args = "npx vitest run tests/unit/audits/route-profile-precedence.test.ts tests/
 [workflows.workflow.metadata]
 isValidation = true
 
-[[workflows.workflow]]
-name = "benchmark-dev-collection"
-author = "agent"
-
-[[workflows.workflow.tasks]]
-task = "shell.exec"
-args = "HEAD=$(git rev-parse HEAD) && RESONANCE_EXPECTED_HEAD=$HEAD npx tsx scripts/readiness/run-current-head-readiness.ts --skip-live && RESONANCE_EXPECTED_HEAD=$HEAD npx tsx scripts/benchmarks/competitive/collect-control-pairs.ts --fixtures dev --model gpt-4o --provider openai --output .local/readiness/development-canary-$HEAD --invite-codes $BENCHMARK_INVITE_CODES --repetitions 1 --base-url http://127.0.0.1:5000 --concurrency 1 --canary-only --require-fresh-output --expected-deployed-commit $HEAD --expected-git-head $HEAD"
-
-[workflows.workflow.metadata]
-outputType = "console"
-
 
 [[workflows.workflow]]
 name = "current-head-readiness"
@@ -96,8 +85,10 @@ isValidation = true
 task = "shell.exec"
 args = "HEAD=$(git rev-parse HEAD) && RESONANCE_EXPECTED_HEAD=$HEAD npx tsx scripts/readiness/run-current-head-readiness.ts --skip-live"
 
+
+
 [[workflows.workflow]]
-name = "benchmark-official-part1"
+name = "benchmark"
 author = "agent"
 
 [workflows.workflow.metadata]
@@ -105,7 +96,7 @@ outputType = "console"
 
 [[workflows.workflow.tasks]]
 task = "shell.exec"
-args = "npx tsx scripts/benchmarks/competitive/run-official-control-benchmark.ts --model gpt-4o --provider openai --invite-codes BENCH-OC1,BENCH-OC2,BENCH-OC3 --base-url https://urbanwolfprotocol.com --fixtures dev --repetitions 1 --skip-stages predictive_validity"
+args = "npm run benchmark -- --sections historical,real-life --models resonance,gpt-5,claude-sonnet-4-5 --repetitions 1 --concurrency 3 --server-mode managed --invite-codes $BENCHMARK_INVITE_CODES"
 
 [[workflows.workflow]]
 name = "e2e-playwright"
@@ -132,8 +123,6 @@ RUNTIME_ATTRIBUTION_ENABLED = "1"
 AUTHORITATIVE_SYNTHESIS_STATE_V1 = "true"
 REALTIME_RETRIEVAL_V1 = "1"
 OPENAI_COMPLETIONS_URL = "http://localhost:1106/modelfarm/openai/chat/completions"
-RESONANCE_CANARY_INVITE_CODE = "PATENT_FULL_VALIDATION"
-RESONANCE_PILOT_INVITE_CODES = "BENCH-OC1,BENCH-OC2,BENCH-OC3"
 BENCHMARK_INVITE_CODES = "BENCH-OC1,BENCH-OC2,BENCH-OC3"
 RESONANCE_READINESS_PORT = "5055"
 

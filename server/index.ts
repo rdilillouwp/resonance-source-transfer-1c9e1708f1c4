@@ -1021,11 +1021,6 @@ app.use((req, res, next) => {
   signalBound();
   console.log(`[BOOT] Critical startup checks complete — application traffic enabled on port ${port}.`);
 
-  // Post-deploy benchmark: fire-and-forget, only runs when REPLIT_DEPLOYMENT is set.
-  import("./lib/boot/post-deploy-trigger").then(({ triggerPostDeployBenchmark }) => {
-    triggerPostDeployBenchmark(port).catch(() => {});
-  }).catch(() => {});
-
   const { storage } = await import("./storage");
 
   // Task #751: removed boot-time verification ID backfill. New session inserts

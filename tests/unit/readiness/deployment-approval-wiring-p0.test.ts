@@ -14,7 +14,7 @@ describe("P0 deployment approval wiring", () => {
 
   it("keeps current-head readiness independent from deployment approval", () => {
     const source = read("scripts/readiness/run-current-head-readiness.ts");
-    expect(source).toContain('"READY_FOR_DEVELOPMENT_CANARY"');
+    expect(source).toContain('"READY_FOR_BENCHMARK"');
     expect(source).toContain('verification_scope: "non_live_only"');
     expect(source).not.toContain("createDeploymentApprovalReceipt");
     expect(source).not.toContain("releaseGateOutputIsAuthoritativePass");

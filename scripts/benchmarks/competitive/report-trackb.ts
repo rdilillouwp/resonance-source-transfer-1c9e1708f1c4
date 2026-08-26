@@ -282,8 +282,8 @@ function buildMarkdown(scores: TrackBScore[]): string {
   lines.push("");
 
   lines.push(`---`);
-  lines.push(`*Run Track B scoring: \`tsx scripts/benchmarks/competitive/score-trackb.ts --inputs benchmarks/competitive/outputs --output benchmarks/competitive/scores-trackb\`*`);
-  lines.push(`*Outputs collected with: \`tsx scripts/benchmarks/competitive/collect-outputs.ts\`*`);
+  lines.push(`*Historical read-only report. New runs: \`npm run benchmark\`.*`);
+  lines.push(`*Legacy artifacts remain available for provenance, but are not authoritative under the unified methodology.*`);
 
   return lines.join("\n");
 }
@@ -298,7 +298,7 @@ async function main(): Promise<void> {
   console.log(`Loaded ${scores.length} Track B score records from ${SCORES_DIR}`);
 
   if (scores.length === 0) {
-    console.warn("No Track B scores found. Run score-trackb.ts first.");
+    console.warn("No retained Track B scores found. This historical reader does not collect or score new outputs.");
     process.exit(1);
   }
 
