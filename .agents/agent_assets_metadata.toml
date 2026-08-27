@@ -4541,3 +4541,10 @@ uri = "file://artifacts/RESONANCE_CURRENT_HEAD_SYSTEM_WIDE_RUNTIME_REPAIR_EVIDEN
 type = "text"
 title = "Download RESONANCE Evidence ZIP"
 description = "Browser-download page containing the exact current-source evidence ZIP. Click Download the ZIP on the page."
+
+[[outputs]]
+id = "RXGdmDrLMyRXE3zmJY1s5"
+uri = "file://artifacts/RESONANCE_CURRENT_HEAD_SYSTEM_WIDE_RUNTIME_REPAIR_EVIDENCE.zip"
+type = "unspecified"
+title = "Direct ZIP Download — RESONANCE Evidence"
+description = "Direct download of the evidence ZIP."
