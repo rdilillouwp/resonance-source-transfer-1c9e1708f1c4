@@ -4527,3 +4527,10 @@ uri = "file://artifacts/resonance-evidence-dump-2026-08-26.zip"
 type = "unspecified"
 title = "RESONANCE unified benchmark evidence dump"
 description = "Complete 2026-08-26 evidence archive: 147 benchmark files, per-order answers, per-panel scores, runtime and runner logs, all five release-gate reports, README index, and SHA-256 checksums. Archive integrity verified; final release verdict was BLOCKED and nothing was published."
+
+[[outputs]]
+id = "UAlJ_nvFnPz69VN2Pr7Zn"
+uri = "file://artifacts/RESONANCE_UNIFIED_BENCHMARK_FULL_FORENSIC_EVIDENCE.zip"
+type = "unspecified"
+title = "Download RESONANCE forensic evidence ZIP"
+description = "19 MB validated ZIP containing the complete benchmark evidence export."
