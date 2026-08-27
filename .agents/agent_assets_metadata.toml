@@ -4534,3 +4534,10 @@ uri = "file://artifacts/RESONANCE_UNIFIED_BENCHMARK_FULL_FORENSIC_EVIDENCE.zip"
 type = "unspecified"
 title = "Download RESONANCE forensic evidence ZIP"
 description = "19 MB validated ZIP containing the complete benchmark evidence export."
+
+[[outputs]]
+id = "ysnt_pKbzn0S28H2fqJtz"
+uri = "file://artifacts/RESONANCE_CURRENT_HEAD_SYSTEM_WIDE_RUNTIME_REPAIR_EVIDENCE_DOWNLOAD.html"
+type = "text"
+title = "Download RESONANCE Evidence ZIP"
+description = "Browser-download page containing the exact current-source evidence ZIP. Click Download the ZIP on the page."
