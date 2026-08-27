@@ -24,6 +24,10 @@ import {
   type RuntimeProviderName,
   type RuntimeModelAttemptTrace,
 } from "./runtime-model-cascade";
+import {
+  assertValidProviderJsonSchema,
+  isDeterministicProviderRequestContractError,
+} from "../provider-request-contract";
 
 // Task #907 — re-export the coalescer surface so observability consumers
 // (admin telemetry, benchmark harness) have one canonical import path.
@@ -570,6 +574,12 @@ async function dispatchProviderCall(
 
 async function callModelExact(options: ProviderCallOptions): Promise<ModelCallResult> {
   const { provider, messages, model, maxTokens, userApiKey, skipInspection, phaseId, subcallType, attempt, noCoalesce, openAiUserApiKey } = options;
+  if (options.structuredOutputSchema?.schema !== undefined) {
+    assertValidProviderJsonSchema(options.structuredOutputSchema.schema);
+  }
+  if (options.structuredOutputSchema?.inputSchema !== undefined) {
+    assertValidProviderJsonSchema(options.structuredOutputSchema.inputSchema);
+  }
   // Task #1924 — governorTier stays in `options` and is forwarded intact to
   // dispatchProviderCall; it does not need to be destructured here because
   // the dispatch function reads it directly from the options object.
@@ -770,6 +780,8 @@ function classifyRuntimeModelAttemptFailure(error: unknown): RuntimeModelFailure
   ) return "model_unavailable";
 
   if (classification.isAuthFailure) return "auth_failure";
+
+  if (isDeterministicProviderRequestContractError(root)) return "request_invalid";
 
   const capabilitySignal =
     message.includes("unsupported") ||

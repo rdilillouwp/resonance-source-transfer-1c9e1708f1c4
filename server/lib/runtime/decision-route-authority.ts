@@ -311,7 +311,7 @@ export function classifyDecisionInput(input: string): DecisionClassification {
 }
 
 export function getPhaseFamily(phaseId: string): PhaseFamily | null {
-  return PHASE_FAMILY_REGISTRY[phaseId] ?? null;
+  return resolvePhaseFamily(phaseId);
 }
 
 export function isForbiddenForDecision(phaseId: string, phaseDef?: { phaseFamily?: string }): boolean {

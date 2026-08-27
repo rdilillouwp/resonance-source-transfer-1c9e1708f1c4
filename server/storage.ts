@@ -7646,7 +7646,7 @@ export class DatabaseStorage implements IStorage {
           outputFinalizationLedger: {
             ...existingOutputLedger,
             final_public_body_sha256: payload.selectedBodySha256,
-            final_public_body_len: exactPublicBody.length,
+            final_public_body_len: Buffer.byteLength(exactPublicBody, "utf8"),
             final_public_body_source: isDeliverablePublication
               ? "publication_records.rendered_body"
               : "canonical_non_delivery",

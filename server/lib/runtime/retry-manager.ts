@@ -205,6 +205,7 @@ function redactId(id: string | number): string {
 
 import { getPhaseTimingBudget } from "./phase-timing-budget";
 import type { AdaptiveIntelligenceShape } from "@shared/adaptive-intelligence-shape";
+import { isDeterministicProviderRequestContractError } from "./provider-request-contract";
 
 export class PhaseTimeoutError extends Error {
   // Task #2345 — third parameter added so the provider abort error can be
@@ -1368,6 +1369,51 @@ export async function executeWithRetry(
           hardlocked: true,
           hardlockReason: reason,
           breachType: "PROTOCOL_ISOLATION_BREACH",
+        };
+      }
+
+      if (isDeterministicProviderRequestContractError(error)) {
+        const deterministicError = {
+          provider: activeProvider,
+          model: model || "",
+          errorClass: "InvalidProviderRequestContract",
+          errorMessage,
+          attempt,
+        };
+        await logSessionEvent(ctx.sessionId, "provider_request_contract_invalid", {
+          phaseId: phase.id,
+          attempt,
+          errorClass: deterministicError.errorClass,
+          errorMessage,
+        }).catch(() => {});
+        return {
+          result: {
+            phaseId: phase.id,
+            phaseName: phase.name,
+            status: "failed",
+            output: applyShieldedMapping("[MODEL ERROR]: invalid provider request contract", ctx),
+            prompt,
+            promptHash,
+            validatorResults: {
+              phaseId: phase.id,
+              passed: false,
+              hardlocked: false,
+              rules: [],
+              summary: "Provider request contract is invalid; retry and failover are forbidden for deterministic request defects.",
+              corrections: [errorMessage],
+            },
+            retries,
+            externalConstraintRetries,
+            infrastructureRetries,
+            model: model || "",
+            provider: activeProvider,
+            promptTokens,
+            completionTokens,
+            providerReceipts: [...providerReceipts],
+            providerReceiptBodies: { ...providerReceiptBodies },
+            callError: deterministicError,
+          },
+          hardlocked: false,
         };
       }
 

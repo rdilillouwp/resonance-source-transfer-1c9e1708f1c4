@@ -12,6 +12,8 @@ import { describe, expect, it } from "vitest";
 import {
   resolveCognitiveTimeoutFromInputLength,
   resolveCognitiveTimeoutFromDocumentCharCount,
+  resolveCognitivePipelineHardTimeoutMs,
+  COGNITIVE_PIPELINE_HARD_MAX_MS,
 } from "../../server/lib/runtime/cognitive-timeout-resolver";
 
 // ---------------------------------------------------------------------------
@@ -115,5 +117,17 @@ describe("resolveCognitiveTimeoutFromDocumentCharCount — linear interpolation"
       const curr = resolveCognitiveTimeoutFromDocumentCharCount(checkpoints[i]);
       expect(curr).toBeGreaterThanOrEqual(prev);
     }
+  });
+});
+
+
+describe("resolveCognitivePipelineHardTimeoutMs", () => {
+  it("keeps the outer pipeline timer as an emergency ceiling above normal budgets", () => {
+    expect(resolveCognitivePipelineHardTimeoutMs(90_000)).toBe(COGNITIVE_PIPELINE_HARD_MAX_MS);
+    expect(resolveCognitivePipelineHardTimeoutMs(180_000)).toBe(COGNITIVE_PIPELINE_HARD_MAX_MS);
+  });
+
+  it("never shortens an explicitly larger emergency budget", () => {
+    expect(resolveCognitivePipelineHardTimeoutMs(COGNITIVE_PIPELINE_HARD_MAX_MS + 1)).toBe(COGNITIVE_PIPELINE_HARD_MAX_MS + 1);
   });
 });

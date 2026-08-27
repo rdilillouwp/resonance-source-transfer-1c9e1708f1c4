@@ -47,8 +47,22 @@ export function assessValidatedUnifiedBenchmarkManifest(input: {
   for (const stage of ["pre_order", "kitchen", "judging", "reporting"] as const) {
     if (Number(failures?.[stage] ?? 0) !== 0) errors.push(`benchmark contains ${stage} failures`);
   }
-  if (historicalComparison?.status !== "exact_match") {
-    errors.push("historical methodology identity is absent or mismatched");
+  const historicalStatus = historicalComparison?.status;
+  if (historicalStatus === "exact_match") {
+    // Direct historical deltas are allowed only when methodology identity matches.
+  } else if (historicalStatus === "no_baseline" || historicalStatus === "prompt_continuity_only") {
+    const deltas = record(historicalComparison?.deltas);
+    if (!deltas || Object.values(deltas).some((value) => value !== null)) {
+      errors.push("non-comparable historical methodology must expose null deltas");
+    }
+    if (historicalStatus === "prompt_continuity_only") {
+      const mismatches = historicalComparison?.methodologyMismatches;
+      if (!Array.isArray(mismatches) || mismatches.length === 0) {
+        errors.push("prompt-continuity-only comparison must identify methodology mismatches");
+      }
+    }
+  } else {
+    errors.push("historical methodology status is missing or invalid");
   }
   if (typeof config?.baseUrl !== "string" || normalizeBaseUrl(config.baseUrl) !== normalizeBaseUrl(input.expectedBaseUrl)) {
     errors.push("benchmark base URL does not match the release target");

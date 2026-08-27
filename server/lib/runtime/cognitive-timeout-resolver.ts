@@ -9,6 +9,17 @@
  * and may advance to another approved provider/model; phase-controller retains
  * authority over the fixed whole-pipeline ceiling and durable fallback.
  */
+export const COGNITIVE_PIPELINE_HARD_MAX_MS = 15 * 60_000;
+
+/**
+ * The input/document resolvers below describe the expected pipeline budget.
+ * Provider attempts own progress-aware first-event and stream-idle deadlines.
+ * The outer pipeline timer is therefore an emergency ceiling only.
+ */
+export function resolveCognitivePipelineHardTimeoutMs(expectedBudgetMs: number): number {
+  return Math.max(COGNITIVE_PIPELINE_HARD_MAX_MS, expectedBudgetMs);
+}
+
 export const COGNITIVE_PROVIDER_PROGRESS_TIMEOUTS = {
   firstEventTimeoutMs: 15_000,
   streamIdleTimeoutMs: 20_000,

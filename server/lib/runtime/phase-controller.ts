@@ -308,7 +308,7 @@ import { createHash } from "crypto";
 import { createInitialDecisionState, mergeStateDelta, extractStateDeltaFromPhaseOutput, DecisionTerminalState, type DecisionState, type StateTransitionRecord } from "./decision-state";
 import { runDeterministicCognitionPipeline, validateCognitionStateIntegrity } from "./deterministic-cognition";
 import { createCognitiveCommitToken } from "./cognitive-commit-token";
-import { resolveCognitiveTimeoutFromInputLength, resolveCognitiveTimeoutFromDocumentCharCount } from "./cognitive-timeout-resolver";
+import { resolveCognitiveTimeoutFromInputLength, resolveCognitiveTimeoutFromDocumentCharCount, resolveCognitivePipelineHardTimeoutMs } from "./cognitive-timeout-resolver";
 import { detectPhaseCorruption, createRunIntegrity, validateTerminalTruth, MAX_CORRUPTION_RECOVERY_ATTEMPTS, type RunIntegrity } from "./corruption-detector";
 import {
   buildCleanRoomCorruptionRetryInput,
@@ -340,7 +340,7 @@ import { isCognitivePipelineEnabledForPhase } from "./cognitive-pipeline-config"
 import { shouldSkipPhase as governorShouldSkipPhase, classifyInput as governorClassifyInput, mapLegacyTier, getDGExecutionBudget, runDGBudgetPreflightCheck, TIER_BUDGETS, type PhaseSkipDecision, type GovernorTier, type EnabledFeatures, type ComplexityTier } from "./execution-governor";
 import { createActiveModeFromAI, shouldSkipGoalValidation, shouldSkipEcpe, shouldSkipEcpeIntake, shouldSkipSpineExtraction, buildAuditEntry, type InevitableDecisionModeState } from "./inevitable-decision-mode";
 import { DECISION_OVERRIDE_ALLOWED_FAMILIES, DECISION_OVERRIDE_ROUTE_PROFILE } from "./inevitability-evaluator";
-import { PHASE_FAMILY_REGISTRY, getPhaseFamily, readActiveCompositionView, type PhaseFamily } from "./decision-route-authority";
+import { PHASE_FAMILY_REGISTRY, getPhaseFamily, resolvePhaseFamily, readActiveCompositionView, type PhaseFamily } from "./decision-route-authority";
 import { validateLockedFormat, runLockedOutputGates, LOCKED_FAILURE_RESPONSE } from "./decision-serializers";
 import { PLAIN_LANGUAGE_WITHHOLD_MESSAGE, buildWithholdArtifact } from "./ades-containment";
 import { getHardWithholdState, PHASE_COMPLETION_THRESHOLD } from "./hard-withhold-utils";
@@ -1544,7 +1544,7 @@ export async function finalizeSession(
   const unmappedPhaseIds = uniqueExecutedPhaseIds.filter(id => !(id in PHASE_FAMILY_REGISTRY));
   const executedPhaseFamilies: PhaseFamily[] = [...new Set(
     uniqueExecutedPhaseIds
-      .map(id => PHASE_FAMILY_REGISTRY[id])
+      .map(id => resolvePhaseFamily(id))
       .filter((f): f is PhaseFamily => f != null)
   )];
   const synthesisLogs = executedLogs.filter(l => l.action === "synthesis_triggered" || l.action === "final_synthesis_completed");
@@ -12727,7 +12727,9 @@ async function runSessionToCompletionInner(
       _preflightAI.classifiedDomainFamily.length > 0
       ? (_preflightAI.classifiedDomainFamily as string)
       : null;
-    const _preflightIsDecision = !!_preflightAI.isDecisionSession;
+    const _preflightIsDecision = _preflightLocked !== null
+      ? _preflightLocked.includes("decision")
+      : !!_preflightAI.isDecisionSession;
     // routeProfile is a secondary fallback signal consulted by resolveCanonicalRouteAuthority
     // for both audit attribution and reconstruction. Precedence is enforced internally:
     // lockedRouteFamily wins, then domainFamily, then routeProfile.
@@ -14991,7 +14993,7 @@ async function advanceSessionInner(
 
   const sessionRouteProfile = session.routeProfile as string | null;
   if (sessionRouteProfile === DECISION_OVERRIDE_ROUTE_PROFILE) {
-    const phaseFamily = PHASE_FAMILY_REGISTRY[currentPhase.id];
+    const phaseFamily = resolvePhaseFamily(currentPhase.id, currentPhase);
     if (!phaseFamily || !DECISION_OVERRIDE_ALLOWED_FAMILIES.has(phaseFamily)) {
       console.error(`[DECISION_OVERRIDE_FAMILY_BREACH] Session ${sessionId}: Phase ${currentPhase.id} (family=${phaseFamily}) is forbidden under decision_override route — hard fail`);
       await logSessionEvent(sessionId, "decision_override_family_breach", {
@@ -15455,7 +15457,7 @@ async function advanceSessionInner(
         //   < 10k chars → 45s
         //   < 20k chars → 60s
         //   ≥ 20k chars → 90s
-        const COGNITIVE_TIMEOUT_MS = await (async () => {
+        const COGNITIVE_EXPECTED_BUDGET_MS = await (async () => {
           if (attachmentDocumentId) {
             try {
               const doc = await storage.getSourceDocument(attachmentDocumentId);
@@ -15488,6 +15490,7 @@ async function advanceSessionInner(
           // tests/unit/cognitive-timeout-resolver.test.ts).
           return resolveCognitiveTimeoutFromInputLength(userInput.length);
         })();
+        const COGNITIVE_TIMEOUT_MS = resolveCognitivePipelineHardTimeoutMs(COGNITIVE_EXPECTED_BUDGET_MS);
         const cogToken = createCognitiveCommitToken();
         const cognitiveAbortController = new AbortController();
         const _onSessionAbort = () => cognitiveAbortController.abort(signal?.reason);

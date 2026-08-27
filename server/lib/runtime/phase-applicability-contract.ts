@@ -190,7 +190,7 @@ export const PHASE_APPLICABILITY_STRUCTURED_OUTPUT_SCHEMA = {
             properties: {
               status: { const: "unavailable" },
               reasonCode: { type: "string", minLength: 1, maxLength: 80 },
-              dimensions: { type: "array", maxItems: 0, items: { type: "never" } },
+              dimensions: { type: "array", maxItems: 0, items: { type: "string" } },
             },
           },
         ],

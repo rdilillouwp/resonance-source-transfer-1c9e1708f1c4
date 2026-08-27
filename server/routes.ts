@@ -9457,6 +9457,7 @@ export async function registerRoutes(
       import("./lib/runtime/route-families").then(({ SAFE_FALLBACK_ROUTE }) => {
         storage.updateSessionAdaptiveIntelligence(session.id, {
           lockedRouteFamily: SAFE_FALLBACK_ROUTE,
+          isDecisionSession: SAFE_FALLBACK_ROUTE.includes("decision"),
           lockedRouteFamilyFallback: true,
           lockedRouteFamilyConfidence: 0,
           lockedRouteFamilySignals: [],
@@ -11188,7 +11189,8 @@ Rules:
         storage.getAuditLogs(sessionId),
         storage.getPhaseExecutions(sessionId),
       ]);
-      const phaseLogs = auditLogs.filter((l) => l.action === "phase_passed");
+      const phaseResultActions = new Set(["phase_passed", "phase_degraded", "phase_failed", "phase_timed_out", "phase_timeout"]);
+      const phaseLogs = auditLogs.filter((l) => phaseResultActions.has(l.action));
       const models = phaseLogs
         .map((l) => {
           const details = l.details as Record<string, unknown> | null;
@@ -11278,7 +11280,21 @@ Rules:
             ? (session.adaptiveIntelligence as Record<string, unknown>).lockedRouteFamily
             : session.routeFamily ?? null,
         phaseAccounting: {
-          rawPhasePassedEventCount: phaseLogs.length,
+          rawPhasePassedEventCount: phaseLogs.filter((event) => event.action === "phase_passed").length,
+          rawPhaseResultEventCount: phaseLogs.length,
+          phaseResults: phaseLogs.map((event) => {
+            const details = (event.details as Record<string, unknown> | null) ?? {};
+            return {
+              action: event.action,
+              phaseId: typeof details.phaseId === "string" ? details.phaseId : null,
+              model: typeof details.model === "string" ? details.model : null,
+              provider: typeof details.provider === "string" ? details.provider : null,
+              retries: typeof details.retries === "number" ? details.retries : null,
+              phaseTimings: details.phaseTimings ?? null,
+              errorClass: typeof details.errorClass === "string" ? details.errorClass : null,
+              errorMessage: typeof details.errorMessage === "string" ? details.errorMessage : null,
+            };
+          }),
           distinctCompletedPhaseIds: executionFacts.completedPhaseIds,
           failedPhaseIds: executionFacts.failedPhaseIds,
           semanticRerunCount: executionFacts.rerunCount,
@@ -13851,7 +13867,7 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
       }
       const logs = await storage.getAuditLogs(sessionId);
       const phaseOutputs = logs
-        .filter(l => l.action === "phase_passed" && l.output)
+        .filter(l => ["phase_passed", "phase_degraded", "phase_failed", "phase_timed_out", "phase_timeout"].includes(l.action))
         .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime())
         // Task #902 — surface phaseTimings on the public phases endpoint so
         // the benchmark harness (`scripts/benchmarks/run-suite.ts`) can ingest
@@ -13863,9 +13879,19 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
           const phaseIdRaw = details?.phaseId;
           return {
             phaseId: typeof phaseIdRaw === "string" ? phaseIdRaw : undefined,
+            action: l.action,
+            status: l.action === "phase_passed" ? "passed"
+              : l.action === "phase_degraded" ? "degraded"
+                : l.action === "phase_timed_out" || l.action === "phase_timeout" ? "timed_out"
+                  : "failed",
             output: l.output,
             createdAt: l.createdAt,
             phaseTimings: details?.phaseTimings,
+            model: typeof details?.model === "string" ? details.model : null,
+            provider: typeof details?.provider === "string" ? details.provider : null,
+            retries: typeof details?.retries === "number" ? details.retries : null,
+            errorClass: typeof details?.errorClass === "string" ? details.errorClass : null,
+            errorMessage: typeof details?.errorMessage === "string" ? details.errorMessage : null,
           };
         });
       const phasesIsAdmin = await checkAdminToken(req);
@@ -13884,6 +13910,13 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
         ? phaseOutputs
         : phaseOutputs.map((po) => ({
               phaseId: po.phaseId ? sanitizePhaseId(po.phaseId, session.routeProfile as string | undefined) : po.phaseId,
+              action: po.action,
+              status: po.status,
+              model: po.model,
+              provider: po.provider,
+              retries: po.retries,
+              errorClass: po.errorClass,
+              errorMessage: po.errorMessage,
               // Phase bodies are candidate/internal work, never public answer
               // authority. Only the top-level canonical publication may carry
               // answer bytes.
@@ -16388,6 +16421,9 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
         // from the adaptiveIntelligence blob rather than relying on proxy fields.
         await storage.updateSessionAdaptiveIntelligence(session.id, {
           lockedRouteFamily: _lockedRouteFamilySealed,
+          // Keep the legacy compatibility flag synchronized with the locked
+          // authority so downstream consumers cannot observe contradictory route state.
+          isDecisionSession: _lockedRouteFamilySealed.includes("decision"),
           lockedRouteFamilyConfidence: _classifierResult?.confidenceScore ?? 0,
           lockedRouteFamilyFallback: _classifierResult?.fallbackUsed ?? true,
           lockedRouteFamilySignals: _classifierResult?.matchedSignals ?? [],
