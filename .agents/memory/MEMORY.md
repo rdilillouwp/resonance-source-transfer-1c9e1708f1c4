@@ -140,5 +140,5 @@
 - [Benchmark wall-time reconstruction](benchmark-wall-time-reconstruction.md) — terminal receipts can be post-hoc repairs; report active execution separately from later lifecycle cleanup.
 - [Readiness contract-suite coverage](readiness-contract-suite-coverage.md) — source-level readiness redesigns must run the full required contract gate; focused tests can miss stale static assertions.
 - [Dependency security under Node 20](dependency-security-node20.md) — keep npm and pnpm locks aligned; PDF.js must remain on its Node-20-compatible safe line unless the runtime is upgraded.
-- [Detached benchmark runner launch](detached-benchmark-runner-launch.md) — shell-background jobs are killed; use a detached CodeExecution child and persisted evidence
+- [Detached benchmark runner launch](detached-benchmark-runner-launch.md) — use a detached CodeExecution child; persist evidence under the workspace because restarts erase `/tmp`
 - [Replit port mappings and exact benchmark receipts](replit-port-mapping-receipt-identity.md) — temporary unmapped servers can auto-commit `.replit` and invalidate exact-source release evidence
