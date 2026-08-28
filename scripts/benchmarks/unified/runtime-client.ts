@@ -1,6 +1,13 @@
 import { createHash } from "node:crypto";
 import { SessionPollResponseSchema, type SessionPollResponse } from "../../../shared/session-poll-schema";
 import { cookieValue, getSetCookies, joinUrl, requestJson, sleep } from "./http";
+import {
+  decryptAuthorizationEnvelope,
+  encryptAuthorizationEnvelope,
+  inviteFingerprint,
+  type DurableCellRecord,
+  sanitizeDurableError,
+} from "./durable-state";
 import type {
   PhaseTimingSnapshot,
   ProofSnapshot,
@@ -21,6 +28,11 @@ export class ResonanceRuntimeClient {
       bypassToken: string;
       maxSessionMs: number | null;
       serverSignal: AbortSignal;
+      durableCell?: DurableCellRecord;
+      onCellCheckpoint?: (patch: Partial<DurableCellRecord>) => Promise<void> | void;
+      knownSessionIds?: ReadonlySet<number>;
+      assertCoordinatorOwnership?: () => void;
+      authorizationKeyContext?: string;
     },
   ) {}
 
@@ -32,27 +44,81 @@ export class ResonanceRuntimeClient {
     commitHash: string;
   }): Promise<UnifiedCollectedAnswer> {
     const startedAt = Date.now();
-    let sessionId: number | null = null;
+    let sessionId: number | null = this.options.durableCell?.sessionId ?? null;
+    let cellState = this.options.durableCell?.state ?? "pending";
+    const checkpoint = async (patch: Partial<DurableCellRecord>): Promise<void> => {
+      cellState = patch.state ?? cellState;
+      if (this.options.onCellCheckpoint) await this.options.onCellCheckpoint(patch);
+    };
     try {
       if (!input.inviteCode) throw new BenchmarkPreOrderError("No benchmark invite code is configured");
-      const auth = await this.createSessionAuth(input.inviteCode);
-
-      // This is the exact normal customer order entry point. No benchmark-only
-      // auto-run endpoint or alternate execution path is used.
-      const runResponse = await requestJson<any>({
-        url: joinUrl(this.options.baseUrl, "/api/public/run"),
-        method: "POST",
-        body: { input: input.fixture.prompt },
-        headers: auth.headers,
-        signal: this.options.serverSignal,
-      });
-      if ((runResponse.status !== 200 && runResponse.status !== 201) || typeof runResponse.body?.sessionId !== "number") {
-        throw new BenchmarkPreOrderError(
-          `Order submission failed (${runResponse.status}): ${safeJson(runResponse.body)}`,
-        );
+      const auth = this.options.durableCell?.authorization
+        ? this.decryptAuth(this.options.durableCell, input.inviteCode)
+        : await this.createSessionAuth(input.inviteCode);
+      if (this.options.durableCell && this.options.durableCell.inviteFingerprint !== inviteFingerprint(input.inviteCode)) {
+        throw new BenchmarkResumeBlockedError("The supplied invite does not match the durable authorization fingerprint");
       }
-      sessionId = runResponse.body.sessionId as number;
+      if (!this.options.durableCell?.authorization) {
+        await checkpoint({
+          state: "authorization_checkpointed",
+          inviteFingerprint: inviteFingerprint(input.inviteCode),
+          authorization: encryptAuthorizationEnvelope(
+            input.runId,
+            this.options.durableCell?.cellId ?? "transient",
+            input.inviteCode,
+            auth,
+            this.options.authorizationKeyContext,
+          ),
+        });
+      }
 
+      if (sessionId === null && cellState === "submission_in_flight") {
+        sessionId = await this.recoverAcceptedSession({
+          prompt: input.fixture.prompt,
+          submittedAtIso: input.durableCell?.submissionStartedAtIso ?? null,
+          cookieHeader: auth.cookieHeader,
+        });
+        await checkpoint({
+          state: "submitted",
+          sessionId,
+          submittedAtIso: this.options.durableCell?.submittedAtIso ?? new Date().toISOString(),
+        });
+      }
+      if (sessionId === null) {
+        if (this.options.durableCell?.state === "submitted" || this.options.durableCell?.state === "collecting") {
+          throw new BenchmarkResumeBlockedError("A submitted benchmark cell has no recoverable session ID");
+        }
+        await checkpoint({
+          state: "submission_in_flight",
+          submissionStartedAtIso: new Date().toISOString(),
+        });
+        // This is the exact normal customer order entry point. No benchmark-only
+        // auto-run endpoint or alternate execution path is used. Recovery never
+        // re-POSTs an uncertain order; it reattaches through owner session history.
+        this.assertCoordinatorOwnership();
+        const runResponse = await requestJson<unknown>({
+          url: joinUrl(this.options.baseUrl, "/api/public/run"),
+          method: "POST",
+          body: { input: input.fixture.prompt },
+          headers: auth.headers,
+          signal: this.options.serverSignal,
+        });
+        if ((runResponse.status !== 200 && runResponse.status !== 201) ||
+          !isRecord(runResponse.body) ||
+          typeof runResponse.body.sessionId !== "number") {
+          throw new BenchmarkPreOrderError(
+            `Order submission failed (${runResponse.status}): ${safeJson(runResponse.body)}`,
+          );
+        }
+        sessionId = runResponse.body.sessionId;
+        await checkpoint({
+          state: "submitted",
+          sessionId,
+          submittedAtIso: new Date().toISOString(),
+        });
+      }
+
+      await checkpoint({ state: "collecting" });
       const terminal = await this.waitForTerminal(sessionId, auth.cookieHeader);
       const [phaseTimings, diagnostics] = await Promise.all([
         this.fetchPhaseTimings(sessionId, auth.cookieHeader),
@@ -126,6 +192,17 @@ export class ResonanceRuntimeClient {
         `Canonical public-delivery integrity failure for session ${sessionId}: ${terminal.endpointState}`,
       );
     } catch (error) {
+      if (this.options.durableCell && (
+        cellState === "submission_in_flight" ||
+        cellState === "submitted" ||
+        cellState === "collecting"
+      )) {
+        throw new BenchmarkResumeBlockedError(sanitizeDurableError(error, [
+          input.inviteCode,
+          this.options.bypassToken,
+          this.options.durableCell.authorization ? "" : input.inviteCode,
+        ]));
+      }
       const preOrder = error instanceof BenchmarkPreOrderError || sessionId === null;
       return this.buildAnswer({
         input,
@@ -133,7 +210,7 @@ export class ResonanceRuntimeClient {
         sessionId,
         status: "infrastructure_error",
         output: "",
-        error: error instanceof Error ? error.message : String(error),
+        error: sanitizeDurableError(error, [input.inviteCode, this.options.bypassToken]),
         failureStage: preOrder ? "pre_order" : "kitchen",
         routeFamily: null,
         publicationState: null,
@@ -212,10 +289,12 @@ export class ResonanceRuntimeClient {
   private async createSessionAuth(inviteCode: string): Promise<{
     headers: Record<string, string>;
     cookieHeader: string;
+    csrfToken: string;
   }> {
     const bypassHeaders: Record<string, string> = this.options.bypassToken
       ? { "x-validation-bypass": this.options.bypassToken }
       : {};
+    this.assertCoordinatorOwnership();
     const health = await requestJson<any>({
       url: joinUrl(this.options.baseUrl, "/api/health"),
       headers: bypassHeaders,
@@ -225,6 +304,7 @@ export class ResonanceRuntimeClient {
     const csrfToken = cookieValue(getSetCookies(health.headers), "resonance_csrf");
     if (!csrfToken) throw new BenchmarkPreOrderError("Opening inspection did not issue a CSRF cookie");
     const csrfCookie = `resonance_csrf=${csrfToken}`;
+    this.assertCoordinatorOwnership();
     const redeem = await requestJson<any>({
       url: joinUrl(this.options.baseUrl, "/api/public/invite/redeem"),
       method: "POST",
@@ -242,6 +322,7 @@ export class ResonanceRuntimeClient {
     const cookieHeader = `${csrfCookie}; resonance_session=${redeem.body.token}`;
     return {
       cookieHeader,
+      csrfToken,
       headers: {
         Cookie: cookieHeader,
         "x-csrf-token": csrfToken,
@@ -250,11 +331,72 @@ export class ResonanceRuntimeClient {
     };
   }
 
+  private decryptAuth(cell: DurableCellRecord, inviteCode: string): {
+    headers: Record<string, string>;
+    cookieHeader: string;
+    csrfToken: string;
+  } {
+    if (cell.inviteFingerprint !== inviteFingerprint(inviteCode) || !cell.authorization) {
+      throw new BenchmarkResumeBlockedError("Durable authorization cannot be opened with the supplied invite");
+    }
+    const decrypted = decryptAuthorizationEnvelope(
+      cell.runId,
+      cell.cellId,
+      inviteCode,
+      cell.authorization,
+      this.options.authorizationKeyContext,
+    );
+    return {
+      ...decrypted,
+      headers: {
+        Cookie: decrypted.cookieHeader,
+        "x-csrf-token": decrypted.csrfToken,
+        ...(this.options.bypassToken ? { "x-validation-bypass": this.options.bypassToken } : {}),
+      },
+    };
+  }
+
+  private async recoverAcceptedSession(input: {
+    prompt: string;
+    submittedAtIso: string | null;
+    cookieHeader: string;
+  }): Promise<number> {
+    this.assertCoordinatorOwnership();
+    const response = await requestJson<unknown>({
+      url: joinUrl(this.options.baseUrl, "/api/public/session-history"),
+      headers: this.readHeaders(input.cookieHeader),
+      signal: this.options.serverSignal,
+    });
+    if (response.status !== 200 || !isRecord(response.body) || !Array.isArray(response.body.sessions)) {
+      throw new BenchmarkResumeBlockedError("Cannot recover an uncertain benchmark submission from session history");
+    }
+    const submittedAt = input.submittedAtIso ? Date.parse(input.submittedAtIso) : Number.NaN;
+    const candidates = response.body.sessions.filter((value): value is Record<string, unknown> => {
+      if (!isRecord(value) || typeof value.id !== "number" || typeof value.prompt !== "string") return false;
+      if (value.prompt !== input.prompt) return false;
+      const createdAt = typeof value.date === "string" ? Date.parse(value.date) : Number.NaN;
+      if (Number.isFinite(submittedAt) && (!Number.isFinite(createdAt) || createdAt < submittedAt - 5_000)) return false;
+      return !this.options.knownSessionIds?.has(value.id);
+    });
+    if (candidates.length !== 1) {
+      throw new BenchmarkResumeBlockedError(
+        candidates.length === 0
+          ? "Accepted benchmark submission is not visible to the authenticated session history"
+          : "Accepted benchmark submission is ambiguous in the authenticated session history",
+      );
+    }
+    return candidates[0].id as number;
+  }
+
   private readHeaders(cookieHeader: string): Record<string, string> {
     return {
       Cookie: cookieHeader,
       ...(this.options.bypassToken ? { "x-validation-bypass": this.options.bypassToken } : {}),
     };
+  }
+
+  private assertCoordinatorOwnership(): void {
+    this.options.assertCoordinatorOwnership?.();
   }
 
   private async waitForTerminal(sessionId: number, cookieHeader: string): Promise<Exclude<SessionPollResponse, { endpointState: "pending" }>> {
@@ -269,6 +411,7 @@ export class ResonanceRuntimeClient {
       }
       await sleep(POLL_INTERVAL_MS);
       try {
+        this.assertCoordinatorOwnership();
         const response = await requestJson<any>({
           url: joinUrl(this.options.baseUrl, `/api/sessions/${sessionId}/public-response`),
           headers: this.readHeaders(cookieHeader),
@@ -287,6 +430,7 @@ export class ResonanceRuntimeClient {
         if (parsed.endpointState !== "terminal_integrity_error") return parsed;
         for (let attempt = 1; attempt < PUBLICATION_SETTLE_POLLS; attempt++) {
           await sleep(POLL_INTERVAL_MS);
+          this.assertCoordinatorOwnership();
           const settledResponse = await requestJson<any>({
             url: joinUrl(this.options.baseUrl, `/api/sessions/${sessionId}/public-response`),
             headers: this.readHeaders(cookieHeader),
@@ -299,6 +443,7 @@ export class ResonanceRuntimeClient {
         }
         return terminalCandidate;
       } catch (error) {
+        this.assertCoordinatorOwnership();
         consecutiveFailures += 1;
         if (consecutiveFailures >= MAX_CONSECUTIVE_POLL_FAILURES) {
           throw new Error(
@@ -311,6 +456,7 @@ export class ResonanceRuntimeClient {
 
   private async fetchPhaseTimings(sessionId: number, cookieHeader: string): Promise<PhaseTimingSnapshot[]> {
     try {
+      this.assertCoordinatorOwnership();
       const response = await requestJson<any>({
         url: joinUrl(this.options.baseUrl, `/api/public/sessions/${sessionId}/phases`),
         headers: this.readHeaders(cookieHeader),
@@ -331,12 +477,14 @@ export class ResonanceRuntimeClient {
         };
       });
     } catch {
+      this.assertCoordinatorOwnership();
       return [];
     }
   }
 
   private async fetchOwnerDiagnostics(sessionId: number, cookieHeader: string): Promise<ReturnType<typeof emptyOwnerDiagnostics>> {
     try {
+      this.assertCoordinatorOwnership();
       const response = await requestJson<any>({
         url: joinUrl(this.options.baseUrl, `/api/sessions/${sessionId}/phase-models`),
         headers: this.readHeaders(cookieHeader),
@@ -398,6 +546,7 @@ export class ResonanceRuntimeClient {
         },
       };
     } catch {
+      this.assertCoordinatorOwnership();
       return emptyOwnerDiagnostics();
     }
   }
@@ -410,6 +559,7 @@ export class ResonanceRuntimeClient {
     publicationState: "certified" | "advisory";
     persistedProof: ProofSnapshot | null;
   }): Promise<ProofSnapshot> {
+    this.assertCoordinatorOwnership();
     const response = await requestJson<any>({
       url: joinUrl(this.options.baseUrl, `/api/sessions/${input.sessionId}/output-provenance`),
       headers: this.readHeaders(input.cookieHeader),
@@ -503,11 +653,22 @@ function abortReason(signal: AbortSignal, fallback: string): Error {
   return signal.reason instanceof Error ? signal.reason : new Error(fallback);
 }
 
-class BenchmarkPreOrderError extends Error {
+export class BenchmarkPreOrderError extends Error {
   constructor(message: string) {
     super(message);
     this.name = "BenchmarkPreOrderError";
   }
+}
+
+export class BenchmarkResumeBlockedError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "BenchmarkResumeBlockedError";
+  }
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === "object" && !Array.isArray(value);
 }
 
 

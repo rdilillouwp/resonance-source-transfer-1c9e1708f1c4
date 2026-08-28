@@ -11,7 +11,7 @@
  *   6. newMaxUses computation on top-up (useCount + maxUses).
  *   7. maxUses preserved on expiry-only refresh (no top-up).
  *   8. Workflow command: exact codes BENCH-OC1,BENCH-OC2,BENCH-OC3 in .replit.
- *   9. Workflow command: --run-dir flag is absent from .replit.
+ *   9. Workflow command: restart-safe durable run root and resume are configured.
  */
 
 import { describe, it, expect, vi, beforeAll } from "vitest";
@@ -235,6 +235,12 @@ describe(".replit benchmark workflow command", () => {
 
   it("does not contain --run-dir (stale partial-run resume argument)", () => {
     expect(args).not.toContain("--run-dir");
+  });
+
+  it("uses persistent workspace state and resumes the active logical run", () => {
+    expect(args).toContain("--run-root benchmarks/unified/runs");
+    expect(args).toContain("--resume-active");
+    expect(args).not.toContain("/tmp");
   });
 
   it("runs the historical and real-life benchmark sections", () => {

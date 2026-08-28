@@ -4,6 +4,7 @@ export const UNIFIED_BENCHMARK_SCHEMA_VERSION = "2.1.0";
 export const UNIFIED_BENCHMARK_METHODOLOGY_VERSION = "1.0.0";
 export const UNIFIED_BENCHMARK_AGGREGATION_VERSION = "panel-mean-v1";
 export const PUBLIC_OUTPUT_COLLECTION_CONTRACT_VERSION = "owner-public-response-v1";
+export const UNIFIED_BENCHMARK_DURABILITY_VERSION = "1.0.0";
 
 export type BenchmarkSectionId = "historical" | "real_life";
 export type BenchmarkFailureStage = "pre_order" | "kitchen" | "judging" | "reporting";
@@ -232,6 +233,13 @@ export interface UnifiedBenchmarkManifest {
     specialSmokePath: false;
     specialPilotPath: false;
   };
+  trackedBenchmarkSourceHashes?: Record<string, string>;
+  authorityHash?: string;
+  durability?: {
+    version: typeof UNIFIED_BENCHMARK_DURABILITY_VERSION;
+    resumed: boolean;
+    completionStatus: "in_progress" | "completed";
+  };
 }
 
 export interface ModelSectionSummary {
@@ -337,5 +345,24 @@ export interface UnifiedBenchmarkReport {
     publicationStatePresentOrders: number;
     allResonanceOrdersUsedNormalRuntimePath: boolean;
     authoritativeJudging: boolean;
+  };
+  durability?: {
+    version: typeof UNIFIED_BENCHMARK_DURABILITY_VERSION;
+    runId: string;
+    status: "completed";
+    ownershipState: "completion_sealed";
+    resumed: boolean;
+    authorityHash: string;
+    manifestHash: string;
+    cellCount: number;
+    completedCellCount: number;
+    judgedPanelCount: number;
+    artifacts: Array<{
+      cellId: string;
+      kind: "order" | "judge";
+      artifactHash: string;
+    }>;
+    completionHash: string;
+    completedAtIso: string;
   };
 }

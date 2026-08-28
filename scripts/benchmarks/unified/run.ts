@@ -3,6 +3,7 @@ import { execSync, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import * as fs from "node:fs";
 import * as path from "node:path";
+import { fileURLToPath } from "node:url";
 import {
   BENCHMARK_ANTHROPIC_JUDGE_MODEL,
   BENCHMARK_JUDGE_MODEL,
@@ -11,6 +12,30 @@ import {
   PART1B_CALIBRATION_VERSION,
 } from "./benchmark-config";
 import { collectCompetitor, loadFrozenHistoricalAnswer } from "./competitors";
+import {
+  answerArtifactHash,
+  atomicWriteJson,
+  atomicWriteText,
+  authorityHash,
+  commitPreparedArtifact,
+  createDurableCell,
+  deterministicCellId,
+  DurableBenchmarkStore,
+  hashTrackedBenchmarkSources,
+  inviteFingerprint,
+  prepareJsonArtifact,
+  preparedArtifactPath,
+  resolveDurableRunRoot,
+  sanitizeDurableError,
+  scoreArtifactHash,
+  sha256,
+  stableJson,
+  validateReusableAnswer,
+  validateReusableScore,
+  type DurableCellRecord,
+  type DurableCompletionRecord,
+  type DurableRunRecord,
+} from "./durable-state";
 import {
   hashFixtureCatalog,
   HISTORICAL_FIXTURE_VERSION,
@@ -40,6 +65,7 @@ import {
   UNIFIED_BENCHMARK_AGGREGATION_VERSION,
   UNIFIED_BENCHMARK_METHODOLOGY_VERSION,
   UNIFIED_BENCHMARK_SCHEMA_VERSION,
+  UNIFIED_BENCHMARK_DURABILITY_VERSION,
 } from "./types";
 
 const SUPPORTED_MODELS: ModelId[] = ["resonance", "gpt-5", "claude-sonnet-4-5", "gemini-2.5-flash"];
@@ -47,6 +73,10 @@ const SUPPORTED_MODELS: ModelId[] = ["resonance", "gpt-5", "claude-sonnet-4-5", 
 interface CliOptions {
   config: UnifiedBenchmarkConfig;
   outputDir: string;
+  runRoot: string;
+  resume: boolean;
+  resumeActive: boolean;
+  requestedRunId: string | null;
   inviteCodes: string[];
   bypassToken: string;
   frozenOutputDir: string;
@@ -67,59 +97,141 @@ async function main(): Promise<void> {
   });
   const fixtureCatalogHash = hashFixtureCatalog(fixtures);
   const methodologyIdentity = buildMethodologyIdentity({ fixtureCatalogHash, config: cli.config });
-  const runId = buildRunId(commitHash);
-  fs.mkdirSync(cli.outputDir, { recursive: true });
+  if (cli.config.models.includes("resonance") && cli.inviteCodes.length === 0) {
+    throw new Error("RESONANCE collection requires BENCHMARK_INVITE_CODES or --invite-codes");
+  }
+  const judgeAuthority = buildJudgeAuthority();
+  const runRoot = resolveDurableRunRoot(cli.runRoot);
+  const activeRunId = cli.resume || cli.resumeActive ? DurableBenchmarkStore.activeRunId(runRoot) : null;
+  if (cli.resumeActive) cli.resume = activeRunId !== null;
+  const runId = cli.requestedRunId ?? activeRunId ?? buildRunId(commitHash);
+  if (cli.resume && !cli.requestedRunId && !activeRunId) {
+    throw new Error("No durable active benchmark run exists to resume");
+  }
+  const trackedBenchmarkSourceHashes = hashTrackedBenchmarkSources();
+  const currentAuthorityHash = authorityHash({
+    commitHash,
+    tree: sourceIdentity.tree,
+    sourceFingerprint: sourceIdentity.sourceFingerprint,
+    trackedBenchmarkSourceHashes,
+    fixtureCatalogHash,
+    methodologyIdentity,
+    judgeAuthority,
+    config: cli.config,
+    logicalRunId: runId,
+  });
+  const store = new DurableBenchmarkStore(runRoot, runId);
+  cli.outputDir = store.runDir;
 
   let activeFailureStage: BenchmarkFailureStage = "pre_order";
   let server: BenchmarkServer | null = null;
+  let leaseAcquired = false;
+  let ownershipLoss: Error | null = null;
+  store.onOwnershipLost((error) => {
+    ownershipLoss = error;
+  });
+  const assertCoordinatorOwnership = (): void => {
+    if (ownershipLoss) throw ownershipLoss;
+    store.assertLeaseOwned();
+  };
   try {
-    const openingInspection = runOpeningInspection({
-      commitHash,
-      outputDir: cli.outputDir,
-      required: cli.config.models.includes("resonance") && !cli.config.skipReadiness,
-    });
-    const historicalBaselinePath = resolveHistoricalBaseline(cli.baselinePath, cli.outputDir);
-    const manifest: UnifiedBenchmarkManifest = {
-      schemaVersion: UNIFIED_BENCHMARK_SCHEMA_VERSION,
-      runId,
-      commitHash,
-      sourceIdentity,
-      createdAtIso: new Date().toISOString(),
-      fixtureCatalogHash,
-      historicalFixtureVersion: HISTORICAL_FIXTURE_VERSION,
-      realLifeFixtureVersion: REAL_LIFE_FIXTURE_VERSION,
-      historicalBaselinePath,
-      openingInspection,
-      methodologyIdentity,
-      judgeAuthority: {
-        panelIdentity: BENCHMARK_JUDGE_PANEL_IDENTITY,
-        requestedJudgeA: {
-          judgeId: "judge_a",
-          requestedProvider: "openai",
-          requestedModel: BENCHMARK_JUDGE_MODEL,
-          calibrationVersion: PART1B_CALIBRATION_VERSION,
-          calibrationHash: PART1B_CALIBRATION_HASH,
+    let manifest: UnifiedBenchmarkManifest;
+    let historicalBaselinePath: string | null;
+    if (cli.resume) {
+      if (!store.exists()) throw new Error(`Durable benchmark run ${runId} does not exist`);
+      const durableRun = store.loadRun();
+      if (durableRun.authorityHash !== currentAuthorityHash) {
+        throw new Error("Resume blocked: commit, tree, benchmark sources, fixtures, models, methodology, judges, or CLI configuration changed");
+      }
+      if (durableRun.completion?.status === "completed") {
+        validateCompletedDurableRun(store, durableRun, currentAuthorityHash, commitHash);
+        console.log(`Logical benchmark run ${runId} is already complete and validated; no orders were submitted.`);
+        return;
+      }
+      manifest = durableRun.manifest;
+      historicalBaselinePath = manifest.historicalBaselinePath;
+      const leaseResult = await store.acquireLease();
+      leaseAcquired = true;
+      store.markResumeEvent({
+        event: "resumed",
+        atIso: new Date().toISOString(),
+        previousOwnerId: null,
+      });
+      if (leaseResult === "reclaimed") {
+        store.markResumeEvent({
+          event: "lease_reclaimed",
+          atIso: new Date().toISOString(),
+          previousOwnerId: null,
+        });
+      }
+      manifest = {
+        ...manifest,
+        durability: {
+          version: UNIFIED_BENCHMARK_DURABILITY_VERSION,
+          resumed: true,
+          completionStatus: "in_progress",
         },
-        requestedJudgeB: {
-          judgeId: "judge_b",
-          requestedProvider: "anthropic",
-          requestedModel: BENCHMARK_ANTHROPIC_JUDGE_MODEL,
-          calibrationVersion: PART1B_CALIBRATION_VERSION,
-          calibrationHash: PART1B_CALIBRATION_HASH,
+      };
+      store.saveRun({ ...store.loadRun(), manifest });
+    } else {
+      if (store.exists()) throw new Error(`Durable benchmark run ${runId} already exists; use --resume`);
+      await store.acquireLease();
+      leaseAcquired = true;
+      fs.mkdirSync(cli.outputDir, { recursive: true, mode: 0o700 });
+      const openingInspection = runOpeningInspection({
+        commitHash,
+        outputDir: cli.outputDir,
+        required: cli.config.models.includes("resonance") && !cli.config.skipReadiness,
+      });
+      historicalBaselinePath = resolveHistoricalBaseline(cli.baselinePath, cli.outputDir);
+      manifest = {
+        schemaVersion: UNIFIED_BENCHMARK_SCHEMA_VERSION,
+        runId,
+        commitHash,
+        sourceIdentity,
+        createdAtIso: new Date().toISOString(),
+        fixtureCatalogHash,
+        historicalFixtureVersion: HISTORICAL_FIXTURE_VERSION,
+        realLifeFixtureVersion: REAL_LIFE_FIXTURE_VERSION,
+        historicalBaselinePath,
+        openingInspection,
+        methodologyIdentity,
+        judgeAuthority,
+        config: cli.config,
+        runtimeContract: {
+          resonanceEntryPoint: "/api/public/run",
+          publicResponseEntryPoint: "/api/sessions/:id/public-response",
+          sameRuntimePathForEveryResonanceOrder: true,
+          specialCanaryPath: false,
+          specialSmokePath: false,
+          specialPilotPath: false,
         },
-      },
-      config: cli.config,
-      runtimeContract: {
-        resonanceEntryPoint: "/api/public/run",
-        publicResponseEntryPoint: "/api/sessions/:id/public-response",
-        sameRuntimePathForEveryResonanceOrder: true,
-        specialCanaryPath: false,
-        specialSmokePath: false,
-        specialPilotPath: false,
-      },
-    };
+        trackedBenchmarkSourceHashes,
+        authorityHash: currentAuthorityHash,
+        durability: {
+          version: UNIFIED_BENCHMARK_DURABILITY_VERSION,
+          resumed: false,
+          completionStatus: "in_progress",
+        },
+      };
+      const nowIso = new Date().toISOString();
+      const durableRun: DurableRunRecord = {
+        schemaVersion: "1.0.0",
+        runId,
+        manifest,
+        authorityHash: currentAuthorityHash,
+        resumed: false,
+        resumeEvents: [],
+        createdAtIso: nowIso,
+        updatedAtIso: nowIso,
+        completion: null,
+      };
+      store.initialize(durableRun);
+    }
+
     writeJson(path.join(cli.outputDir, "manifest.json"), manifest);
     writeJson(path.join(cli.outputDir, "fixtures.json"), fixtures);
+    prepareDurableCells({ store, runId, commitHash, fixtures, cli, resume: cli.resume });
 
     server = new BenchmarkServer({
       mode: cli.config.serverMode,
@@ -127,15 +239,23 @@ async function main(): Promise<void> {
       outputDir: cli.outputDir,
       expectedCommitHash: commitHash,
     });
-    if (cli.config.models.includes("resonance")) {
-      if (cli.inviteCodes.length === 0) {
-        throw new Error("RESONANCE collection requires BENCHMARK_INVITE_CODES or --invite-codes");
-      }
+    const hasIncompleteResonance = store.listCells().some(
+      (cell) => cell.kind === "order" && cell.model === "resonance" && cell.state !== "completed" && cell.state !== "judged",
+    );
+    if (hasIncompleteResonance) {
       await server.start();
     }
 
     activeFailureStage = "kitchen";
-    const answers = await collectAll({ runId, commitHash, fixtures, cli, server });
+    const answers = await collectAll({
+      runId,
+      commitHash,
+      fixtures,
+      cli,
+      server,
+      store,
+      assertCoordinatorOwnership,
+    });
 
     const scores: UnifiedJudgeResult[] = [];
     let judgeFailureCount = 0;
@@ -143,9 +263,24 @@ async function main(): Promise<void> {
       activeFailureStage = "judging";
       const answerGroups = groupAnswersByFixtureRepetition(answers);
       const jobs = [...answerGroups.values()].map((group) => async () => {
+        assertCoordinatorOwnership();
         const fixture = fixtures.find((candidate) => candidate.id === group.fixtureId);
         if (!fixture) throw new Error(`Missing fixture ${group.fixtureId}`);
+        const cellId = deterministicCellId({
+          kind: "judge",
+          fixtureId: fixture.id,
+          model: "judge_panel",
+          repetition: group.repetition,
+        });
+        const cell = store.readCell(cellId);
+        if (!cell) throw new Error(`Missing durable judge cell ${cellId}`);
         try {
+          const reused = loadReusableScore(store, cell, cli.outputDir);
+          if (reused) {
+            scores.push(reused);
+            return;
+          }
+          store.saveCell({ ...cell, state: "judging", error: null });
           const result = await judgePanel({
             runId,
             fixture,
@@ -154,16 +289,22 @@ async function main(): Promise<void> {
             selectedModels: cli.config.models,
           });
           scores.push(result);
-          writeScore(cli.outputDir, result);
+          persistScoreArtifact(store, cellId, cli.outputDir, result);
           if (result.authorityStatus !== "authoritative") judgeFailureCount += 1;
         } catch (error) {
           judgeFailureCount += 1;
+          const current = store.readCell(cellId);
+          if (current) store.saveCell({
+            ...current,
+            state: current.scoreHash ? current.state : "judging",
+            error: sanitizeDurableError(error),
+          });
           writeJson(path.join(cli.outputDir, "judge-errors", `${group.fixtureId}--r${group.repetition}.json`), {
             runId,
             fixtureId: group.fixtureId,
             repetition: group.repetition,
             failureStage: "judging",
-            error: error instanceof Error ? error.message : String(error),
+            error: sanitizeDurableError(error),
             at: new Date().toISOString(),
           });
         }
@@ -172,6 +313,26 @@ async function main(): Promise<void> {
     }
 
     activeFailureStage = "reporting";
+    assertCoordinatorOwnership();
+    const completion = buildDurableCompletion({
+      store,
+      manifest,
+      answers,
+      scores,
+      skipJudges: cli.config.skipJudges,
+    });
+    manifest = {
+      ...manifest,
+      durability: {
+        version: UNIFIED_BENCHMARK_DURABILITY_VERSION,
+        resumed: store.loadRun().resumed,
+        completionStatus: "completed",
+      },
+    };
+    completion.manifestHash = sha256(stableJson(manifest));
+    completion.completionHash = completionRecordHash(completion);
+    store.saveRun({ ...store.loadRun(), manifest });
+    writeJson(path.join(cli.outputDir, "manifest.json"), manifest);
     const report = buildUnifiedReport({
       manifest,
       fixtures,
@@ -179,8 +340,11 @@ async function main(): Promise<void> {
       scores,
       judgeFailureCount,
       baselinePath: historicalBaselinePath,
+      durability: completion,
     });
     writeUnifiedReport(cli.outputDir, report);
+    assertCoordinatorOwnership();
+    store.setCompletion(completion);
 
     const preOrderFailures = answers.filter((answer) => answer.failureStage === "pre_order").length;
     console.log("\nUnified benchmark finished.");
@@ -192,17 +356,38 @@ async function main(): Promise<void> {
 
     if (preOrderFailures > 0 || judgeFailureCount > 0) process.exitCode = 1;
   } catch (error) {
-    writeJson(path.join(cli.outputDir, "benchmark-failure.json"), {
+    if (cli.outputDir) writeJson(path.join(cli.outputDir, "benchmark-failure.json"), {
       schemaVersion: UNIFIED_BENCHMARK_SCHEMA_VERSION,
       runId,
       failureStage: activeFailureStage,
-      error: error instanceof Error ? error.message : String(error),
+      error: sanitizeDurableError(error, [...cli.inviteCodes, cli.bypassToken]),
       at: new Date().toISOString(),
     });
     throw error;
   } finally {
     await server?.stop();
+    if (leaseAcquired) store.releaseLease();
   }
+}
+
+function buildJudgeAuthority(): UnifiedBenchmarkManifest["judgeAuthority"] {
+  return {
+    panelIdentity: BENCHMARK_JUDGE_PANEL_IDENTITY,
+    requestedJudgeA: {
+      judgeId: "judge_a",
+      requestedProvider: "openai",
+      requestedModel: BENCHMARK_JUDGE_MODEL,
+      calibrationVersion: PART1B_CALIBRATION_VERSION,
+      calibrationHash: PART1B_CALIBRATION_HASH,
+    },
+    requestedJudgeB: {
+      judgeId: "judge_b",
+      requestedProvider: "anthropic",
+      requestedModel: BENCHMARK_ANTHROPIC_JUDGE_MODEL,
+      calibrationVersion: PART1B_CALIBRATION_VERSION,
+      calibrationHash: PART1B_CALIBRATION_HASH,
+    },
+  };
 }
 
 function buildMethodologyIdentity(input: {
@@ -233,16 +418,16 @@ async function collectAll(input: {
   fixtures: UnifiedBenchmarkFixture[];
   cli: CliOptions;
   server: BenchmarkServer;
+  store: DurableBenchmarkStore;
+  assertCoordinatorOwnership: () => void;
 }): Promise<UnifiedCollectedAnswer[]> {
-  const runtimeClient = new ResonanceRuntimeClient({
-    baseUrl: input.cli.config.baseUrl,
-    bypassToken: input.cli.bypassToken,
-    maxSessionMs: input.cli.config.maxSessionMs,
-    serverSignal: input.server.signal,
-  });
   const answers: UnifiedCollectedAnswer[] = [];
-  let inviteIndex = 0;
   const jobs: Array<() => Promise<void>> = [];
+  const knownSessionIds = new Set(
+    input.store.listCells()
+      .map((cell) => cell.sessionId)
+      .filter((sessionId): sessionId is number => sessionId !== null),
+  );
 
   for (const fixture of input.fixtures) {
     for (const model of input.cli.config.models) {
@@ -253,9 +438,45 @@ async function collectAll(input: {
       const repetitions = frozenHistorical ? 1 : input.cli.config.repetitions;
       for (let repetition = 1; repetition <= repetitions; repetition++) {
         jobs.push(async () => {
+          input.assertCoordinatorOwnership();
+          const cellId = deterministicCellId({ fixtureId: fixture.id, model, repetition });
+          let cell = input.store.readCell(cellId);
+          if (!cell) throw new Error(`Missing durable order cell ${cellId}`);
+          const reused = loadReusableAnswer(input.store, cell, input.cli.outputDir);
+          if (reused) {
+            answers.push(reused);
+            return;
+          }
           let answer: UnifiedCollectedAnswer;
           if (model === "resonance") {
-            const inviteCode = input.cli.inviteCodes[inviteIndex++ % input.cli.inviteCodes.length];
+            const inviteCode = input.cli.inviteCodes.find(
+              (candidate) => inviteFingerprint(candidate) === cell!.inviteFingerprint,
+            );
+            if (!inviteCode) {
+              throw new Error(`Resume blocked: no supplied invite matches durable cell ${cell.cellId}`);
+            }
+            const runtimeClient = new ResonanceRuntimeClient({
+              baseUrl: input.cli.config.baseUrl,
+              bypassToken: input.cli.bypassToken,
+              maxSessionMs: input.cli.config.maxSessionMs,
+              serverSignal: input.server.signal,
+              durableCell: cell,
+              knownSessionIds,
+              assertCoordinatorOwnership: input.assertCoordinatorOwnership,
+              authorizationKeyContext:
+                process.env.BENCHMARK_AUTH_KEK ??
+                process.env.SESSION_SECRET ??
+                "",
+              onCellCheckpoint: (patch) => {
+                input.assertCoordinatorOwnership();
+                const current = input.store.readCell(cellId);
+                if (!current) throw new Error(`Durable cell ${cellId} disappeared`);
+                const updated = { ...current, ...patch };
+                input.store.saveCell(updated);
+                cell = updated;
+                if (updated.sessionId !== null) knownSessionIds.add(updated.sessionId);
+              },
+            });
             answer = await runtimeClient.collect({
               runId: input.runId,
               fixture,
@@ -280,8 +501,8 @@ async function collectAll(input: {
               commitHash: input.commitHash,
             });
           }
+          persistAnswerArtifact(input.store, cellId, input.cli.outputDir, answer);
           answers.push(answer);
-          writeAnswer(input.cli.outputDir, answer);
           const label = `${answer.section}/${answer.fixtureId}/${answer.model}/r${answer.repetition}`;
           console.log(`${answer.status === "answered" ? "[DONE]" : "[FAIL]"} ${label} ${Math.round(answer.durationMs / 1000)}s`);
         });
@@ -296,7 +517,319 @@ async function collectAll(input: {
       ? null
       : () => answers.filter((answer) => answer.status === "infrastructure_error").length >= input.cli.config.earlyStopFailures!,
   );
-  return answers;
+  return answers.sort(compareAnswers);
+}
+
+function prepareDurableCells(input: {
+  store: DurableBenchmarkStore;
+  runId: string;
+  commitHash: string;
+  fixtures: UnifiedBenchmarkFixture[];
+  cli: CliOptions;
+  resume: boolean;
+}): void {
+  const expected: DurableCellRecord[] = [];
+  let resonanceIndex = 0;
+  for (const fixture of input.fixtures) {
+    for (const model of input.cli.config.models) {
+      const frozenHistorical = fixture.section === "historical" &&
+        model !== "resonance" &&
+        input.cli.config.historicalCompetitors === "frozen";
+      const repetitions = frozenHistorical ? 1 : input.cli.config.repetitions;
+      for (let repetition = 1; repetition <= repetitions; repetition += 1) {
+        const inviteCode = model === "resonance"
+          ? input.cli.inviteCodes[resonanceIndex++ % input.cli.inviteCodes.length]
+          : undefined;
+        expected.push(createDurableCell({
+          runId: input.runId,
+          fixture,
+          model,
+          repetition,
+          commitHash: input.commitHash,
+          inviteCode,
+        }));
+      }
+    }
+  }
+  if (!input.cli.config.skipJudges) {
+    const groups = new Map<string, { fixture: UnifiedBenchmarkFixture; repetition: number }>();
+    for (const cell of expected) {
+      groups.set(`${cell.fixtureId}:${cell.repetition}`, {
+        fixture: input.fixtures.find((fixture) => fixture.id === cell.fixtureId)!,
+        repetition: cell.repetition,
+      });
+    }
+    for (const group of groups.values()) {
+      expected.push(createDurableCell({
+        runId: input.runId,
+        fixture: group.fixture,
+        model: "judge_panel",
+        repetition: group.repetition,
+        commitHash: input.commitHash,
+        kind: "judge",
+      }));
+    }
+  }
+
+  const existing = input.store.listCells();
+  if (input.resume && existing.length !== expected.length) {
+    throw new Error(`Resume blocked: durable cell catalog count changed (${existing.length} stored, ${expected.length} expected)`);
+  }
+  for (const expectedCell of expected) {
+    const stored = input.store.readCell(expectedCell.cellId);
+    if (!stored) {
+      if (input.resume) throw new Error(`Resume blocked: durable cell ${expectedCell.cellId} is missing`);
+      input.store.saveCell(expectedCell);
+      continue;
+    }
+    const immutableStored = immutableCellIdentity(stored);
+    const immutableExpected = immutableCellIdentity(expectedCell);
+    if (stableJson(immutableStored) !== stableJson(immutableExpected)) {
+      throw new Error(`Resume blocked: durable cell identity mismatch for ${stored.cellId}`);
+    }
+  }
+}
+
+function immutableCellIdentity(cell: DurableCellRecord): unknown {
+  return {
+    schemaVersion: cell.schemaVersion,
+    runId: cell.runId,
+    cellId: cell.cellId,
+    kind: cell.kind,
+    fixtureId: cell.fixtureId,
+    section: cell.section,
+    category: cell.category,
+    model: cell.model,
+    repetition: cell.repetition,
+    promptHash: cell.promptHash,
+    commitHash: cell.commitHash,
+    orderKey: cell.orderKey,
+    inviteFingerprint: cell.inviteFingerprint,
+  };
+}
+
+function loadReusableAnswer(
+  store: DurableBenchmarkStore,
+  cell: DurableCellRecord,
+  outputDir: string,
+): UnifiedCollectedAnswer | null {
+  const defaultPath = answerRelativePath(cell.section, cell.fixtureId, cell.model as ModelId, cell.repetition);
+  const relativePath = cell.answerPath ?? defaultPath;
+  const filePath = path.join(outputDir, relativePath);
+  const preparedPath = preparedArtifactPath(filePath);
+  if (cell.state === "artifact_prepared" && !fs.existsSync(filePath)) {
+    if (!fs.existsSync(preparedPath) || !cell.answerHash) {
+      throw new Error(`Resume blocked: prepared answer artifact is incomplete for ${cell.cellId}`);
+    }
+    const preparedAnswer = JSON.parse(fs.readFileSync(preparedPath, "utf8")) as UnifiedCollectedAnswer;
+    if (answerArtifactHash(preparedAnswer) !== cell.answerHash ||
+      !validateReusableAnswer(preparedAnswer, cell, store.runId, cell.commitHash)) {
+      throw new Error(`Resume blocked: prepared answer artifact is corrupt for ${cell.cellId}`);
+    }
+    commitPreparedArtifact(filePath);
+  }
+  if (!fs.existsSync(filePath)) {
+    if (cell.answerHash || cell.state === "completed" || cell.state === "judged") {
+      throw new Error(`Resume blocked: completed answer artifact is missing for ${cell.cellId}`);
+    }
+    return null;
+  }
+  const answer = JSON.parse(fs.readFileSync(filePath, "utf8")) as UnifiedCollectedAnswer;
+  const actualHash = answerArtifactHash(answer);
+  if (!cell.answerHash ||
+    !validateReusableAnswer(answer, cell, store.runId, cell.commitHash) ||
+    cell.answerHash !== actualHash) {
+    throw new Error(`Resume blocked: answer artifact identity or hash mismatch for ${cell.cellId}`);
+  }
+  if (cell.state !== "completed") {
+    store.saveCell({
+      ...cell,
+      state: "completed",
+      answerPath: relativePath,
+      answerHash: actualHash,
+      error: null,
+    });
+  }
+  return answer;
+}
+
+function loadReusableScore(
+  store: DurableBenchmarkStore,
+  cell: DurableCellRecord,
+  outputDir: string,
+): UnifiedJudgeResult | null {
+  const defaultPath = scoreRelativePath(cell.section, cell.fixtureId, cell.repetition);
+  const relativePath = cell.scorePath ?? defaultPath;
+  const filePath = path.join(outputDir, relativePath);
+  const preparedPath = preparedArtifactPath(filePath);
+  if (cell.state === "artifact_prepared" && !fs.existsSync(filePath)) {
+    if (!fs.existsSync(preparedPath) || !cell.scoreHash) {
+      throw new Error(`Resume blocked: prepared judge artifact is incomplete for ${cell.cellId}`);
+    }
+    const preparedScore = JSON.parse(fs.readFileSync(preparedPath, "utf8")) as UnifiedJudgeResult;
+    if (scoreArtifactHash(preparedScore) !== cell.scoreHash ||
+      !validateReusableScore(preparedScore, cell, store.runId)) {
+      throw new Error(`Resume blocked: prepared judge artifact is corrupt for ${cell.cellId}`);
+    }
+    commitPreparedArtifact(filePath);
+  }
+  if (!fs.existsSync(filePath)) {
+    if (cell.scoreHash || cell.state === "judged") {
+      throw new Error(`Resume blocked: completed judge artifact is missing for ${cell.cellId}`);
+    }
+    return null;
+  }
+  const score = JSON.parse(fs.readFileSync(filePath, "utf8")) as UnifiedJudgeResult;
+  const actualHash = scoreArtifactHash(score);
+  if (!cell.scoreHash ||
+    !validateReusableScore(score, cell, store.runId) ||
+    cell.scoreHash !== actualHash) {
+    throw new Error(`Resume blocked: judge artifact identity or hash mismatch for ${cell.cellId}`);
+  }
+  if (cell.state !== "judged") {
+    store.saveCell({
+      ...cell,
+      state: "judged",
+      scorePath: relativePath,
+      scoreHash: actualHash,
+      error: null,
+    });
+  }
+  return score;
+}
+
+function buildDurableCompletion(input: {
+  store: DurableBenchmarkStore;
+  manifest: UnifiedBenchmarkManifest;
+  answers: UnifiedCollectedAnswer[];
+  scores: UnifiedJudgeResult[];
+  skipJudges: boolean;
+}): DurableCompletionRecord {
+  const cells = input.store.listCells();
+  const orderCells = cells.filter((cell) => cell.kind === "order");
+  const judgeCells = cells.filter((cell) => cell.kind === "judge");
+  if (orderCells.length !== input.answers.length ||
+    orderCells.some((cell) => cell.state !== "completed" || !cell.answerHash)) {
+    throw new Error("Durable run cannot complete until every order cell has a hash-validated answer");
+  }
+  if (!input.skipJudges && (
+    judgeCells.length !== input.scores.length ||
+    judgeCells.some((cell) => cell.state !== "judged" || !cell.scoreHash)
+  )) {
+    throw new Error("Durable run cannot complete until every judge cell has a hash-validated receipt");
+  }
+  const artifacts = cells.map((cell) => ({
+    cellId: cell.cellId,
+    kind: cell.kind,
+    artifactHash: cell.kind === "order" ? cell.answerHash! : cell.scoreHash!,
+  })).sort((left, right) => left.cellId.localeCompare(right.cellId));
+  const completion: DurableCompletionRecord = {
+    schemaVersion: "1.0.0",
+    runId: input.store.runId,
+    status: "completed",
+    ownershipState: "completion_sealed",
+    resumed: input.store.loadRun().resumed,
+    authorityHash: input.store.loadRun().authorityHash,
+    manifestHash: sha256(stableJson(input.manifest)),
+    cellCount: cells.length,
+    completedCellCount: orderCells.length,
+    judgedPanelCount: judgeCells.length,
+    artifacts,
+    completionHash: "",
+    completedAtIso: new Date().toISOString(),
+  };
+  completion.completionHash = completionRecordHash(completion);
+  return completion;
+}
+
+function completionRecordHash(completion: DurableCompletionRecord): string {
+  const { completionHash: _excluded, ...canonical } = completion;
+  return sha256(stableJson(canonical));
+}
+
+function safeArtifactPath(runDir: string, relativePath: string): string {
+  const root = path.resolve(runDir);
+  const candidate = path.resolve(root, relativePath);
+  if (candidate !== root && !candidate.startsWith(`${root}${path.sep}`)) {
+    throw new Error("Durable artifact path escapes the logical run directory");
+  }
+  return candidate;
+}
+
+export function validateCompletedDurableRun(
+  store: DurableBenchmarkStore,
+  run: DurableRunRecord,
+  expectedAuthorityHash: string,
+  expectedCommitHash: string,
+): void {
+  const completion = run.completion;
+  if (!completion ||
+    completion.status !== "completed" ||
+    completion.ownershipState !== "completion_sealed" ||
+    completion.runId !== store.runId ||
+    completion.authorityHash !== expectedAuthorityHash ||
+    run.authorityHash !== expectedAuthorityHash) {
+    throw new Error("Completed durable run has invalid identity, authority, or ownership state");
+  }
+  if (completion.manifestHash !== sha256(stableJson(run.manifest)) ||
+    completion.completionHash !== completionRecordHash(completion)) {
+    throw new Error("Completed durable run has an invalid manifest or completion hash");
+  }
+
+  const cells = store.listCells();
+  const artifactReceipts = new Map(completion.artifacts.map((artifact) => [artifact.cellId, artifact]));
+  if (artifactReceipts.size !== completion.artifacts.length ||
+    cells.length !== completion.cellCount ||
+    cells.length !== completion.artifacts.length) {
+    throw new Error("Completed durable run has inconsistent cell or artifact counts");
+  }
+
+  let completedOrders = 0;
+  let judgedPanels = 0;
+  for (const cell of cells) {
+    const receipt = artifactReceipts.get(cell.cellId);
+    const relativePath = cell.kind === "order" ? cell.answerPath : cell.scorePath;
+    const storedHash = cell.kind === "order" ? cell.answerHash : cell.scoreHash;
+    if (!receipt ||
+      receipt.kind !== cell.kind ||
+      !relativePath ||
+      !storedHash ||
+      receipt.artifactHash !== storedHash) {
+      throw new Error(`Completed durable artifact metadata is invalid for ${cell.cellId}`);
+    }
+    const artifactPath = safeArtifactPath(store.runDir, relativePath);
+    if (!fs.existsSync(artifactPath)) {
+      throw new Error(`Completed durable artifact is missing for ${cell.cellId}`);
+    }
+    if (cell.kind === "order") {
+      const answer = JSON.parse(fs.readFileSync(artifactPath, "utf8")) as UnifiedCollectedAnswer;
+      if (cell.state !== "completed" ||
+        !validateReusableAnswer(answer, cell, store.runId, expectedCommitHash) ||
+        answerArtifactHash(answer) !== storedHash) {
+        throw new Error(`Completed durable answer is corrupt or mismatched for ${cell.cellId}`);
+      }
+      completedOrders += 1;
+    } else {
+      const score = JSON.parse(fs.readFileSync(artifactPath, "utf8")) as UnifiedJudgeResult;
+      if (cell.state !== "judged" ||
+        !validateReusableScore(score, cell, store.runId) ||
+        scoreArtifactHash(score) !== storedHash) {
+        throw new Error(`Completed durable judge receipt is corrupt or mismatched for ${cell.cellId}`);
+      }
+      judgedPanels += 1;
+    }
+  }
+  if (completedOrders !== completion.completedCellCount ||
+    judgedPanels !== completion.judgedPanelCount) {
+    throw new Error("Completed durable run has inconsistent completion counts");
+  }
+}
+
+function compareAnswers(left: UnifiedCollectedAnswer, right: UnifiedCollectedAnswer): number {
+  return left.section.localeCompare(right.section) ||
+    left.fixtureId.localeCompare(right.fixtureId) ||
+    left.model.localeCompare(right.model) ||
+    left.repetition - right.repetition;
 }
 
 function groupAnswersByFixtureRepetition(answers: UnifiedCollectedAnswer[]): Map<string, {
@@ -353,7 +886,6 @@ function parseArgs(args: string[]): CliOptions {
   if (historicalCompetitors !== "frozen" && historicalCompetitors !== "live") {
     throw new Error("--historical-competitors must be frozen or live");
   }
-  const outputDir = get("--output") ?? path.join("benchmarks", "unified", timestampLabel());
   const inviteRaw = get("--invite-codes") ?? process.env.BENCHMARK_INVITE_CODES ?? "";
   return {
     config: {
@@ -371,7 +903,11 @@ function parseArgs(args: string[]): CliOptions {
       skipJudges: args.includes("--skip-judges"),
       skipReadiness: args.includes("--skip-readiness"),
     },
-    outputDir,
+    outputDir: "",
+    runRoot: get("--run-root") ?? get("--output") ?? path.join("benchmarks", "unified", "runs"),
+    resume: args.includes("--resume"),
+    resumeActive: args.includes("--resume-active"),
+    requestedRunId: get("--run-id") ?? null,
     inviteCodes: parseCsv(inviteRaw),
     bypassToken: get("--bypass-token") ?? process.env.VALIDATION_BYPASS_TOKEN ?? "",
     frozenOutputDir: get("--frozen-outputs") ?? "benchmarks/competitive/outputs",
@@ -386,9 +922,9 @@ function validateCliFlags(args: string[]): void {
     "--concurrency", "--early-stop-failures", "--server-mode", "--base-url",
     "--invite-codes", "--historical-competitors", "--frozen-outputs",
     "--baseline", "--max-session-minutes", "--output", "--bypass-token",
-    "--judge-a", "--judge-b",
+    "--judge-a", "--judge-b", "--run-root", "--run-id",
   ]);
-  const booleanFlags = new Set(["--help", "-h", "--skip-judges", "--skip-readiness"]);
+  const booleanFlags = new Set(["--help", "-h", "--skip-judges", "--skip-readiness", "--resume", "--resume-active"]);
   for (let index = 0; index < args.length; index += 1) {
     const flag = args[index];
     if (booleanFlags.has(flag)) continue;
@@ -429,20 +965,77 @@ function printHelp(): void {
     `  --max-session-minutes N\n` +
     `  --skip-judges\n` +
     `  --skip-readiness\n` +
-    `  --output benchmarks/unified/<run>\n`);
+    `  --run-root benchmarks/unified/runs\n` +
+    `  --resume\n` +
+    `  --resume-active  Resume the active run, or start a new run when none exists\n` +
+    `  --run-id unified-<timestamp>-<commit>\n`);
 }
 
-function writeAnswer(outputDir: string, answer: UnifiedCollectedAnswer): void {
-  writeJson(path.join(outputDir, "answers", answer.section, answer.fixtureId, `${answer.model}--r${answer.repetition}.json`), answer);
+function answerRelativePath(
+  section: BenchmarkSectionId,
+  fixtureId: string,
+  model: ModelId,
+  repetition: number,
+): string {
+  return path.join("answers", section, fixtureId, `${model}--r${repetition}.json`);
 }
 
-function writeScore(outputDir: string, score: UnifiedJudgeResult): void {
-  writeJson(path.join(outputDir, "scores", score.section, score.fixtureId, `panel--r${score.repetition}.json`), score);
+function scoreRelativePath(section: BenchmarkSectionId, fixtureId: string, repetition: number): string {
+  return path.join("scores", section, fixtureId, `panel--r${repetition}.json`);
+}
+
+function persistAnswerArtifact(
+  store: DurableBenchmarkStore,
+  cellId: string,
+  outputDir: string,
+  answer: UnifiedCollectedAnswer,
+): void {
+  const relativePath = answerRelativePath(answer.section, answer.fixtureId, answer.model, answer.repetition);
+  const finalPath = path.join(outputDir, relativePath);
+  const hash = answerArtifactHash(answer);
+  prepareJsonArtifact(finalPath, answer);
+  store.assertLeaseOwned();
+  const current = store.readCell(cellId);
+  if (!current) throw new Error(`Durable cell ${cellId} disappeared before answer receipt checkpoint`);
+  store.saveCell({
+    ...current,
+    state: "artifact_prepared",
+    answerPath: relativePath,
+    answerHash: hash,
+    error: null,
+  });
+  commitPreparedArtifact(finalPath);
+  store.assertLeaseOwned();
+  store.saveCell({ ...store.readCell(cellId)!, state: "completed" });
+}
+
+function persistScoreArtifact(
+  store: DurableBenchmarkStore,
+  cellId: string,
+  outputDir: string,
+  score: UnifiedJudgeResult,
+): void {
+  const relativePath = scoreRelativePath(score.section, score.fixtureId, score.repetition);
+  const finalPath = path.join(outputDir, relativePath);
+  const hash = scoreArtifactHash(score);
+  prepareJsonArtifact(finalPath, score);
+  store.assertLeaseOwned();
+  const current = store.readCell(cellId);
+  if (!current) throw new Error(`Durable cell ${cellId} disappeared before judge receipt checkpoint`);
+  store.saveCell({
+    ...current,
+    state: "artifact_prepared",
+    scorePath: relativePath,
+    scoreHash: hash,
+    error: null,
+  });
+  commitPreparedArtifact(finalPath);
+  store.assertLeaseOwned();
+  store.saveCell({ ...store.readCell(cellId)!, state: "judged" });
 }
 
 function writeJson(filePath: string, value: unknown): void {
-  fs.mkdirSync(path.dirname(filePath), { recursive: true });
-  fs.writeFileSync(filePath, `${JSON.stringify(value, null, 2)}\n`);
+  atomicWriteJson(filePath, value);
 }
 
 function parseCsv(value: string): string[] {
@@ -494,8 +1087,8 @@ function runOpeningInspection(input: {
     timeout: 3 * 60 * 60_000,
   });
   const durationMs = Date.now() - startedAt;
-  fs.writeFileSync(path.join(input.outputDir, "opening-inspection.stdout.log"), result.stdout ?? "");
-  fs.writeFileSync(path.join(input.outputDir, "opening-inspection.stderr.log"), result.stderr ?? "");
+  atomicWriteText(path.join(input.outputDir, "opening-inspection.stdout.log"), result.stdout ?? "");
+  atomicWriteText(path.join(input.outputDir, "opening-inspection.stderr.log"), result.stderr ?? "");
   if (result.error || result.status !== 0) {
     writeJson(receiptPath, {
       required: true,
@@ -567,7 +1160,9 @@ function timestampLabel(): string {
   return new Date().toISOString().replace(/[-:]/g, "").replace(/\.\d{3}Z$/, "Z");
 }
 
-main().catch((error) => {
-  console.error(error instanceof Error ? error.stack ?? error.message : String(error));
-  process.exit(1);
-});
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  main().catch((error) => {
+    console.error(error instanceof Error ? error.stack ?? error.message : String(error));
+    process.exit(1);
+  });
+}

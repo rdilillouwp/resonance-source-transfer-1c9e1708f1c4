@@ -15,6 +15,7 @@ import type {
   UnifiedJudgeResult,
 } from "./types";
 import { UNIFIED_BENCHMARK_SCHEMA_VERSION } from "./types";
+import { atomicWriteJson, atomicWriteText, type DurableCompletionRecord } from "./durable-state";
 
 const DIMENSIONS = [
   "usefulness",
@@ -34,6 +35,7 @@ export function buildUnifiedReport(input: {
   scores: UnifiedJudgeResult[];
   judgeFailureCount: number;
   baselinePath: string | null;
+  durability?: DurableCompletionRecord;
 }): UnifiedBenchmarkReport {
   const sections = {
     historical: buildSection("historical", input.fixtures, input.answers, input.scores),
@@ -221,6 +223,7 @@ export function buildUnifiedReport(input: {
       allResonanceOrdersUsedNormalRuntimePath: normalPath === resonanceAnswers.length,
       authoritativeJudging,
     },
+    ...(input.durability ? { durability: input.durability } : {}),
   };
 }
 
@@ -349,8 +352,8 @@ function buildSection(
 
 export function writeUnifiedReport(outputDir: string, report: UnifiedBenchmarkReport): void {
   fs.mkdirSync(outputDir, { recursive: true });
-  fs.writeFileSync(path.join(outputDir, "benchmark-report.json"), `${JSON.stringify(report, null, 2)}\n`);
-  fs.writeFileSync(path.join(outputDir, "BENCHMARK-REPORT.md"), renderMarkdown(report));
+  atomicWriteJson(path.join(outputDir, "benchmark-report.json"), report);
+  atomicWriteText(path.join(outputDir, "BENCHMARK-REPORT.md"), renderMarkdown(report));
 }
 
 function renderMarkdown(report: UnifiedBenchmarkReport): string {
@@ -362,6 +365,10 @@ function renderMarkdown(report: UnifiedBenchmarkReport): string {
   lines.push(`- Opening inspection: **${report.manifest.openingInspection.status.toUpperCase()}**`);
   lines.push(`- Every RESONANCE order used the normal restaurant path: **${report.integrity.allResonanceOrdersUsedNormalRuntimePath ? "YES" : "NO"}**`);
   lines.push(`- Judging authority: **${report.integrity.authoritativeJudging ? "AUTHORITATIVE" : "DIAGNOSTIC / FAILED"}**`, "");
+  if (report.durability) {
+    lines.push(`- Durable logical run: **${report.durability.status.toUpperCase()}**`);
+    lines.push(`- Resumed after interruption: **${report.durability.resumed ? "YES" : "NO"}**`, "");
+  }
 
   lines.push("## Section 1 — Historical comparison", "");
   lines.push(`Methodology status: **${report.historicalComparison.status}**`);
