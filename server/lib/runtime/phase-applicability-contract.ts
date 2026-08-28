@@ -156,7 +156,9 @@ export const PHASE_APPLICABILITY_STRUCTURED_OUTPUT_SCHEMA = {
     properties: {
       phaseOutput: { type: "string", maxLength: MAX_PHASE_OUTPUT_CHARS },
       cognitiveAssessment: {
-        oneOf: [
+        // OpenAI strict structured outputs reject `oneOf`. These branches are
+        // still mutually exclusive because each requires a distinct status.
+        anyOf: [
           {
             type: "object",
             additionalProperties: false,

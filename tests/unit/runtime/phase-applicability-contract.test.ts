@@ -20,6 +20,19 @@ const validEnvelope = JSON.stringify({
   },
 });
 
+function collectSchemaKeywords(value: unknown, keywords = new Set<string>()): Set<string> {
+  if (Array.isArray(value)) {
+    value.forEach((entry) => collectSchemaKeywords(entry, keywords));
+    return keywords;
+  }
+  if (!value || typeof value !== "object") return keywords;
+  for (const [key, child] of Object.entries(value)) {
+    keywords.add(key);
+    collectSchemaKeywords(child, keywords);
+  }
+  return keywords;
+}
+
 describe("phase applicability contract", () => {
   it("returns the unchanged normal phase text and a validated assessment", () => {
     const parsed = parsePhaseApplicabilityEnvelope(validEnvelope);
@@ -37,6 +50,11 @@ describe("phase applicability contract", () => {
       "phaseOutput",
       "cognitiveAssessment",
     ]);
+    const schemaKeywords = collectSchemaKeywords(
+      PHASE_APPLICABILITY_STRUCTURED_OUTPUT_SCHEMA.schema,
+    );
+    expect(schemaKeywords).not.toContain("oneOf");
+    expect(schemaKeywords).toContain("anyOf");
   });
 
   it("rejects malformed envelopes, unknown dimensions, and illegal phase requests", () => {
