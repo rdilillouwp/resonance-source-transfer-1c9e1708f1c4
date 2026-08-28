@@ -21,6 +21,29 @@ export const MAX_CONSECUTIVE_POLL_FAILURES = 5;
 const POLL_INTERVAL_MS = 4_000;
 const PUBLICATION_SETTLE_POLLS = 5;
 
+function parsePublicResponsePoll(status: number, body: unknown): SessionPollResponse {
+  if (
+    status === 422
+    && isRecord(body)
+    && body.error === "CANONICAL_PUBLICATION_NOT_DELIVERABLE"
+    && body.publicationState === "failed"
+    && body.reason === "publication_failed"
+  ) {
+    return SessionPollResponseSchema.parse({
+      endpointState: "terminal_failed",
+      status: "failed",
+      publicationState: "failed",
+      publicResponse: null,
+      publication: null,
+      artifactDocument: null,
+    });
+  }
+  if (status !== 200) {
+    throw new Error(`public response returned ${status}: ${safeJson(body)}`);
+  }
+  return SessionPollResponseSchema.parse(body);
+}
+
 export class ResonanceRuntimeClient {
   constructor(
     private readonly options: {
@@ -75,7 +98,7 @@ export class ResonanceRuntimeClient {
       if (sessionId === null && cellState === "submission_in_flight") {
         sessionId = await this.recoverAcceptedSession({
           prompt: input.fixture.prompt,
-          submittedAtIso: input.durableCell?.submissionStartedAtIso ?? null,
+          submittedAtIso: this.options.durableCell?.submissionStartedAtIso ?? null,
           cookieHeader: auth.cookieHeader,
         });
         await checkpoint({
@@ -373,7 +396,7 @@ export class ResonanceRuntimeClient {
     const submittedAt = input.submittedAtIso ? Date.parse(input.submittedAtIso) : Number.NaN;
     const candidates = response.body.sessions.filter((value): value is Record<string, unknown> => {
       if (!isRecord(value) || typeof value.id !== "number" || typeof value.prompt !== "string") return false;
-      if (value.prompt !== input.prompt) return false;
+      if (value.prompt !== "" && value.prompt !== input.prompt) return false;
       const createdAt = typeof value.date === "string" ? Date.parse(value.date) : Number.NaN;
       if (Number.isFinite(submittedAt) && (!Number.isFinite(createdAt) || createdAt < submittedAt - 5_000)) return false;
       return !this.options.knownSessionIds?.has(value.id);
@@ -418,8 +441,7 @@ export class ResonanceRuntimeClient {
           signal: this.options.serverSignal,
         });
         if (response.status >= 500) throw new Error(`public response returned ${response.status}`);
-        if (response.status !== 200) throw new Error(`public response returned ${response.status}: ${safeJson(response.body)}`);
-        const parsed = SessionPollResponseSchema.parse(response.body);
+        const parsed = parsePublicResponsePoll(response.status, response.body);
         consecutiveFailures = 0;
         if (parsed.endpointState === "pending") continue;
 

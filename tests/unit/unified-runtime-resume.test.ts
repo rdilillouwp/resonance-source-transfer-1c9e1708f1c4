@@ -110,6 +110,51 @@ describe("unified runtime restart boundaries", () => {
       request.url.endsWith("/api/public/run") && request.method === "POST")).toHaveLength(0);
   });
 
+  it("recovers one recent accepted order when owner history redacts prompt bytes", async () => {
+    const submissionStartedAt = Date.now() - 100;
+    requestJsonMock.mockImplementation(async ({ url }: { url: string }) => {
+      if (url.endsWith("/api/public/session-history")) {
+        return {
+          status: 200,
+          headers: new Headers(),
+          body: {
+            sessions: [
+              {
+                id: 77,
+                prompt: "",
+                date: new Date().toISOString(),
+                status: "in_progress",
+              },
+              {
+                id: 76,
+                prompt: "",
+                date: new Date(submissionStartedAt - 60_000).toISOString(),
+                status: "failed",
+              },
+            ],
+          },
+        };
+      }
+      if (url.endsWith("/api/sessions/77/public-response")) {
+        return { status: 500, headers: new Headers(), body: { error: "still restarting" } };
+      }
+      throw new Error(`Unexpected request ${url}`);
+    });
+    const checkpoints: Array<Record<string, unknown>> = [];
+    const cell = {
+      ...baseCell(),
+      state: "submission_in_flight" as const,
+      submissionStartedAtIso: new Date(submissionStartedAt).toISOString(),
+    };
+
+    await expect(collect(client(cell, (patch) => {
+      checkpoints.push(patch as Record<string, unknown>);
+    }))).rejects.toBeInstanceOf(BenchmarkResumeBlockedError);
+    expect(checkpoints).toContainEqual(expect.objectContaining({ state: "submitted", sessionId: 77 }));
+    expect(requestJsonMock.mock.calls.filter(([request]) =>
+      request.url.endsWith("/api/public/run") && request.method === "POST")).toHaveLength(0);
+  });
+
   it("reattaches to a persisted session during polling and never submits a replacement", async () => {
     requestJsonMock.mockResolvedValue({
       status: 500,
@@ -125,6 +170,48 @@ describe("unified runtime restart boundaries", () => {
     await expect(collect(client(cell))).rejects.toBeInstanceOf(BenchmarkResumeBlockedError);
     expect(requestJsonMock.mock.calls.every(([request]) =>
       request.url.endsWith("/api/sessions/88/public-response"))).toBe(true);
+  });
+
+  it("records the canonical terminal-failure 422 without submitting a replacement", async () => {
+    requestJsonMock.mockImplementation(async ({ url }: { url: string }) => {
+      if (url.endsWith("/api/sessions/88/public-response")) {
+        return {
+          status: 422,
+          headers: new Headers(),
+          body: {
+            error: "CANONICAL_PUBLICATION_NOT_DELIVERABLE",
+            publicationState: "failed",
+            reason: "publication_failed",
+          },
+        };
+      }
+      if (url.endsWith("/api/public/sessions/88/phases")) {
+        return { status: 200, headers: new Headers(), body: { phases: [] } };
+      }
+      if (url.endsWith("/api/sessions/88/phase-models")) {
+        return { status: 200, headers: new Headers(), body: {} };
+      }
+      throw new Error(`Unexpected request ${url}`);
+    });
+    const cell = {
+      ...baseCell(),
+      state: "collecting" as const,
+      sessionId: 88,
+      submittedAtIso: new Date().toISOString(),
+    };
+
+    await expect(collect(client(cell))).resolves.toMatchObject({
+      status: "failed",
+      error: "RESONANCE_FAILED",
+      failureStage: "kitchen",
+      resonance: {
+        sessionId: 88,
+        publicationState: "failed",
+        terminalStatus: "failed",
+      },
+    });
+    expect(requestJsonMock.mock.calls.some(([request]) =>
+      request.url.endsWith("/api/public/run"))).toBe(false);
   });
 
   it("persists the in-flight marker before the sole live order submission", async () => {
