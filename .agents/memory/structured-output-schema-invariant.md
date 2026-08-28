@@ -12,6 +12,8 @@ Every object in an OpenAI strict `json_schema` response format must have:
 
 Use `anyOf`, not `oneOf`, when a provider-facing schema needs union branches. Keep the branches structurally disjoint so this substitution preserves the intended accepted values.
 
-**Why:** OpenAI strict structured outputs reject unsupported schema keywords before model execution. A nested `oneOf` caused every affected phase request to fail deterministically with HTTP 400, while the runtime correctly refused retry and failover.
+Every schema node using `const` must also declare an explicit compatible `type`; a string discriminator therefore needs both `type: "string"` and `const`.
 
-**How to apply:** Recursively inspect every provider-facing schema, including array item objects and union branches. Regression tests should reject `oneOf` anywhere in schemas sent through OpenAI strict mode and should verify disjoint `anyOf` branches.
+**Why:** OpenAI strict structured outputs reject unsupported or underspecified schema nodes before model execution. Replacing a nested `oneOf` with `anyOf` was insufficient because discriminator nodes that used only `const` still caused deterministic HTTP 400 failures.
+
+**How to apply:** Recursively inspect every provider-facing schema, including array item objects and union branches. Regression tests should reject `oneOf` and any `const` without an explicit `type`, then run the complete schema through the shared provider-request validator.

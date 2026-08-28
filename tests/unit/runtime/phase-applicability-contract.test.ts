@@ -4,6 +4,7 @@ import {
   parsePhaseApplicabilityEnvelope,
   unavailableCognitiveAssessment,
 } from "../../../server/lib/runtime/phase-applicability-contract";
+import { assertValidProviderJsonSchema } from "../../../server/lib/runtime/provider-request-contract";
 
 const validEnvelope = JSON.stringify({
   phaseOutput: "The original objective is addressed directly.",
@@ -33,6 +34,20 @@ function collectSchemaKeywords(value: unknown, keywords = new Set<string>()): Se
   return keywords;
 }
 
+function collectInvalidConstNodes(value: unknown, path = "schema", invalid: string[] = []): string[] {
+  if (Array.isArray(value)) {
+    value.forEach((entry, index) => collectInvalidConstNodes(entry, `${path}[${index}]`, invalid));
+    return invalid;
+  }
+  if (!value || typeof value !== "object") return invalid;
+  const record = value as Record<string, unknown>;
+  if ("const" in record && record.type !== "string") invalid.push(path);
+  for (const [key, child] of Object.entries(record)) {
+    collectInvalidConstNodes(child, `${path}.${key}`, invalid);
+  }
+  return invalid;
+}
+
 describe("phase applicability contract", () => {
   it("returns the unchanged normal phase text and a validated assessment", () => {
     const parsed = parsePhaseApplicabilityEnvelope(validEnvelope);
@@ -55,6 +70,10 @@ describe("phase applicability contract", () => {
     );
     expect(schemaKeywords).not.toContain("oneOf");
     expect(schemaKeywords).toContain("anyOf");
+    expect(collectInvalidConstNodes(PHASE_APPLICABILITY_STRUCTURED_OUTPUT_SCHEMA.schema)).toEqual([]);
+    expect(() => assertValidProviderJsonSchema(
+      PHASE_APPLICABILITY_STRUCTURED_OUTPUT_SCHEMA.schema,
+    )).not.toThrow();
   });
 
   it("rejects malformed envelopes, unknown dimensions, and illegal phase requests", () => {

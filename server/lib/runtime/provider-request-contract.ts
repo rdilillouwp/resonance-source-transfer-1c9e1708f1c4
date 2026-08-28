@@ -36,6 +36,12 @@ export function assertValidProviderJsonSchema(schema: unknown, path = "$" ): voi
   } else if (type !== undefined && typeof type !== "string") {
     throw new InvalidProviderRequestContractError(`${path}.type`, "type must be a string or array of strings");
   }
+  if ("const" in node && type === undefined) {
+    throw new InvalidProviderRequestContractError(
+      `${path}.type`,
+      "schemas using const must declare an explicit type for provider strict mode",
+    );
+  }
 
   for (const keyword of ["properties", "$defs", "definitions", "patternProperties"] as const) {
     const children = node[keyword];

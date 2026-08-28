@@ -164,7 +164,7 @@ export const PHASE_APPLICABILITY_STRUCTURED_OUTPUT_SCHEMA = {
             additionalProperties: false,
             required: ["status", "dimensions"],
             properties: {
-              status: { const: "available" },
+              status: { type: "string", const: "available" },
               dimensions: {
                 type: "array",
                 minItems: 1,
@@ -190,7 +190,7 @@ export const PHASE_APPLICABILITY_STRUCTURED_OUTPUT_SCHEMA = {
             additionalProperties: false,
             required: ["status", "reasonCode", "dimensions"],
             properties: {
-              status: { const: "unavailable" },
+              status: { type: "string", const: "unavailable" },
               reasonCode: { type: "string", minLength: 1, maxLength: 80 },
               dimensions: { type: "array", maxItems: 0, items: { type: "string" } },
             },

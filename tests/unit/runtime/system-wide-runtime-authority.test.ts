@@ -14,8 +14,16 @@ describe("system-wide runtime authority repair", () => {
   it("rejects invalid provider JSON Schema before dispatch", () => {
     expect(() => assertValidProviderJsonSchema({ type: "object", properties: { x: { type: "never" } } }))
       .toThrow(InvalidProviderRequestContractError);
+    expect(() => assertValidProviderJsonSchema({
+      type: "object",
+      properties: { status: { const: "available" } },
+    })).toThrow(InvalidProviderRequestContractError);
     expect(() => assertValidProviderJsonSchema({ type: "object", properties: { x: { type: "string" } } }))
       .not.toThrow();
+    expect(() => assertValidProviderJsonSchema({
+      type: "object",
+      properties: { status: { type: "string", const: "available" } },
+    })).not.toThrow();
   });
 
   it("treats invalid-schema responses as deterministic request defects", () => {
