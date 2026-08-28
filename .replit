@@ -41,10 +41,6 @@ author = "agent"
 task = "workflow.run"
 args = "Start application"
 
-[[workflows.workflow.tasks]]
-task = "workflow.run"
-args = "benchmark"
-
 
 [[workflows.workflow]]
 name = "Start application"
@@ -104,7 +100,7 @@ outputType = "console"
 
 [[workflows.workflow.tasks]]
 task = "shell.exec"
-args = "npm run benchmark -- --sections historical,real-life --models resonance,gpt-5,claude-sonnet-4-5 --repetitions 1 --concurrency 3 --server-mode external --base-url https://urbanwolfprotocol.com --invite-codes $BENCHMARK_INVITE_CODES --run-root benchmarks/unified/runs"
+args = "npm run benchmark -- --sections historical,real-life --models resonance,gpt-5,claude-sonnet-4-5 --repetitions 1 --concurrency 3 --server-mode external --base-url https://urbanwolfprotocol.com --invite-codes $BENCHMARK_INVITE_CODES --run-root benchmarks/unified/runs --resume-active"
 
 [[workflows.workflow]]
 name = "e2e-playwright"
