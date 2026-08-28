@@ -6124,7 +6124,7 @@
   {
     "file": "server/routes.ts",
     "lines": [
-      20588
+      20624
     ],
     "authority": "user-facing trust-signal projection",
     "classification": "not-applicable (read-side quality derivation)",
@@ -6136,9 +6136,9 @@
   {
     "file": "server/routes.ts",
     "lines": [
-      18683,
-      18695,
-      18700
+      18719,
+      18731,
+      18736
     ],
     "authority": "comparison-group status-poll response projection",
     "classification": "not-applicable (ephemeral per-response visibility control)",

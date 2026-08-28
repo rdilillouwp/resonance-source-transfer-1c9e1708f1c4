@@ -100,7 +100,7 @@ outputType = "console"
 
 [[workflows.workflow.tasks]]
 task = "shell.exec"
-args = "npm run benchmark -- --sections historical,real-life --models resonance,gpt-5,claude-sonnet-4-5 --repetitions 1 --concurrency 3 --server-mode managed --invite-codes $BENCHMARK_INVITE_CODES"
+args = "npm run benchmark -- --sections historical,real-life --models resonance,gpt-5,claude-sonnet-4-5 --repetitions 1 --concurrency 3 --server-mode external --base-url https://urbanwolfprotocol.com --invite-codes $BENCHMARK_INVITE_CODES"
 
 [[workflows.workflow]]
 name = "e2e-playwright"

@@ -241,9 +241,12 @@ describe(".replit benchmark workflow command", () => {
     expect(args).toContain("--sections historical,real-life");
   });
 
-  it("runs the configured comparison model set through the managed server", () => {
+  it("runs the configured comparison model set against the published external server", () => {
     expect(args).toContain("--models resonance,gpt-5,claude-sonnet-4-5");
-    expect(args).toContain("--server-mode managed");
+    expect(args).toContain("--server-mode external");
+    expect(args).toContain("--base-url https://urbanwolfprotocol.com");
+    expect(args).not.toContain("--server-mode managed");
+    expect(args).not.toContain("127.0.0.1");
   });
 
   it("keeps the benchmark run bounded and reproducible", () => {
