@@ -87,7 +87,9 @@ describe("publication writer retirement", () => {
     expect(publicationInsert).toBeGreaterThanOrEqual(0);
     expect(ledgerSeal).toBeGreaterThan(publicationInsert);
     expect(terminalWriter).toContain("outputFinalizationLedger");
-    expect(terminalWriter).toContain("final_public_body_len: exactPublicBody.length");
+    expect(terminalWriter).toContain(
+      'final_public_body_len: Buffer.byteLength(exactPublicBody, "utf8")',
+    );
     expect(terminalWriter).toContain('"publication_records.rendered_body"');
     expect(terminalWriter).toContain("publication_id: isDeliverablePublication ? decisionId : null");
     expect(terminalWriter).toContain("publication_ledger_sealed_at: _terminalCommittedAt.toISOString()");
