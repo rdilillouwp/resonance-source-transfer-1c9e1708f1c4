@@ -142,3 +142,4 @@
 - [Dependency security under Node 20](dependency-security-node20.md) — keep npm and pnpm locks aligned; PDF.js must remain on its Node-20-compatible safe line unless the runtime is upgraded.
 - [Detached benchmark runner launch](detached-benchmark-runner-launch.md) — use a detached CodeExecution child; persist evidence under the workspace because restarts erase `/tmp`
 - [Replit port mappings and exact benchmark receipts](replit-port-mapping-receipt-identity.md) — temporary unmapped servers can auto-commit `.replit` and invalidate exact-source release evidence
+- [Exact-commit worktrees need ignored readiness assets](exact-commit-worktree-readiness-assets.md) — hydrate ignored fixtures/generated files before opening inspection or clean worktrees fail falsely
