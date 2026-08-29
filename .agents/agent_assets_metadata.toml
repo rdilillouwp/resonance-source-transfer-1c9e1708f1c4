@@ -4546,8 +4546,8 @@ description = "Browser-download page containing the exact current-source evidenc
 id = "RXGdmDrLMyRXE3zmJY1s5"
 uri = "file://artifacts/RESONANCE_CURRENT_HEAD_SYSTEM_WIDE_RUNTIME_REPAIR_EVIDENCE.zip"
 type = "unspecified"
-title = "Direct ZIP Download — RESONANCE Evidence"
-description = "Direct download of the evidence ZIP."
+title = "RESONANCE Current-Head System-Wide Runtime Repair Evidence"
+description = "Existing evidence ZIP; SHA-256 c9e7d181475b27a6d5d0407d945b1a072f421e6ab009c636babff915c1abae09."
 
 [[outputs]]
 id = "HQlQCqVGsWHWvnV3QkBSl"
