@@ -1,0 +1,176 @@
+    failureReason: sanitizedFailureCause,
+    targetStatus,
+    mirror,
+    synthesizedOutputMode,
+    hasBypassBug: outcome.hasBypassBug === true,
+    synthesisRoute: _synthesisRoute,
+    recommendationDirection: _recDir,
+    recommendationStrength: _recStr,
+    recommendationPosition: _recPos,
+    advisoryRecoveryTriggered: _advRecov,
+    publicationRecoveryTriggered: _pubRecov,
+  }, sanitizedOutcome);
+  if (_terminalWriteReceipt.disposition !== "committed") {
+    return terminalWriteResult(outcome.sessionId, outcome.publicationState, _terminalWriteReceipt);
+  }
+
+  // [Fix 4] — synthesis_terminal_written: one definitive post-persistence audit
+  // event emitted ONLY after persistTerminalTruthAtomic returns successfully.
+  // Cannot fire twice: persistTerminalTruthAtomic is write-once (terminalStateLocked
+  // guard throws on any second call). Fire-and-forget to avoid blocking the
+  // finalization path on the audit write.
+  void storage.createAuditLog({
+    sessionId: outcome.sessionId,
+    action: "synthesis_terminal_written",
+    details: {
+      publicationState: outcome.publicationState,
+      finalStatus,
+      outputStatus,
+      finalAnswerHash: _effectiveFinalAnswer.length > 0
+        ? hashText(_effectiveFinalAnswer)
+        : null,
+      finalAnswerLength: _effectiveFinalAnswer.length,
+      synthesisRoute: _synthesisRoute ?? null,
+      via: "persistTerminalTruthAtomic",
+    },
+  }).catch((e: unknown) => {
+    console.warn(
+      `[persist-terminal-outcome] Session ${outcome.sessionId}: synthesis_terminal_written audit write failed (non-fatal):`,
+      e instanceof Error ? e.message : String(e),
+    );
+  });
+
+  // Task #1267 Phase 1 — top-of-session aggregate at the post-atomic-write
+  // boundary (so we only record sessions that actually persisted). The
+  // helper internally gates on `PERF_INSTRUMENTATION_1267=1` and clears
+  // its per-session counter map either way to bound memory.
+  recordSessionAggregate({
+    sessionId: outcome.sessionId,
+    terminalState: finalStatus,
+    publicationState: outcome.publicationState,
+  });
+
+  _emitTransition(
+    outcome.publicationState,
+    targetStatus,
+    "finalization.gate",
+    null,
+  );
+
+  // Task #2834 — write receipt for all canonical terminal paths (withheld/failed/advisory/certified).
+  // Fire-and-forget: never blocks finalization. write-once: onConflictDoNothing prevents
+  // duplicate rows when the phase-controller snapshot path also writes a receipt for
+  // delivered (certified/advisory) sessions.
+  _writeReceiptNonBlocking(outcome.sessionId, "normal_terminal");
+
+  // Task #1738 — fire-and-forget guidance generation for sessions that
+  // receive a guidance-eligible publication state. Never throws into the
+  // finalization path — failures are logged only.
+  const _guidanceFinalText = _effectiveFinalAnswer.length > 0 ? _effectiveFinalAnswer : null;
+  if (_guidanceFinalText) {
+    import("../decision-guidance-generator").then(({ generateAndPersistGuidance }) => {
+      generateAndPersistGuidance({
+        sessionId: outcome.sessionId,
+        synthesizedOutput: _guidanceFinalText,
+        publicationState: outcome.publicationState,
+        publicationReasonCode: outcome.publicationReasonCode ?? null,
+        storage,
+      }).catch((err: unknown) => {
+        console.warn(
+          `[GUIDANCE] Session ${outcome.sessionId}: background generation failed:`,
+          err instanceof Error ? err.message : String(err),
+        );
+      });
+    }).catch((err: unknown) => {
+      console.warn(`[GUIDANCE] Session ${outcome.sessionId}: generator import failed:`, err instanceof Error ? err.message : String(err));
+    });
+  }
+
+  return terminalWriteResult(outcome.sessionId, outcome.publicationState, _terminalWriteReceipt);
+
+  } catch (_persistInternalErr: unknown) {
+    // Release the finalization claim so the rescue/watchdog can retry on the
+    // next tick without waiting for the stale-claim reclaim threshold. This
+    // fires only when a guard throws after claim acquisition (e.g.
+    // assertValidPublicationOutcome). Normal success paths return above and
+    // never reach this catch.
+    if (_persistClaimId !== null) {
+      storage.clearFinalizationClaim(outcome.sessionId, _persistClaimId)
+        .catch((e: unknown) => console.warn(
+          `[persistTerminalOutcome] CLAIM-RELEASE-ON-ERROR (session=${outcome.sessionId}):`,
+          e instanceof Error ? e.message : String(e),
+        ));
+    }
+    throw _persistInternalErr;
+  } finally {
+    // Stop the lease controller in all exit paths — success, error, and skipped.
+    // stop() is idempotent and clears the renewal interval without touching
+    // another owner's claim. Must be in `finally` so the timer is always
+    // cleaned up even when the catch re-throws.
+    if (_leaseController !== null) {
+      await _leaseController.stop().catch((e: unknown) => {
+        console.warn(
+          `[FINALIZATION-LEASE] session=${outcome.sessionId}: controller stop failed (non-fatal):`,
+          e instanceof Error ? e.message : String(e),
+        );
+      });
+    }
+  }
+}
+
+// ─── Task #1334 — invariant reroute helper ────────────────────────────────
+// Internal helper called at every persist boundary when invariant violations
+// are detected. Emits INVARIANT_VIOLATION_CAUGHT for each violation and
+// constructs a corrected storage payload (advisory or failed).
+// NOT exported — callers must use checkPublicationStateInvariants + this
+// helper via enforceAndPersistWithInvariantGuard pattern above.
+
+type _InvariantRerouteContext = {
+  advisoryReason: string | null;
+  withholdReason: string | null;
+  finalStatus: string;
+  outputStatus: string;
+  targetStatus: string;
+  synthesizedOutputMode: "overwrite" | "preserve_and_mark_stale";
+  sanitizedFailureCause: string | null;
+};
+
+type _InvariantRerouteResult = {
+  correctedState: "advisory" | "failed";
+  payload: UnsealedTerminalTruthPayload;
+};
+
+function _applyInvariantReroute(
+  storage: IStorage,
+  sanitizedOutcome: TerminalOutcome,
+  finalBodyToPersist: string | null,
+  mirror: Record<string, unknown>,
+  ctx: _InvariantRerouteContext,
+  violations: PublicationStateInvariantViolation[],
+): _InvariantRerouteResult {
+  // Bug-3 fix: when ADVISORY_OUTPUT_COLLAPSE fires on a genuine short advisory body
+  // (e.g. decision_override sessions that produce concise 300–749 char outputs),
+  // supplement the body to meet the floor rather than hard-failing the session.
+  // The 750-char floor was designed to catch fixed-length canned stubs; a real
+  // decision output that is complete but concise should be supplemented and published
+  // rather than discarded. A canned withhold envelope (detected by
+  // isCannedNoUsableAnswerEnvelope) is still routed to failed — only genuine content is
+  // eligible for supplementation. All other violations still follow the standard path.
+  const _collapseViolations = violations.filter((v) => v.invariantCode === "ADVISORY_OUTPUT_COLLAPSE");
+  const _hasOnlyCollapseOrAdvisoryViolations =
+    _collapseViolations.length > 0 &&
+    violations.every((v) => v.invariantCode === "ADVISORY_OUTPUT_COLLAPSE" || v.recommendation === "advisory");
+  const _bodyStr = typeof finalBodyToPersist === "string" ? finalBodyToPersist.trim() : "";
+  const _isGenuineShortBody =
+    _bodyStr.length >= 300 &&
+    !isCannedNoUsableAnswerEnvelope(finalBodyToPersist);
+
+  if (
+    _hasOnlyCollapseOrAdvisoryViolations &&
+    _isGenuineShortBody &&
+    sanitizedOutcome.publicationState === "advisory"
+  ) {
+    const _supplement = [
+      "",
+      "---",
+      "",

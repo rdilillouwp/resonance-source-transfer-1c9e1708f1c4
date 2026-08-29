@@ -1,0 +1,261 @@
+              let stdOut = postLoopSession.standardOutput;
+              if (!stdOut) {
+                for (let wait = 0; wait < 6; wait++) {
+                  await new Promise(r => setTimeout(r, 2000));
+                  const refreshed = await storage.getSession(session.id);
+                  if (refreshed?.standardOutput) { stdOut = refreshed.standardOutput; break; }
+                }
+              }
+              if (stdOut) {
+                const { computeObjectiveScores } = await import("./objective-scoring");
+                const scoringLogs = await storage.getAuditLogs(session.id);
+                const inputLog = scoringLogs.find(l => l.action === "session_input");
+                const scoringInput = inputLog?.prompt || "";
+                const deferredSession = await storage.getSession(session.id);
+                const deferredAiData = (deferredSession?.adaptiveIntelligence as Record<string, any>) || {};
+                const deferredHasPublicDecision = !!(deferredAiData.publicDecisionOutput && typeof deferredAiData.publicDecisionOutput === "string" && deferredAiData.publicDecisionOutput.length > 30);
+                let scoringProtocolOutput: string;
+                if (deferredHasPublicDecision) {
+                  scoringProtocolOutput = deferredAiData.publicDecisionOutput;
+                } else {
+                  const passedLogs = scoringLogs.filter(l => l.action === "phase_passed" && l.output);
+                  scoringProtocolOutput = passedLogs[0]?.output || "";
+                }
+                if (scoringInput && scoringProtocolOutput) {
+                  const scores = await computeObjectiveScores(scoringInput, stdOut, scoringProtocolOutput);
+                  await storage.updateSessionObjectiveScores(session.id, scores);
+                  console.log(`[objective-scoring] Deferred scoring completed for session ${session.id}`);
+                }
+              }
+            }
+          } catch (err) {
+            console.error(`[objective-scoring] Deferred scoring failed for session ${session.id}:`, err);
+          }
+
+          if (runUserSession?.id) {
+            writePostRunMemory(session.id, runUserSession.id).catch(err =>
+              console.error(`[adaptive-memory] Post-run memory write failed for session ${session.id}:`, err)
+            );
+          }
+
+          if (notifyEmail) {
+            const finalSess = await storage.getSession(session.id).catch(err => { console.error(`[PUBLIC RUN] Failed to get session ${session.id} for email notification:`, err); return null; });
+            const terminalStatus = finalSess?.status as "completed" | "hardlocked" | "hardlocked_reviewable" | "failed" | "knowledge_gap" | undefined;
+            const statusForEmail: "completed" | "hardlocked" | "hardlocked_reviewable" | "failed" | "knowledge_gap" =
+              terminalStatus && ["completed", "hardlocked", "hardlocked_reviewable", "failed", "knowledge_gap"].includes(terminalStatus)
+                ? terminalStatus
+                : "completed";
+            const completionEmailClaimed = await storage.createAuditLogIfAbsent({ sessionId: session.id, action: "completion_email_sent", details: { status: statusForEmail, sentAt: Date.now(), via: "public_run_success" } });
+            if (completionEmailClaimed) {
+              sendRunCompletionEmail({
+                to: notifyEmail,
+                sessionId: session.id,
+                status: statusForEmail,
+                phasesCompleted: finalSess?.currentPhaseIndex ?? liveRoute.length,
+                totalPhases: liveRoute.length,
+              }).catch(e => console.error(`[PUBLIC RUN] Email notification error for session ${session.id}:`, e));
+            }
+          }
+        } catch (err) {
+          // ─── Task #1226 — Two-class IIFE safety net ─────────────────────
+          // The IIFE calls `runSessionToCompletion` (shared executor). The
+          // safety net in `phase-controller.ts:runSessionToCompletionInner`
+          // handles exceptions for the normal execution path. This outer
+          // catch site covers any error that escapes the executor itself
+          // (e.g. throws from pre/post hooks, budget-check logic, or
+          // unexpected executor crashes) — including route exceptions the
+          // gate converts into a canonical withhold envelope — so they
+          // don't force `failSession()` unconditionally. The classifier in
+          // `phase-loop-error-classifier.ts` distinguishes:
+          //   • "route" — known prompt/route exception → call
+          //     writeCanonicalTerminalStatus({reason:"hard_withhold"})
+          //     so the resolver's forcedTerminalWithhold short-circuit
+          //     emits the canonical withhold envelope. Skip failSession.
+          //   • "infra" — true infrastructure failure → fall through to
+          //     the existing failSession path BUT additionally persist
+          //     an admin-only `infraFailureClass` + stack on the session
+          //     so the failure remains debuggable and is not confused
+          //     with a route exception.
+          // The bias is intentionally conservative; see the classifier
+          // file for the exact allow-list.
+          // Delegate the route-vs-infra decision to the testable helper.
+          // Public surfaces never read the `infraFailure` admin-only key
+          // it persists on adaptiveIntelligence:
+          //   • `public-response-for-session.ts` → `buildInternalAssessment`
+          //     constructs a strongly-typed InternalAssessment that only
+          //     carries known, audited fields (it does not forward
+          //     arbitrary adaptiveIntelligence keys into PublicResponse).
+          //   • `public-response-assembler.ts` produces the typed
+          //     PublicResponse defined in shared/canonical-types.ts —
+          //     `infraFailure` is not a member of that contract.
+          //   • `/api/public/session-history` (server/routes.ts L11663-80)
+          //     selects adaptiveIntelligence from the DB but only uses it
+          //     to compute integrityScore + report-state derivations and
+          //     never includes the raw blob in the response payload.
+          // Admin-only consumers (e.g. /api/admin/*) may read this freely.
+          // Lifecycle cancellation classification: if the error is a PhaseCancelledError
+          // from a session where the terminal lock is already set, the finalization-gate
+          // (or ghost watchdog) owns the session. Classify as lifecycle cancellation and
+          // return early — do NOT run failSession or emit phase_loop_safety_net_infra_failure.
+          // This prevents the smoke-test false positive where a ghost-killed session's
+          // PhaseCancelledError was classified as an infrastructure failure.
+          {
+            const { PhaseCancelledError: _PhaseCancelledError } = await import(
+              "./lib/runtime/retry-manager"
+            );
+            const _cancCheckSession = await storage.getSession(session.id).catch(() => null);
+            const _cancAI = (_cancCheckSession?.adaptiveIntelligence as Record<string, unknown> | null) ?? {};
+            if (err instanceof _PhaseCancelledError && _cancAI.terminalStateLocked === true) {
+              await storage.createAuditLog({
+                sessionId: session.id,
+                action: "phase_execution_cancelled_terminal",
+                details: {
+                  phaseId: (err as { phaseId?: string }).phaseId ?? undefined,
+                  source: "public_run_iife_catch",
+                  timestamp: Date.now(),
+                },
+              }).catch(() => {});
+              return; // finalization-gate owns the session — skip failSession path
+            }
+          }
+          const { handlePhaseLoopFailure: _handlePhaseLoopFailure } = await import(
+            "./lib/runtime/phase-loop-safety-net"
+          );
+          const _safetyOutcome = await _handlePhaseLoopFailure({
+            sessionId: session.id,
+            err,
+            lastPhaseIndex,
+            lastPhaseId: liveRoute[lastPhaseIndex] ?? "",
+            source: "public_run_iife_catch",
+            storage,
+          });
+
+          if (_safetyOutcome.action === "route_withhold") {
+            // Canonical hard_withhold envelope already persisted by the
+            // helper. Run the route-branch downstream side-effects and
+            // return early — do NOT fall through to failSession.
+            if (!_safetyOutcome.terminalReceiptConfirmed) {
+              console.error(
+                `[PUBLIC RUN] Session ${session.id}: route-withhold receipt was not confirmed; ` +
+                `refund and notification suppressed`,
+              );
+              return;
+            }
+            await tryRefundStandardRun("phase_execution").catch(refundErr =>
+              console.error(`[SPINE] tryRefundStandardRun failed for session ${session.id} (route-withhold):`, refundErr),
+            );
+            if (notifyEmail) {
+              const completionEmailClaimed = await storage.createAuditLogIfAbsent({
+                sessionId: session.id,
+                action: "completion_email_sent",
+                details: { status: "withheld", sentAt: Date.now(), via: "public_run_route_withhold" },
+              });
+              if (completionEmailClaimed) {
+                sendRunCompletionEmail({
+                  to: notifyEmail,
+                  sessionId: session.id,
+                  status: "completed",
+                  phasesCompleted: lastPhaseIndex,
+                  totalPhases: liveRoute.length,
+                }).catch(e => console.error(`[PUBLIC RUN] Email notification error for session ${session.id}:`, e));
+              }
+            }
+            return; // safety net handled it
+          }
+
+          // The safety-net owns the one terminal write and propagates its exact
+          // receipt. A second call would only see an already-terminal skip and
+          // cannot prove which decision committed.
+          if (!_safetyOutcome.terminalReceiptConfirmed) {
+            console.error(
+              `[PUBLIC RUN] Session ${session.id}: infrastructure-failure receipt was not confirmed; ` +
+              `refund and notification suppressed`,
+            );
+            return;
+          }
+
+          const _failedPhaseId = liveRoute[lastPhaseIndex] ?? "";
+          const _execFailStage: BillingFailureStage = await (async (): Promise<BillingFailureStage> => {
+            try {
+              const { PHASE_FAMILY_REGISTRY: phaseReg } = await import("./lib/runtime/decision-route-authority");
+              const family = phaseReg[_failedPhaseId] ?? null;
+              if (family === "packaging") return "export";
+            } catch (regErr) {
+              console.error(`[SPINE] Session ${session.id}: failed to resolve phase family for billing stage:`, regErr);
+            }
+            return lastPhaseIndex >= liveRoute.length - 1 ? "synthesis" : "phase_execution";
+          })();
+          await tryRefundStandardRun(_execFailStage).catch(refundErr => console.error(`[SPINE] tryRefundStandardRun failed for session ${session.id}:`, refundErr));
+
+          if (notifyEmail) {
+            const completionEmailClaimed = await storage.createAuditLogIfAbsent({ sessionId: session.id, action: "completion_email_sent", details: { status: "failed", sentAt: Date.now(), via: "public_run_error" } });
+            if (completionEmailClaimed) {
+              sendRunCompletionEmail({
+                to: notifyEmail,
+                sessionId: session.id,
+                status: "failed",
+                phasesCompleted: lastPhaseIndex,
+                totalPhases: liveRoute.length,
+              }).catch(e => console.error(`[PUBLIC RUN] Email notification error for session ${session.id}:`, e));
+            }
+          }
+        }
+      })().catch(async err => {
+        // Task #1610 — Integration Point 3: outer IIFE catch must attempt
+        // canonical terminal closure instead of silently swallowing the error.
+        // ensureCanonicalTerminalClosure never throws; the inner .catch(() => {})
+        // is a belt-and-suspenders guard against any dynamic-import failure.
+        console.error(`[PUBLIC RUN] Unhandled error in background IIFE for session ${session.id}:`, err);
+        await ensureCanonicalTerminalClosure({
+          sessionId: session.id,
+          reason: "uncaught_iife_error",
+          source: "public_run_iife_catch",
+          originalError: err,
+        }).catch((err: unknown) => console.warn('[ROUTES] audit log write failed (non-fatal):', err instanceof Error ? err.message : String(err)));
+      });
+
+      setTimeout(async () => {
+        if (!executionPipelinePhaseStarted) {
+          console.error(`[FAST-FAIL] Session ${session.id}: Execution pipeline did not reach the canonical execution engine within 10 seconds — marking failed`);
+          try {
+            const currentSess = await storage.getSession(session.id);
+            if (currentSess && currentSess.status === "in_progress") {
+              // Task #1610 — Integration Point: fast-fail gate routes through canonical
+              // terminal closure so publication_state is set (not just status=failed).
+              const fastFailClosure = await ensureCanonicalTerminalClosure({
+                sessionId: session.id,
+                reason: "early_phase_stall",
+                source: "fast_fail_execution_pipeline_not_started",
+                phaseIndex: 0,
+              }).catch(closureErr => {
+                console.error(`[FAST-FAIL] ensureCanonicalTerminalClosure failed for session ${session.id}:`, closureErr);
+                return null;
+              });
+              if (fastFailClosure?.persisted !== true) {
+                console.error(
+                  `[FAST-FAIL] Session ${session.id}: terminal receipt was not confirmed; ` +
+                  `audit and credit restoration suppressed`,
+                );
+                return;
+              }
+              await storage.createAuditLog({
+                sessionId: session.id,
+                action: "execution_pipeline_not_started",
+                details: { reason: "execution_pipeline_not_started", timeoutMs: 10000, timestamp: Date.now() },
+              });
+              if (runToken && !isAdminSession) {
+                await storage.restoreSessionCredits(session.id, "execution_pipeline_not_started").catch(err => {
+                  console.error(`[FAST-FAIL] Session ${session.id}: credit_restoration_failed — restoreSessionCredits (stage=execution_pipeline_not_started, deliveryState=no_artifact):`, err);
+                  storage.createAuditLog({ sessionId: session.id, action: "credit_restoration_failed", details: { stage: "execution_pipeline_not_started", operation: "restoreSessionCredits", deliveryState: "no_artifact", error: String(err) } }).catch(auditErr => console.error(`[FAST-FAIL] Session ${session.id}: audit log write failed:`, auditErr));
+                });
+              }
+            }
+          } catch (ffErr) {
+            console.error(`[FAST-FAIL] Error handling fast-fail for session ${session.id}:`, ffErr);
+          }
+        }
+      }, 10000);
+
+      console.log(`[ROUTE-DEBUG] Session ${session.id}: activePhaseRoute.length=${activePhaseRoute.length}, phaseRoute.length=${phaseRoute.length}, tier=${detected.complexityTier}, scPath=${sessionInevitableMode.active ? "DECISION_OVERRIDE_BYPASS" : "standard"}, userMode=${executionModeUser || "none"}`);
+
+      if (sessionInevitableMode.active) {

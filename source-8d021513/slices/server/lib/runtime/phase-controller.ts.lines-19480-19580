@@ -1,0 +1,101 @@
+  // Task #601: Stamp per-phase route trace on execution result (all paths, including null-family runs).
+  // For executed phases: "suppressed" means a hard-excluded phase somehow reached execution (guard),
+  // "allowed" means it was explicitly permitted for this domain family,
+  // "optional" means it ran but falls outside the strict allowedPhaseCategories.
+  // "unclassified" means no domain family was resolved — low-confidence or general routing.
+  if (ctxDomainFamily) {
+    const isHardExcludedOnResult = sessionAIForDomain.collectivePlanRequired !== true &&
+      (DOMAIN_HARD_EXCLUSIONS[ctxDomainFamily]?.includes(currentPhase.id) ?? false);
+    if (isHardExcludedOnResult) {
+      // Should not happen — hard-excluded phases are blocked before this point.
+      // Guard: stamp as suppressed to signal audit anomaly.
+      result.routeCompatibility = "suppressed";
+      result.suppressionReason = `GUARD: Phase ${currentPhase.id} is a hard exclusion for domain family '${ctxDomainFamily}' but was executed — contamination guard should have blocked this`;
+      result.selectionReason = undefined;
+    } else {
+      // Route family controls emphasis, not cognitive membership. Any phase in
+      // the persisted collective plan is an allowed contributor; specialist
+      // ethics phases are likewise allowed when the decision overlay is active.
+      if (_collectiveSelectedPhaseIds.has(currentPhase.id)) {
+        result.routeCompatibility = "allowed";
+        result.selectionReason = `Phase ${currentPhase.id} selected by the collective material-value plan; primary route '${ctxDomainFamily}' controls emphasis only`;
+      } else if (currentPhase.id.startsWith("ethics_phase_") && ctxDomainFamily === "decision_ethics_tradeoff") {
+        result.routeCompatibility = "allowed";
+        result.selectionReason = `Phase ${currentPhase.id} selected by the decision/ethics specialist overlay`;
+      } else {
+        result.routeCompatibility = "optional";
+        result.selectionReason = `Phase ${currentPhase.id} was added adaptively after plan sealing; primary route '${ctxDomainFamily}' controls emphasis only`;
+      }
+      result.suppressionReason = undefined;
+    }
+  } else {
+    // No domain family resolved (low-confidence or general routing): stamp deterministic defaults.
+    // Use "optional" to stay within the allowed trace contract: allowed|optional|suppressed.
+    result.routeCompatibility = "optional";
+    result.selectionReason = `Phase ${currentPhase.id} ran under general routing — no domain family resolved`;
+    result.suppressionReason = undefined;
+  }
+
+  // Task #607: Record phase execution trace in route audit logger (best-effort, non-blocking).
+  // This populates per-session contamination summary and emits low-confidence trace metadata.
+  try {
+    const { recordPhaseTraceEntry } = await import("./route-audit-logger");
+    const { getPhaseClassification: getPhaseClassForAudit } = await import("./phase-classification");
+    const phaseClassForAudit = getPhaseClassForAudit(currentPhase.id);
+    recordPhaseTraceEntry(sessionId, {
+      phaseId: currentPhase.id,
+      phaseCategory: phaseClassForAudit || "unknown",
+      routeFamily: (ctxDomainFamily as import("./route-families").RouteFamilyId | null) ?? null,
+      routeCompatibility: (result.routeCompatibility || "optional") as import("./route-audit-logger").RouteCompatibilityStatus,
+      selectionReason: result.selectionReason || `Phase ${currentPhase.id} executed`,
+      suppressionReason: result.suppressionReason || null,
+      contributionScore: 1.0,
+      blocked: result.routeCompatibility === "suppressed",
+    });
+  } catch (_auditErr) { /* non-fatal — route audit is trace-only */ }
+
+  const finishTs = Date.now();
+  const isHardlocked = result.status === "hardlocked";
+  const isKnowledgeGap = result.status === "knowledge_gap";
+  const isTimedOut = result.status === "timed_out";
+  // Timed-out phases advance the session (graceful degradation) but are reported as degraded, not passed.
+  // Ordinary failed/corrupted phases are advanced only by the group coordinator
+  // after their terminal disposition is durably recorded.
+  const shouldAdvance = result.status === "passed" || isTimedOut;
+  const nextPhaseIndex = terminalExitTriggered ? phases.length : (shouldAdvance ? currentPhaseIndex + 1 : currentPhaseIndex);
+  const isComplete = terminalExitTriggered || ((result.status === "passed" || isTimedOut) && nextPhaseIndex >= phases.length);
+
+  const refreshedSession = await getCachedSession(sessionId);
+  const isReviewableGate = refreshedSession?.status === "hardlocked_reviewable";
+
+  // Task #1403: parallel group phases are NEVER stale — the group coordinator
+  // owns the currentPhaseIndex write after Promise.all resolves.  Applying the
+  // stale-execution guard here would silently drop logPhaseCompletionSignal,
+  // progressiveDecisionStateMerge, and all other per-phase audit writes for the
+  // "late-finishing" phase in the group.
+  const _coordinatorOwnsProgress =
+    _internalGroupPhaseIndex !== undefined && _internalGroupStartIndex !== undefined;
+  const isStale = !_coordinatorOwnsProgress
+    && !!refreshedSession
+    && (refreshedSession.currentPhaseIndex ?? 0) > currentPhaseIndex;
+  if (isStale) {
+    console.warn(`[phase-controller] Session ${sessionId}: Stale phase execution for phase ${currentPhase.id} (index ${currentPhaseIndex}) — session already at index ${refreshedSession.currentPhaseIndex}. Skipping DB writes.`);
+  }
+
+  // Settlement must precede the progress cursor. A restart between these two
+  // writes may replay a phase safely, but it must never expose an advanced
+  // cursor with no durable terminal disposition for that phase.
+  if (!isStale) {
+    await persistCurrentPlanPhaseDisposition(
+      sessionId,
+      currentPhase.id,
+      result.status === "timed_out"
+        ? "timed_out"
+        : result.status === "passed" || result.status === "knowledge_gap"
+          ? "passed"
+          : "failed",
+      _capturedRouteGeneration,
+      "phase_result_before_progress",
+      {
+        reason: result.status === "passed" || result.status === "timed_out"
+          ? null

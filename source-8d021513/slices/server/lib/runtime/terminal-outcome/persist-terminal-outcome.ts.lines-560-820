@@ -1,0 +1,261 @@
+          `publicationReasonCode is populated. Refusing to persist ` +
+          `contradictory terminal outcome.`,
+        );
+      }
+      break;
+    }
+  }
+}
+
+// ─── Status mapping (master spec §8) ────────────────────────────────────
+// publicationState → sessions.status. Forbidden combinations are caught
+// by the canonical-state-machine guard inside the atomic writer.
+
+function publicationStateToSessionStatus(
+  p: TerminalOutcomePublicationState,
+): string {
+  switch (p) {
+    case "certified":
+      return "completed";
+    case "advisory":
+      return "completed_with_errors";
+    case "withheld":
+      return "knowledge_gap";
+    case "failed":
+      return "failed";
+  }
+}
+
+function publicationStateToFinalStatus(
+  p: TerminalOutcomePublicationState,
+): { finalStatus: string; outputStatus: string } {
+  switch (p) {
+    case "certified":
+      return { finalStatus: "certified", outputStatus: "delivered" };
+    case "advisory":
+      return { finalStatus: "degraded", outputStatus: "degraded" };
+    case "withheld":
+      return { finalStatus: "knowledge_gap", outputStatus: "withheld" };
+    case "failed":
+      return { finalStatus: "failed", outputStatus: "failed" };
+  }
+}
+
+// ─── Reason mapping (advisory_reason / withhold_reason) ──────────────────
+
+function deriveReasonColumns(outcome: TerminalOutcome): {
+  advisoryReason: string | null;
+  withholdReason: string | null;
+} {
+  if (outcome.publicationState === "advisory") {
+    return {
+      advisoryReason: outcome.advisoryCauses[0] ?? "advisory_unspecified",
+      withholdReason: null,
+    };
+  }
+  if (outcome.publicationState === "withheld") {
+    // Task #1265 — no `withheld_unspecified` fallback. The publication-
+    // state invariant (`assertValidPublicationOutcome`) runs before this
+    // function in the persist flow and guarantees at least one non-empty
+    // trimmed cause exists in `withheldCauses`. Pick the FIRST non-empty
+    // entry (matching the invariant's lookup) so arrays like
+    // `["", "specific_cause"]` derive cleanly instead of throwing.
+    // Reaching this branch with no non-empty cause would be a programmer
+    // error, so we surface it loudly rather than silently writing a
+    // placeholder that hides upstream bugs (the F-1 failure mode in #1264).
+    const cause = outcome.withheldCauses.find(
+      (c) => typeof c === "string" && c.trim().length > 0,
+    );
+    if (cause === undefined) {
+      throw new Error(
+        `[persistTerminalOutcome] deriveReasonColumns: WITHHELD_WITHOUT_CAUSE ` +
+        `(session=${outcome.sessionId}) reached after invariant check — ` +
+        `programmer error.`,
+      );
+    }
+    return {
+      advisoryReason: null,
+      withholdReason: cause,
+    };
+  }
+  return { advisoryReason: null, withholdReason: null };
+}
+
+// ─── Task #2834 — fire-and-forget receipt write for all terminal paths ────────
+// Called immediately after every persistTerminalTruthAtomic() resolves.
+// Uses dynamic import to avoid a circular module dependency with terminal-truth-snapshot.
+// write-once: onConflictDoNothing in the DB insert prevents duplicate rows when
+// the phase-controller snapshot path already wrote a receipt for delivered sessions.
+// Never throws — receipt failures must not interrupt finalization.
+function _writeReceiptNonBlocking(sessionId: number, cause: string): void {
+  void (async () => {
+    try {
+      const { writeSessionReceipt } = await import("../terminal-truth-snapshot");
+      await writeSessionReceipt(sessionId, null);
+    } catch (_receiptErr: unknown) {
+      console.warn(
+        `[SESSION-RECEIPT] Session ${sessionId}: receipt write failed (${cause}, non-fatal):`,
+        _receiptErr instanceof Error ? _receiptErr.message : String(_receiptErr),
+      );
+    }
+  })();
+}
+
+// ─── Public API ──────────────────────────────────────────────────────────
+
+export interface PersistTerminalOutcomeResult {
+  sessionId: number;
+  publicationState: TerminalOutcomePublicationState;
+  disposition?: TerminalTruthWriteReceipt["disposition"];
+  canonicalPublicationDecisionId?: string;
+  selectedBodySha256?: string;
+  conflict?: true;
+  /** BUG-006: Set to true when this invocation lost the finalization claim race
+   *  and skipped all writes. The winning invocation will complete finalization.
+   *  Callers that need to distinguish skip from completion should check this flag. */
+  skipped?: true;
+}
+
+function terminalWriteResult(
+  sessionId: number,
+  publicationState: TerminalOutcomePublicationState,
+  receipt: TerminalTruthWriteReceipt,
+): PersistTerminalOutcomeResult {
+  return {
+    sessionId,
+    publicationState,
+    disposition: receipt.disposition,
+    canonicalPublicationDecisionId: receipt.canonicalPublicationDecisionId,
+    selectedBodySha256: receipt.selectedBodySha256,
+    ...(receipt.disposition === "conflict" ? { conflict: true as const, skipped: true as const } : {}),
+  };
+}
+
+export async function persistTerminalOutcome(
+  storage: IStorage,
+  outcome: TerminalOutcome,
+  options?: {
+    artifactGraph?: ArtifactGraph;
+    capturedGeneration?: number;
+    /**
+     * Task #2753 repair — watchdog claim retention.
+     *
+     * When provided, the watchdog has already CAS-claimed
+     * `finalization_claimed_by = watchdogClaimId` and is retaining it through
+     * recovery.  `persistTerminalOutcome` treats this as an inherited claim
+     * (bypasses `tryClaimFinalization`) so the watchdog's hold is never broken.
+     * The caller (routes.ts BUG-006 finally block) releases the claim
+     * owner-qualified via `clearFinalizationClaim` after recovery completes.
+     */
+    watchdogClaimId?: string;
+  },
+): Promise<PersistTerminalOutcomeResult> {
+  assertTerminalOutcomeV2Enabled("persistTerminalOutcome");
+
+  // P0 single positive-publication authority. This compatibility orchestrator
+  // may close failed/withheld sessions, but it may not select or publish an
+  // answer. Positive decisions must be ranked, precommitted, and persisted by
+  // the canonical publication authority in one uninterrupted flow.
+  if (outcome.publicationState === "certified" || outcome.publicationState === "advisory") {
+    throw new Error(
+      `[persistTerminalOutcome] positive publication is retired ` +
+      `(session=${outcome.sessionId}, state=${outcome.publicationState}). ` +
+      `Use runCanonicalPublicationForSession or persistCanonicalPublicationDecision.`,
+    );
+  }
+
+  // Task #2384 — persist artifact graph to adaptive_intelligence.artifactGraph.
+  // Fire-and-forget; never blocks the terminal outcome write path.
+  if (options?.artifactGraph && options.artifactGraph.artifacts.length > 0) {
+    void storage.updateSessionAdaptiveIntelligence(outcome.sessionId, {
+      artifactGraph: options.artifactGraph as unknown as Record<string, unknown>,
+    }).catch((err: unknown) => {
+      console.warn(
+        `[persistTerminalOutcome] artifact graph storage failed (non-fatal): ` +
+        `session=${outcome.sessionId} error=${err instanceof Error ? err.message : String(err)}`,
+      );
+    });
+  }
+
+  // Task #1648 — capture pre-write session state for the terminal transition
+  // audit event emitted at each return point below. Fire-and-forget read;
+  // never throws into the write path.
+  let _preWriteStatus: string | null = null;
+  let _preWritePublicationState: string | null = null;
+  let _preWriteAi: Record<string, unknown> = {};
+  try {
+    const _preWriteSession = await storage.getSession(outcome.sessionId);
+    _preWriteStatus = (_preWriteSession?.status as string | null | undefined) ?? null;
+    _preWritePublicationState = (_preWriteSession?.publicationState as string | null | undefined) ?? null;
+    _preWriteAi = ((_preWriteSession?.adaptiveIntelligence as AdaptiveIntelligenceShape | null) ?? {}) as Record<string, unknown>;
+  } catch (err: unknown) {
+    console.warn('[PERSIST-TERMINAL-OUTCOME] operation failed (non-fatal):', err instanceof Error ? err.message : String(err));
+    // non-blocking — audit event will record null for previous state fields
+  }
+
+  // BUG-006: Atomic finalization claim gate — prevents double-finalization under
+  // concurrent phase-controller invocations.
+  //
+  // Protocol (claim-or-skip):
+  //   tryClaimFinalization: atomic UPDATE that succeeds only when the session is
+  //   unclaimed and non-terminal. If the claim is denied (another writer holds it
+  //   or the session is already terminal), this invocation skips cleanly.
+  //
+  // Stale-claim reclaim is intentionally NOT performed here. That recovery
+  // path belongs exclusively to the watchdog (finalization-watchdog.ts /
+  // reclaimStaleSessionFinalization). Mixing reclaim into the normal write path
+  // confounds audit semantics and can cause two concurrent callers to both
+  // believe they hold the claim.
+  //
+  // Safety: the outer try-catch soft-swallows two expected non-fatal conditions
+  // so the claim gate never blocks the write path in degraded environments:
+  //   1. Migration 0076 not yet applied — PostgreSQL "column does not exist".
+  //   2. Method not implemented on the storage object — TypeError "is not a function"
+  //      (occurs in test environments where a partial storage mock is injected).
+  //
+  // _leaseClaimId: effective claim ID used for finalization lease heartbeats.
+  // Set to the newly acquired claim ID (acquired path) or to the outer
+  // finalizeSession() claim ID (inherited path) so the heartbeat writer
+  // stamps the correct claim across all six finalization stages.
+  //
+  // _persistClaimId: tracks the claim ID we acquired. Set to null when a
+  // successful terminal write completes so the error-cleanup catch below does not
+  // attempt a spurious clearFinalizationClaim on a successfully-written session.
+  let _leaseClaimId: string | null = null;
+  let _persistClaimId: string | null = null;
+  try {
+    const _claimId = `persistTerminalOutcome:${FINALIZATION_INSTANCE_ID}:${Date.now()}`;
+    const _claimed = await storage.tryClaimFinalization(outcome.sessionId, _claimId);
+    if (!_claimed) {
+      // BUG-006: When finalizeSession() in phase-controller.ts claims finalization first
+      // (via DB-level tryClaimFinalization with claimerId "finalizeSession:{pid}:{ts}"),
+      // persistTerminalOutcome() — which runs inside the finalizeSession() IIFE — will find
+      // the slot already claimed.  Detect this "inherited claim" by checking whether the
+      // session's finalizationClaimedBy matches our own process and the finalizeSession
+      // pattern.  If so, proceed as the authorized inner writer; the outer finalizeSession()
+      // owns the claim and it will remain held until the session status goes terminal.
+      let _isInheritedClaim = false;
+      let _isWatchdogHandoff = false;
+      try {
+        const _claimCheckSession = await storage.getSession(outcome.sessionId);
+        const _existingClaimer = _claimCheckSession?.finalizationClaimedBy;
+        // ── Inherited finalizeSession() claim ──────────────────────────────
+        // When finalizeSession() in phase-controller.ts claims first and
+        // persistTerminalOutcome runs as its inner writer, _existingClaimer
+        // starts with "finalizeSession:{pid}:". Proceed as authorized inner
+        // writer; the outer scope owns and will hold the claim.
+        const _isFinalizeSessionClaim =
+          typeof _existingClaimer === "string" &&
+          _existingClaimer.startsWith(`finalizeSession:${FINALIZATION_INSTANCE_ID}:`);
+        // ── Watchdog handoff claim (Task #2753 repair) ─────────────────────
+        // The BUG-006 watchdog CAS-claimed finalization_claimed_by =
+        // watchdogClaimId and is retaining it through recovery.  When
+        // options.watchdogClaimId is supplied by ensureCanonicalTerminalClosure
+        // and matches the session's current claimer, proceed as the authorized
+        // recovery writer.  _persistClaimId is set so the error-cleanup catch
+        // releases the watchdog claim on failure; the caller (routes.ts finally
+        // block) releases it on success via clearFinalizationClaim.
+        _isWatchdogHandoff =
+          !_isFinalizeSessionClaim &&
+          typeof _existingClaimer === "string" &&
+          typeof options?.watchdogClaimId === "string" &&

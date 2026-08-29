@@ -1,0 +1,141 @@
+          // All other failures (hard "fail", or "degraded" from contradiction detection)
+          // must still block REQUIRED phases to preserve enforcement integrity.
+          const isGroundingSoftDemote =
+            spineIntegrity.enforcement_verdict === "degraded" &&
+            !spineIntegrity.contradictionDetected &&
+            !spineIntegrity.entityGroundingPassed;
+          if (phaseRequired && !isGroundingSoftDemote) {
+            phaseEnforcementFailed = true;
+            console.error(`[SPINE-INTEGRITY-GATE] Session ${sessionId} phase ${currentPhase.id}: MERGE_SKIPPED — integrity=${spineIntegrity.enforcement_verdict}, grounding=${spineIntegrity.entityGroundingPassed}, contradiction=${spineIntegrity.contradictionDetected}`);
+            await logSessionEvent(sessionId, "spine_enforcement_gate_triggered",
+              buildSpineEnforcementFailPayload(currentPhase.id, spineIntegrity));
+          } else if (phaseRequired && isGroundingSoftDemote) {
+            console.warn(`[SPINE-INTEGRITY-GATE] Session ${sessionId} phase ${currentPhase.id}: grounding soft-demote on REQUIRED phase — advisory only, not blocking — overlap=${(spineIntegrity.entityOverlapRatio * 100).toFixed(1)}% routeFamily=${_spineCanonicalAuth.effectiveFamily ?? "unclassified"}`);
+            await logSessionEvent(sessionId, "spine_enforcement_gate_triggered",
+              buildSpineEnforcementSoftDemotePayload(currentPhase.id, spineIntegrity));
+          } else {
+            console.warn(`[SPINE-INTEGRITY] Session ${sessionId} phase ${currentPhase.id}: integrity=${spineIntegrity.enforcement_verdict} (optional phase — advisory only)`);
+          }
+        }
+        const spineRecord = {
+          passed: spineIntegrity.passed,
+          enforcement_verdict: spineIntegrity.enforcement_verdict,
+          entityOverlapRatio: spineIntegrity.entityOverlapRatio,
+          contradictionDetected: spineIntegrity.contradictionDetected,
+          phaseId: currentPhase.id,
+          timestamp: Date.now(),
+        };
+        const spineHistory = (spineAI.spineIntegrityHistory as Array<Record<string, unknown>>) || [];
+        // Task #1397: track degraded phases separately for coverage math.
+        // A soft-demoted phase (verdict=degraded, no contradiction) is "degraded-but-usable",
+        // not a hard fail. Record it in degradedGroundingPhaseIds so finalization-gate
+        // can distinguish clean runs from degraded-coverage runs without collapsing them.
+        const isDegradedSoftDemote =
+          !spineIntegrity.passed &&
+          spineIntegrity.enforcement_verdict === "degraded" &&
+          !spineIntegrity.contradictionDetected;
+        const priorDegraded = (spineAI.degradedGroundingPhaseIds as string[]) || [];
+        const patchPayload: Record<string, unknown> = {
+          spineIntegrityResult: spineRecord,
+          spineIntegrityHistory: [...spineHistory, spineRecord],
+        };
+        if (isDegradedSoftDemote && !priorDegraded.includes(currentPhase.id)) {
+          patchPayload.degradedGroundingPhaseIds = [...priorDegraded, currentPhase.id];
+        }
+        await patchAdaptiveIntelligence(sessionId, patchPayload);
+      } catch (spineErr: unknown) {
+        const spineErrMsg = spineErr instanceof Error ? spineErr.message : String(spineErr);
+        // Task #1957: use PAR-aware phase classification in the error path as well.
+        // _spineCanonicalAuth is hoisted before the try; fall back to plain
+        // isRequiredPhase if getCachedSession threw before it could be computed.
+        const phaseRequired = (_spineCanonicalAuth !== null)
+          ? isRequiredPhaseForRoute(currentPhase.id, _spineCanonicalAuth)
+          : isRequiredPhase(currentPhase.id);
+        if (phaseRequired) {
+          phaseEnforcementFailed = true;
+          console.error(`[SPINE-INTEGRITY-GATE] Session ${sessionId} phase ${currentPhase.id}: Enforcement gate error on REQUIRED phase — MERGE_SKIPPED — ${spineErrMsg.slice(0, 200)}`);
+          const failRecord = {
+            passed: false,
+            enforcement_verdict: "fail",
+            error: spineErrMsg.slice(0, 200),
+            phaseId: currentPhase.id,
+            timestamp: Date.now(),
+          };
+          try {
+            const errSpineSession = await getCachedSession(sessionId);
+            const errSpineAI = (errSpineSession?.adaptiveIntelligence as AdaptiveIntelligenceShape) || {};
+            const errSpineHistory = (errSpineAI.spineIntegrityHistory as Array<Record<string, unknown>>) || [];
+            await patchAdaptiveIntelligence(sessionId, {
+              spineIntegrityResult: failRecord,
+              spineIntegrityHistory: [...errSpineHistory, failRecord],
+            });
+          } catch (spineUpdateErr) {
+            console.warn(`[SPINE-INTEGRITY] Session ${sessionId} phase ${currentPhase.id}: Failed to persist spineIntegrityResult to adaptive intelligence — error will not be visible in admin:`, spineUpdateErr instanceof Error ? spineUpdateErr.message : String(spineUpdateErr));
+          }
+        } else {
+          console.warn(`[SPINE-INTEGRITY] Session ${sessionId} phase ${currentPhase.id}: Integrity check error on optional phase (fail-open) — ${spineErrMsg.slice(0, 200)}`);
+        }
+      }
+    }
+
+    // The retry manager has already exhausted initial-envelope retries. Route
+    // this required semantic contract failure through the existing controlled
+    // withhold classifier instead of allowing a later verifier to recast it
+    // as a provider/infrastructure problem.
+    if (
+      result.hardlockReason?.startsWith("REQUIRED_PHASE_CONTRACT_VALIDATION:") &&
+      isRequiredPhase(currentPhase.id)
+    ) {
+      const { RequiredPhaseContractValidationError } = await import("./phase-loop-error-classifier");
+      throw new RequiredPhaseContractValidationError(
+        currentPhase.id,
+        "cognitive_assessment_missing_or_invalid",
+        result.hardlockReason,
+      );
+    }
+
+    if (currentPhaseIndex > 0) {
+      // Task #1984: Settlement barrier — created BEFORE the try block so the finally
+      // clause can always resolve it even if try throws before any set() call.
+      // The barrier is only created for PAR synthesis phases where finalizeSession
+      // could race with the semantic enforcement decision.
+      const _isParSynthSettlementPhase =
+        PAR_OPTIONAL_SYNTHESIS_PHASES.has(currentPhase.id) &&
+        (session?.adaptiveIntelligence as AdaptiveIntelligenceShape | null | undefined)?.lockedRouteFamily === "personal_advisory_reflection";
+      let _settlementBarrierResolve: (() => void) | null = null;
+      if (_isParSynthSettlementPhase) {
+        let _barrierResolve!: () => void;
+        const _barrier = new Promise<void>((res) => { _barrierResolve = res; });
+        _parSynthSettlementBarriers.set(sessionId, _barrier);
+        _settlementBarrierResolve = _barrierResolve;
+        logSessionEvent(sessionId, "par_optional_synthesis_phase_detected", {
+          phaseId: currentPhase.id,
+          lockedRouteFamily: "personal_advisory_reflection",
+          settlementBarrierCreated: true,
+        }).catch(() => { /* non-fatal */ });
+      }
+
+      // Task #1957: hoisted before try so catch/finally blocks can access
+      // PAR-aware phase classification and the generation-fenced audit writer.
+      let _semCanonicalAuth: CanonicalRouteAuthority | null = null;
+      // Deferred until the settlement barrier's finally block has run. This
+      // keeps a required semantic failure on the structured route-withhold
+      // path rather than letting the local verifier catch recast it as infra.
+      let _requiredSemanticContractFailure: Error | null = null;
+      const _logSemanticExecutionEvent = (
+        action: string,
+        details: Record<string, unknown>,
+      ): Promise<void> => logGenerationFencedWorkerEvent(
+        sessionId,
+        _capturedRouteGeneration,
+        action,
+        details,
+      );
+      try {
+        // ROOT-CAUSE NOTE (session 73 / phase_16 duplicate verify):
+        // `runInterPhaseSemanticVerification` was observed to be called twice
+        // for the same phase output ~90 seconds apart. The session lock
+        // (`storage.tryAcquireSessionLock`) is in-process only (an in-memory
+        // Set), so it does not protect against a second `advanceSession` call
+        // that arrives after a server restart or after the first call releases
+        // the lock at the end of its finally block. Under those conditions the

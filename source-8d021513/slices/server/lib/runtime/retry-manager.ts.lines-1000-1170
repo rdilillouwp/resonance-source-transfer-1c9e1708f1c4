@@ -1,0 +1,171 @@
+          attempt,
+          validation_errors: lastValidation!.corrections,
+        }).catch((e: unknown) => console.warn(`[TELEMETRY] Event log failed:`, (e instanceof Error ? e.message : String(e))));
+      }
+
+      retries = attempt;
+      await storage.updatePhaseExecution(phaseExecutionId, "retrying", retries);
+    }
+
+    const prompt = currentMessages.map(m => {
+      const c = typeof m.content === "string" ? m.content : m.content.map(b => b.type === "text" ? b.text : "[IMAGE]").join("\n");
+      return `[${m.role.toUpperCase()}]: ${c}`;
+    }).join("\n\n");
+    const promptHash = hashPrompt(prompt);
+
+    let output = "";
+    let attemptCognitiveAssessment: PhaseCognitiveAssessment | null = null;
+    let assessmentFailureCode: "CONTRACT_MALFORMED" | "CONTRACT_INVALID" | null = null;
+    let callError: string | undefined;
+    // Task #909 — captured once the model call (and any continuation loop)
+    // settles, then read by the validator fast-path battery below to
+    // classify provider-side truncation (`length` / `max_tokens`).
+    // Hoisted to function scope so the deterministic-strip bypass branch
+    // (Task #1052 step 2) can also stamp it without falling through to
+    // the model-call try-block where the original `let` lived.
+    let finishReasonForValidation: string = "stop";
+
+    // ─── Task #1052 step 2: deterministic phrase-only retry ──────────────
+    // When the prior attempt failed for phrase-only reasons, try a pure
+    // string strip of the offending phrases first. If it satisfies the
+    // validators, accept it and skip the model call entirely — this is
+    // the common case for forbidden-phrase violations (e.g., Section 0
+    // closing language) and a fresh model call frequently inflates the
+    // output instead of just deleting the problem phrases.
+    let strippedFallback: string | null = null;
+    let bypassModelCall = false;
+    if (
+      attempt > 0 &&
+      phraseOnlyFixForAttempt &&
+      sanitizedLastOutputForRetry !== null
+    ) {
+      strippedFallback = stripDetectedPhrases(
+        sanitizedLastOutputForRetry,
+        phraseOnlyFixForAttempt.detectedPhrases,
+      );
+      if (strippedFallback !== sanitizedLastOutputForRetry && strippedFallback.length > 0) {
+        const detValidation = validatePhaseOutput(
+          strippedFallback,
+          phase,
+          ctx.inputContentType ?? "factual",
+          ctx.analysisType,
+          { shielded: true, userInput: ctx.userInput },
+        );
+        if (detValidation.passed) {
+          output = strippedFallback;
+          finishReasonForValidation = "stop";
+          // This path only removes validator-identified phrases from an output
+          // that already passed the structured-envelope parse on its prior
+          // attempt. It makes no model call and introduces no new analytical
+          // content, so retain that exact validated assessment instead of
+          // fabricating a new conclusion or incorrectly treating it as absent.
+          attemptCognitiveAssessment = lastValidatedCognitiveAssessment;
+          if (!model) model = "deterministic_strip";
+          bypassModelCall = true;
+          logSessionEvent(ctx.sessionId, "deterministic_phrase_strip_accepted", {
+            phaseId: phase.id,
+            attempt,
+            phrasesStripped: phraseOnlyFixForAttempt.detectedPhrases,
+            outputLength: strippedFallback.length,
+          }).catch((err: unknown) => console.warn(`[RETRY-MANAGER] Session ${ctx.sessionId}: logSessionEvent failed (non-fatal):`, err instanceof Error ? err.message : String(err)));
+        } else {
+          logSessionEvent(ctx.sessionId, "deterministic_phrase_strip_rejected", {
+            phaseId: phase.id,
+            attempt,
+            phrasesStripped: phraseOnlyFixForAttempt.detectedPhrases,
+            stillFailing: detValidation.corrections.slice(0, 3),
+          }).catch((err: unknown) => console.warn(`[RETRY-MANAGER] Session ${ctx.sessionId}: logSessionEvent failed (non-fatal):`, err instanceof Error ? err.message : String(err)));
+        }
+      }
+    }
+
+    if (bypassModelCall) {
+      // Skip the upstream call entirely — `output` is already the
+      // deterministically-cleaned previous output. Continue to the same
+      // sanitize → fast-path → validate flow below; the validators will
+      // re-confirm acceptance and the next iteration of the retry loop
+      // exits via the `validation.passed` branch.
+    } else try {
+      // Task #902 — dynamic, per-phase max-token budget. Falls back to the
+      // legacy flat 25 000 reservation when BENCH_DISABLE_DYNAMIC_TOKENS=1.
+      // kill-switch: BENCH_DISABLE_DYNAMIC_TOKENS — see benchmarks/CONTRACT.md
+      const phaseMainTokenBudget = getPhaseMaxTokenBudget(phase.id);
+      // Task #2699 — capture total call wall-clock; queue wait is reported
+      // separately by callModel so pure generation time remains measurable.
+      const _llmCallStart = Date.now();
+      const callResult = await withCallTimeout(
+        signal => callModel({
+          provider: ctx.provider as ProviderName,
+          role: `phase:${phase.id}:main`,
+          messages: currentMessages,
+          maxTokens: phaseMainTokenBudget,
+          userApiKey: ctx.userApiKey,
+          skipInspection: false,
+          signal,
+          // Task #907 — coalescing scope: phase + attempt so retries
+          // remain independent samples and cross-phase prompt overlap
+          // never collides on the same fingerprint.
+          phaseId: phase.id,
+          subcallType: "phase_main",
+          attempt,
+          sessionId: ctx.sessionId,
+          workloadClass: attempt > 0 ? WorkloadClass.REPAIR : WorkloadClass.PHASE,
+          // Task #1924 — thread complexity tier so the dispatch layer can
+          // activate extended thinking (Anthropic HIGH) or o3 (OpenAI HIGH).
+          governorTier: ctx.governorTier,
+          // Task #2268 — per-run paid opt-in override for o3 escalation.
+          reasoningEscalationOptIn: ctx.reasoningEscalationOptIn,
+          // Phase analysis uses the provider-neutral structured-output bridge.
+          // This is deliberately only the initial call; continuations append
+          // normal text to a validated initial phaseOutput.
+          structuredOutputSchema: PHASE_APPLICABILITY_STRUCTURED_OUTPUT_SCHEMA,
+        }),
+        PHASE_CALL_TIMEOUT_MS,
+        phase.id,
+        ctx.signal,
+      );
+      if (_timingAcc) {
+        const _totalCallMs = Date.now() - _llmCallStart;
+        const _queueWaitMs = callResult.queueWaitMs ?? 0;
+        _timingAcc.llmMs += Math.max(0, _totalCallMs - _queueWaitMs);
+        _timingAcc.queueWaitMs += _queueWaitMs;
+      }
+      const parsedEnvelope = parsePhaseApplicabilityEnvelope(callResult.output);
+      if (!parsedEnvelope.ok) {
+        assessmentFailureCode = parsedEnvelope.code === "MALFORMED_ENVELOPE"
+          ? "CONTRACT_MALFORMED"
+          : "CONTRACT_INVALID";
+        await logSessionEvent(ctx.sessionId, "phase_cognitive_assessment_rejected", {
+          phaseId: phase.id,
+          attempt,
+          reasonCode: assessmentFailureCode,
+        }).catch(() => {});
+        // Preserve the text only for validator diagnostics/retry. It is never
+        // accepted as a required phase success without its envelope.
+        output = callResult.output;
+      } else {
+        output = parsedEnvelope.envelope.phaseOutput;
+        attemptCognitiveAssessment = parsedEnvelope.envelope.cognitiveAssessment;
+        lastValidatedCognitiveAssessment = attemptCognitiveAssessment;
+        await logSessionEvent(ctx.sessionId, "phase_cognitive_assessment_accepted", {
+          phaseId: phase.id,
+          attempt,
+          status: attemptCognitiveAssessment.status,
+          dimensions: attemptCognitiveAssessment.status === "available"
+            ? attemptCognitiveAssessment.dimensions.map((dimension) => ({
+                dimension: dimension.dimension,
+                requestedPhaseIds: dimension.requestedPhaseIds,
+              }))
+            : [],
+          reasonCode: attemptCognitiveAssessment.status === "unavailable"
+            ? attemptCognitiveAssessment.reasonCode
+            : null,
+        }).catch(() => {});
+      }
+      promptTokens += callResult.promptTokens;
+      completionTokens += callResult.completionTokens;
+      model = callResult.model;
+      activeProvider = (callResult.provider ?? ctx.provider) as ProviderName;
+      pushReceipt(callResult.providerRequestId, callResult.providerResponseBody);
+
+      const successfulAttempts = callResult.modelCascade?.attempts.filter(

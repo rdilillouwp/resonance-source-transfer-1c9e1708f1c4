@@ -1,0 +1,171 @@
+): Promise<Record<string, string>> {
+  if (priorOutputKeys.length === 0) return {};
+
+  const logs = await storage.getAuditLogs(sessionId);
+  const rehydrated: Record<string, string> = {};
+
+  for (const phaseId of priorOutputKeys) {
+    const canonicalLog = logs.find(
+      l => l.action === "phase_passed" &&
+        l.details?.phaseId === phaseId
+    );
+    if (canonicalLog?.output) {
+      rehydrated[phaseId] = canonicalLog.output;
+    }
+  }
+
+  return rehydrated;
+}
+
+export interface RetryResult {
+  result: PhaseExecutionResult;
+  hardlocked: boolean;
+  hardlockReason?: string;
+  breachType?: string;
+  failingRules?: { ruleId: string; ruleName: string; evidence?: string; severity: string; message?: string }[];
+}
+
+interface ParsedValidationCorrections {
+  detectedPhrases: string[];
+  missingHeadings: string[];
+  isPhraseOnlyFix: boolean;
+}
+
+// Task #1052 step 2: shared parser used by both `buildRepairPrompt` and
+// the deterministic-strip targeted-retry path so phrase classification
+// stays in lockstep across both call sites.
+function parseValidationCorrections(corrections: string[]): ParsedValidationCorrections {
+  const detectedPhrases: string[] = [];
+  const missingHeadings: string[] = [];
+  let classifiedErrorCount = 0;
+  for (const err of corrections) {
+    const phraseMatch = err.match(/detected:\s*([^.]+)\./i);
+    if (phraseMatch) {
+      phraseMatch[1]
+        .split(/[;,]/)
+        .map(p => p.replace(/\[(?:Section 0 Global|Global Rule)\]/gi, "").trim())
+        .filter(Boolean)
+        .forEach(p => detectedPhrases.push(p));
+      classifiedErrorCount++;
+    }
+    const headingMatch = err.match(/missing required heading[s]?:\s*(.+)/i);
+    if (headingMatch) {
+      headingMatch[1].split(/[;,]/).map(h => h.trim()).filter(Boolean).forEach(h => missingHeadings.push(h));
+      classifiedErrorCount++;
+    }
+  }
+  return {
+    detectedPhrases,
+    missingHeadings,
+    isPhraseOnlyFix: detectedPhrases.length > 0 && classifiedErrorCount === corrections.length,
+  };
+}
+
+// Task #1052 step 2: case-insensitive removal of arbitrary phrases as a
+// pre-model-call deterministic fix. Used when validators report a
+// phrase-only fix so we can avoid a fresh model call (and the rewrite
+// inflation it tends to cause). Whitespace tightening at the end keeps
+// the output looking natural after deletions.
+function stripDetectedPhrases(output: string, phrases: string[]): string {
+  if (phrases.length === 0) return output;
+  let result = output;
+  for (const phrase of phrases) {
+    if (!phrase) continue;
+    const escaped = phrase.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    result = result.replace(new RegExp(escaped, "gi"), "");
+  }
+  return result
+    .replace(/[ \t]{2,}/g, " ")
+    .replace(/[ \t]+\n/g, "\n")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+}
+
+function buildRepairPrompt(validationErrors: string[], previousOutput: string): string {
+  const errorList = validationErrors.map(e => `- ${e}`).join("\n");
+
+  const { detectedPhrases, missingHeadings, isPhraseOnlyFix } = parseValidationCorrections(validationErrors);
+
+  const lines = [
+    "TARGETED REPAIR",
+    "",
+  ];
+
+  if (isPhraseOnlyFix) {
+    lines.push(
+      "Your previous output contains forbidden phrases. Return your COMPLETE previous output with ONLY these phrases removed.",
+      "Do NOT rewrite, reorganize, or regenerate the response. Keep all content, structure, and analysis identical.",
+      "The ONLY change should be deleting the specific phrases listed below.",
+      "",
+      `PHRASES TO DELETE: ${detectedPhrases.map(p => `'${p}'`).join(", ")}`,
+      "Do not substitute these with synonyms or rephrase surrounding sentences. Simply remove them.",
+      "",
+    );
+  } else {
+    lines.push(
+      "Your previous output failed validation. Fix ONLY the specific errors listed below.",
+      "Keep all existing content and structure intact. Do not rewrite sections that passed validation.",
+      "Do not add commentary, preamble, or apologies.",
+      "",
+    );
+
+    if (detectedPhrases.length > 0) {
+      lines.push(
+        `PHRASES TO REMOVE: ${detectedPhrases.map(p => `'${p}'`).join(", ")}`,
+        "Do not substitute these with any synonym or closing/summary language.",
+        "",
+      );
+    }
+
+    if (missingHeadings.length > 0) {
+      lines.push(
+        `MISSING SECTIONS TO ADD: ${missingHeadings.join(", ")}`,
+        "Add these sections with substantive content. Do not remove or rewrite existing sections.",
+        "",
+      );
+    }
+  }
+
+  lines.push(
+    "VALIDATION_ERRORS:",
+    errorList,
+    "",
+    "PREVIOUS_OUTPUT:",
+    previousOutput,
+  );
+
+  return lines.join("\n");
+}
+
+const SECTION_0_STRIP_PHRASES = [
+  "to summarize", "in summary", "in brief", "in short",
+  "in conclusion", "to wrap up", "tldr",
+];
+
+function stripForbiddenPhrases(output: string, phaseId: string): string {
+  const lines = output.split("\n");
+  const filtered = lines.filter(line => {
+    const lower = line.toLowerCase();
+    for (const phrase of SECTION_0_STRIP_PHRASES) {
+      if (lower.includes(phrase)) {
+        console.debug(`[sanitize] stripped line containing '${phrase}' from ${phaseId}`);
+        return false;
+      }
+    }
+    return true;
+  });
+  if (filtered.length === lines.length) return output;
+  return filtered.join("\n").replace(/\n{3,}/g, "\n\n").trim();
+}
+
+function applyShieldedMapping(output: string, ctx: PhaseExecutionContext): string {
+  const assembled = assembleDeepShieldOutput(output, ctx.phaseDefinition.id, ctx.analysisType);
+  return assembled.output;
+}
+
+export async function executeWithRetry(
+  ctx: PhaseExecutionContext,
+  phaseExecutionId: number,
+  /** Task #2699 — mutable accumulator; mutated in-place at each timing site. */
+  _timingAcc?: { llmMs: number; validationMs: number; backoffMs: number; queueWaitMs: number },
+): Promise<RetryResult> {
