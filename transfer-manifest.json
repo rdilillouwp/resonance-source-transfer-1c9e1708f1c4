@@ -1,0 +1,48 @@
+{
+  "chunking": {
+    "chunkCount": 3,
+    "chunks": [
+      {
+        "byteSize": 524288,
+        "name": "encrypted-archive.part-001.b64",
+        "order": 1,
+        "sha256": "93fa96c3a307d9d45437d6eae9697d7bd0fac9096893dc24fe404b8e5734ab53"
+      },
+      {
+        "byteSize": 524288,
+        "name": "encrypted-archive.part-002.b64",
+        "order": 2,
+        "sha256": "b0aa1b4f0370699445cedffdd3df5f30c366d39cc45ae1a74e6aa939ae836211"
+      },
+      {
+        "byteSize": 446444,
+        "name": "encrypted-archive.part-003.b64",
+        "order": 3,
+        "sha256": "d4befdaecb0c3ef25f6607fda7a15163711c92cc4cdf5ff643e62cd809f85ffc"
+      }
+    ],
+    "maxChunkByteSize": 524288
+  },
+  "encryptedPayload": {
+    "byteSize": 1121264,
+    "sha256": "e39b3752bd9a6ec2650505560eda882b98e04505b321325b11ebf4d026a864ba"
+  },
+  "encryption": {
+    "cipher": "AES-256-CBC",
+    "digest": "SHA-256",
+    "encodedPayload": "base64",
+    "iterations": 600000,
+    "kdf": "PBKDF2",
+    "opensslEncFormat": "Salted__ header",
+    "saltHex": "67f5ce1c1e98c247",
+    "salted": true
+  },
+  "format": "RESONANCE encrypted transfer manifest",
+  "formatVersion": 1,
+  "originalArchive": {
+    "byteSize": 1121247,
+    "filename": "resonance-current-head-e4408f80d24c-curated-source.tar.gz",
+    "sha256": "f232e624cc2bdd560d1fd2ad6ea6cc9c41613806a26dcad70cefe502d97e1ea0"
+  },
+  "representedCommitSha": "e4408f80d24cf523a2f8fb21e8c175d00167ca3c"
+}
