@@ -1,27 +1,216 @@
 {
   "chunking": {
-    "chunkCount": 3,
+    "chunkCount": 25,
     "chunks": [
       {
-        "byteSize": 524288,
-        "name": "encrypted-archive.part-001.b64",
+        "base64CharacterCount": 61440,
+        "byteSize": 61455,
+        "lineCount": 15,
+        "name": "encrypted-archive.chunk-001.b64",
         "order": 1,
-        "sha256": "93fa96c3a307d9d45437d6eae9697d7bd0fac9096893dc24fe404b8e5734ab53"
+        "sha256": "bd7712d3947fdb11db390c40e9f911ac17f08acc54f1462deef071c730ba23af"
       },
       {
-        "byteSize": 524288,
-        "name": "encrypted-archive.part-002.b64",
+        "base64CharacterCount": 61440,
+        "byteSize": 61455,
+        "lineCount": 15,
+        "name": "encrypted-archive.chunk-002.b64",
         "order": 2,
-        "sha256": "b0aa1b4f0370699445cedffdd3df5f30c366d39cc45ae1a74e6aa939ae836211"
+        "sha256": "446426aa5fd8bf381f62dfc477ce3bcce356080a5191cc1e6fe9a628bb550e3f"
       },
       {
-        "byteSize": 446444,
-        "name": "encrypted-archive.part-003.b64",
+        "base64CharacterCount": 61440,
+        "byteSize": 61455,
+        "lineCount": 15,
+        "name": "encrypted-archive.chunk-003.b64",
         "order": 3,
-        "sha256": "d4befdaecb0c3ef25f6607fda7a15163711c92cc4cdf5ff643e62cd809f85ffc"
+        "sha256": "4439643514559aa59b7507c1b6f0d424c6098f6930ea5666e53821e061b5f2c4"
+      },
+      {
+        "base64CharacterCount": 61440,
+        "byteSize": 61455,
+        "lineCount": 15,
+        "name": "encrypted-archive.chunk-004.b64",
+        "order": 4,
+        "sha256": "b20a7a9a7e90d4b41187a45dcff52db90a093c0f759936722af66a7a118f50dc"
+      },
+      {
+        "base64CharacterCount": 61440,
+        "byteSize": 61455,
+        "lineCount": 15,
+        "name": "encrypted-archive.chunk-005.b64",
+        "order": 5,
+        "sha256": "d3093b3d4cbbd0a6ac408a97261afb7b25cb3ee869ffce944b79a95280c21cf5"
+      },
+      {
+        "base64CharacterCount": 61440,
+        "byteSize": 61455,
+        "lineCount": 15,
+        "name": "encrypted-archive.chunk-006.b64",
+        "order": 6,
+        "sha256": "ea15a9e7b10ec22bd09e27d03201021d97cd821ef02252ab88b78f979dc5fe45"
+      },
+      {
+        "base64CharacterCount": 61440,
+        "byteSize": 61455,
+        "lineCount": 15,
+        "name": "encrypted-archive.chunk-007.b64",
+        "order": 7,
+        "sha256": "2f148dc86f9d18e391d9eb9dd9b36cb219e416bcf26099ce670219686be80d42"
+      },
+      {
+        "base64CharacterCount": 61440,
+        "byteSize": 61455,
+        "lineCount": 15,
+        "name": "encrypted-archive.chunk-008.b64",
+        "order": 8,
+        "sha256": "b492d199593ac39af65f116e33c3033019d1745a7056288176ae29584ab1f35f"
+      },
+      {
+        "base64CharacterCount": 61440,
+        "byteSize": 61455,
+        "lineCount": 15,
+        "name": "encrypted-archive.chunk-009.b64",
+        "order": 9,
+        "sha256": "2533d562b08c41ebde88a809926fc847ef9c2079356011517e66fa7ad492b082"
+      },
+      {
+        "base64CharacterCount": 61440,
+        "byteSize": 61455,
+        "lineCount": 15,
+        "name": "encrypted-archive.chunk-010.b64",
+        "order": 10,
+        "sha256": "41262a937772bb0c7ef664bcb42e47290b7307c065ca5d1a0bc960a7c9b86ae2"
+      },
+      {
+        "base64CharacterCount": 61440,
+        "byteSize": 61455,
+        "lineCount": 15,
+        "name": "encrypted-archive.chunk-011.b64",
+        "order": 11,
+        "sha256": "6aeb6c367a0194a762c2d5ee893ee6ef97d3184fdf946d836d609b8e20d629d5"
+      },
+      {
+        "base64CharacterCount": 61440,
+        "byteSize": 61455,
+        "lineCount": 15,
+        "name": "encrypted-archive.chunk-012.b64",
+        "order": 12,
+        "sha256": "1369665cb466e0ae725d8f2b894d95583172c9047f5cf1a797092f402308d1b4"
+      },
+      {
+        "base64CharacterCount": 61440,
+        "byteSize": 61455,
+        "lineCount": 15,
+        "name": "encrypted-archive.chunk-013.b64",
+        "order": 13,
+        "sha256": "5c6d8086d9d6164a630bd890d088413eb430d3d4a7b10e448db196abb9476fd2"
+      },
+      {
+        "base64CharacterCount": 61440,
+        "byteSize": 61455,
+        "lineCount": 15,
+        "name": "encrypted-archive.chunk-014.b64",
+        "order": 14,
+        "sha256": "ad696627f0edd024eee22d4ce0c9553a622cf484b5974f4fad1393d24108dedd"
+      },
+      {
+        "base64CharacterCount": 61440,
+        "byteSize": 61455,
+        "lineCount": 15,
+        "name": "encrypted-archive.chunk-015.b64",
+        "order": 15,
+        "sha256": "31a67204adcd225c5c5841e4086336160d261c052166d5c99ebd513a5a454d9a"
+      },
+      {
+        "base64CharacterCount": 61440,
+        "byteSize": 61455,
+        "lineCount": 15,
+        "name": "encrypted-archive.chunk-016.b64",
+        "order": 16,
+        "sha256": "9ff02452ec5d79c599c8b230bc6e9bb27129559d6779386b7bfbd8416605ca76"
+      },
+      {
+        "base64CharacterCount": 61440,
+        "byteSize": 61455,
+        "lineCount": 15,
+        "name": "encrypted-archive.chunk-017.b64",
+        "order": 17,
+        "sha256": "62dff07885bc1cf5bf5399737f663b4f76fa1abfbd27be1ccbc297e3778a0da0"
+      },
+      {
+        "base64CharacterCount": 61440,
+        "byteSize": 61455,
+        "lineCount": 15,
+        "name": "encrypted-archive.chunk-018.b64",
+        "order": 18,
+        "sha256": "eb6b52f43720fce72da4892fa2a26dffabcb5031d86d5c8f56c9f5f09f4d4387"
+      },
+      {
+        "base64CharacterCount": 61440,
+        "byteSize": 61455,
+        "lineCount": 15,
+        "name": "encrypted-archive.chunk-019.b64",
+        "order": 19,
+        "sha256": "23d588ae7ff4dff681da7b959f7f8478c0a6e8fc3a21df398d1c8a2dee6f9cd9"
+      },
+      {
+        "base64CharacterCount": 61440,
+        "byteSize": 61455,
+        "lineCount": 15,
+        "name": "encrypted-archive.chunk-020.b64",
+        "order": 20,
+        "sha256": "4419c39fccbb010f648ea7849763b77de890a68f870d1b749aeb2b5b25272641"
+      },
+      {
+        "base64CharacterCount": 61440,
+        "byteSize": 61455,
+        "lineCount": 15,
+        "name": "encrypted-archive.chunk-021.b64",
+        "order": 21,
+        "sha256": "e05bbcc85bc81555a6164f784118c533bf9b994bca8d9b5f6513dbc86f0d5cb4"
+      },
+      {
+        "base64CharacterCount": 61440,
+        "byteSize": 61455,
+        "lineCount": 15,
+        "name": "encrypted-archive.chunk-022.b64",
+        "order": 22,
+        "sha256": "2345b55ff04a954ecc00f02479e5d0b9ee3418afcec6ff9c75dbb6dd7c152c74"
+      },
+      {
+        "base64CharacterCount": 61440,
+        "byteSize": 61455,
+        "lineCount": 15,
+        "name": "encrypted-archive.chunk-023.b64",
+        "order": 23,
+        "sha256": "48a95696ad0415ca5f7e1ae1c9d51ef333c419dfd2fe113ba817d8b22d848c3f"
+      },
+      {
+        "base64CharacterCount": 61440,
+        "byteSize": 61455,
+        "lineCount": 15,
+        "name": "encrypted-archive.chunk-024.b64",
+        "order": 24,
+        "sha256": "ab83838072184cab2531d9d6fe31bca59419663b77571c37ad46ee944b90ea09"
+      },
+      {
+        "base64CharacterCount": 20460,
+        "byteSize": 20465,
+        "lineCount": 5,
+        "name": "encrypted-archive.chunk-025.b64",
+        "order": 25,
+        "sha256": "c04e3e1b3150ce00df42f008a651473fd43baafbd570e002b18100873f916db7"
       }
     ],
-    "maxChunkByteSize": 524288
+    "encoding": "base64",
+    "lineWrapping": {
+      "chunkBoundaryAlignedToLine": true,
+      "finalLineMayBeShorter": true,
+      "lineEnding": "LF",
+      "widthCharacters": 4096
+    },
+    "maxChunkByteSize": 65536
   },
   "encryptedPayload": {
     "byteSize": 1121264,
@@ -38,7 +227,7 @@
     "salted": true
   },
   "format": "RESONANCE encrypted transfer manifest",
-  "formatVersion": 1,
+  "formatVersion": 2,
   "originalArchive": {
     "byteSize": 1121247,
     "filename": "resonance-current-head-e4408f80d24c-curated-source.tar.gz",
