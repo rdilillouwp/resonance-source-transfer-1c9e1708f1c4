@@ -1,0 +1,133 @@
+{
+  "workspaceHead": "c6c1ff1d045821856f7fb208c9a029196adf339d",
+  "excerpts": [
+    {
+      "file": "plaintext/excerpts/phase-controller-11750-12140.ts",
+      "originalPath": "server/lib/runtime/phase-controller.ts",
+      "startLine": 11750,
+      "endLine": 12140,
+      "byteCount": 16343,
+      "sha256": "d2a0842b5923c2ee1553a2435ed7e35a3a4cb09ab8cf6ce68d7e2797df2a7660"
+    },
+    {
+      "file": "plaintext/excerpts/phase-controller-12880-13770.ts",
+      "originalPath": "server/lib/runtime/phase-controller.ts",
+      "startLine": 12880,
+      "endLine": 13770,
+      "byteCount": 45912,
+      "sha256": "4744dad9a724c2e0855c107b00ef96a88fce10f79059f78aec92e7acf773e959"
+    },
+    {
+      "file": "plaintext/excerpts/phase-controller-14100-14450.ts",
+      "originalPath": "server/lib/runtime/phase-controller.ts",
+      "startLine": 14100,
+      "endLine": 14450,
+      "byteCount": 17056,
+      "sha256": "9a8269d30a1e4e6c086591d6187e7062c4942ec987b7ec1485e04dccef690c53"
+    },
+    {
+      "file": "plaintext/excerpts/phase-controller-14980-15130.ts",
+      "originalPath": "server/lib/runtime/phase-controller.ts",
+      "startLine": 14980,
+      "endLine": 15130,
+      "byteCount": 7500,
+      "sha256": "05f55373c3e6f7042b19bc84cede1e46bb926fdfc003c200f8af0efa58e32bf5"
+    },
+    {
+      "file": "plaintext/excerpts/phase-controller-18520-19830.ts",
+      "originalPath": "server/lib/runtime/phase-controller.ts",
+      "startLine": 18520,
+      "endLine": 19830,
+      "byteCount": 71339,
+      "sha256": "1bfc20edf087113a6b636f5066e2d390f136afc0f281e3ca7170035fcdbe32dd"
+    },
+    {
+      "file": "plaintext/excerpts/phase-controller-20050-20220.ts",
+      "originalPath": "server/lib/runtime/phase-controller.ts",
+      "startLine": 20050,
+      "endLine": 20220,
+      "byteCount": 5489,
+      "sha256": "567d7de6962272dcc3a44812e32f845c4deb3367de85799e1edd038e14efffc5"
+    },
+    {
+      "file": "plaintext/excerpts/persist-terminal-outcome-540-660.ts",
+      "originalPath": "server/lib/runtime/terminal-outcome/persist-terminal-outcome.ts",
+      "startLine": 540,
+      "endLine": 660,
+      "byteCount": 4920,
+      "sha256": "c9062311e4709ac19cdb894430b197d55e9b2ffcf99fc89a6d67d77ebf32fafe"
+    },
+    {
+      "file": "plaintext/excerpts/persist-terminal-outcome-1340-1545.ts",
+      "originalPath": "server/lib/runtime/terminal-outcome/persist-terminal-outcome.ts",
+      "startLine": 1340,
+      "endLine": 1545,
+      "byteCount": 11659,
+      "sha256": "3cfc455d85f5e32d975de1a4a036667975af87edaace0937e515b3a62270d867"
+    },
+    {
+      "file": "plaintext/excerpts/persist-terminal-outcome-1840-1900.ts",
+      "originalPath": "server/lib/runtime/terminal-outcome/persist-terminal-outcome.ts",
+      "startLine": 1840,
+      "endLine": 1900,
+      "byteCount": 2976,
+      "sha256": "f86ceff0f68092558a13bcd3dd1e34b473db2a3e89f71924b2023638f8e0241d"
+    },
+    {
+      "file": "plaintext/excerpts/persist-terminal-outcome-2270-2400.ts",
+      "originalPath": "server/lib/runtime/terminal-outcome/persist-terminal-outcome.ts",
+      "startLine": 2270,
+      "endLine": 2400,
+      "byteCount": 6473,
+      "sha256": "89dda6ccd128d56109ebd571a54d0a85feba0b5b424d5583beb9a4ff7aeeda3f"
+    },
+    {
+      "file": "plaintext/excerpts/persist-terminal-outcome-2460-2530.ts",
+      "originalPath": "server/lib/runtime/terminal-outcome/persist-terminal-outcome.ts",
+      "startLine": 2460,
+      "endLine": 2530,
+      "byteCount": 2823,
+      "sha256": "eaa3a155465a7dce51f8e43e5fa132350f33b549455f19c466b9a6913ad4add3"
+    },
+    {
+      "file": "plaintext/excerpts/persist-terminal-outcome-2780-2833.ts",
+      "originalPath": "server/lib/runtime/terminal-outcome/persist-terminal-outcome.ts",
+      "startLine": 2780,
+      "endLine": 2833,
+      "byteCount": 2117,
+      "sha256": "02e4ec7871aba5261e4228d9bf8997d3fcc2e8aceca48789ec30caedb85e0baa"
+    },
+    {
+      "file": "plaintext/excerpts/retry-manager-700-1045.ts",
+      "originalPath": "server/lib/runtime/retry-manager.ts",
+      "startLine": 700,
+      "endLine": 1045,
+      "byteCount": 17066,
+      "sha256": "389c5311a37b03e26277bf88a743582ce3b2a28799ed02fd1e04ffb263455e3b"
+    },
+    {
+      "file": "plaintext/excerpts/retry-manager-1190-1385.ts",
+      "originalPath": "server/lib/runtime/retry-manager.ts",
+      "startLine": 1190,
+      "endLine": 1385,
+      "byteCount": 8816,
+      "sha256": "c6bdca79b30ba6110eb1fffe519678d087641177676cf97e9cf732fd115bd96c"
+    },
+    {
+      "file": "plaintext/excerpts/routes-10977-11133.ts",
+      "originalPath": "server/routes.ts",
+      "startLine": 10977,
+      "endLine": 11133,
+      "byteCount": 8122,
+      "sha256": "6cbbd5f0dc4ae16b642817df759315091a25f8821c56e462a15ad030bd66edb9"
+    },
+    {
+      "file": "plaintext/excerpts/routes-11175-11366.ts",
+      "originalPath": "server/routes.ts",
+      "startLine": 11175,
+      "endLine": 11366,
+      "byteCount": 9766,
+      "sha256": "17965eb286161d2870429b51f7b84c69c384732f50930d630f4a6ce98da15153"
+    }
+  ]
+}
