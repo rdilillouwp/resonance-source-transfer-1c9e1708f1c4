@@ -4562,3 +4562,10 @@ uri = "file://.local/downloads/resonance-current-head-e4408f80d24c-curated-sourc
 type = "unspecified"
 title = "Curated source export manifest"
 description = "Existing checksum manifest for the current-HEAD tracked source export."
+
+[[outputs]]
+id = "2L-Svzc2hQZndTNpXxIlR"
+uri = "file://client/public/downloads/resonance-source-6a78f64f1894.tar.gz"
+type = "unspecified"
+title = "resonance-source-6a78f64f1894.tar.gz"
+description = "Existing source archive"
