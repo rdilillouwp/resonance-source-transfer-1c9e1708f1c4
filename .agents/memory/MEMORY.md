@@ -143,3 +143,4 @@
 - [Detached benchmark runner launch](detached-benchmark-runner-launch.md) — use a detached CodeExecution child; persist evidence under the workspace because restarts erase `/tmp`
 - [Replit port mappings and exact benchmark receipts](replit-port-mapping-receipt-identity.md) — temporary unmapped servers can auto-commit `.replit` and invalidate exact-source release evidence
 - [Exact-commit worktrees need ignored readiness assets](exact-commit-worktree-readiness-assets.md) — hydrate ignored fixtures/generated files before opening inspection or clean worktrees fail falsely
+- [Live-load benchmark concurrency](live-load-benchmark-concurrency.md) — count live RESONANCE sessions as users; keep historical/frozen and competitor work outside the continuously refilled pool
