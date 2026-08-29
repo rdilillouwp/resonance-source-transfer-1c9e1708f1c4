@@ -4555,3 +4555,10 @@ uri = "file://.git/objects/b7/3629637f355aa77cabea0a92933e6c83c5cc54"
 type = "unspecified"
 title = "Git blob object: run.ts"
 description = "Existing loose Git object for scripts/benchmarks/unified/run.ts at commit f3d0d12d450f53be9107ba449e0fea8059b3e84c."
+
+[[outputs]]
+id = "n0CcCxDXsdEwNIFX4YS89"
+uri = "file://.local/downloads/resonance-current-head-e4408f80d24c-curated-source.manifest.json"
+type = "unspecified"
+title = "Curated source export manifest"
+description = "Existing checksum manifest for the current-HEAD tracked source export."
