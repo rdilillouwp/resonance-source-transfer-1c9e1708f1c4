@@ -1,0 +1,114 @@
+{
+  "HEAD": "6a78f64f18941b1e1e02327e91de3fd6609c74e8",
+  "totalByteCount": 1571990,
+  "files": [
+    {
+      "path": "scripts/benchmarks/unified/types.ts",
+      "byteCount": 11099,
+      "gitBlobSha": "fb89743f17289b5603fab4984813e41183c66b44",
+      "sha256": "9402302f0e364c46a6e7e766eb4a28908a6c18cfac44df06df7e45677a5d9eec"
+    },
+    {
+      "path": "scripts/benchmarks/unified/durable-state.ts",
+      "byteCount": 22572,
+      "gitBlobSha": "05aa8caa2a32a4aec36ad2fc0ffc2d1d04199db7",
+      "sha256": "391478f1cfe5fe857f74b7474561f7f625ce0fd4d3a15efb6142c09ec409ab30"
+    },
+    {
+      "path": "scripts/benchmarks/unified/run.ts",
+      "byteCount": 43911,
+      "gitBlobSha": "b73629637f355aa77cabea0a92933e6c83c5cc54",
+      "sha256": "936e3abd9103656dd27ccdee7ca654a6d95623bb1b4c5403d59978d4a340daa6"
+    },
+    {
+      "path": "scripts/benchmarks/unified/runtime-client.ts",
+      "byteCount": 29097,
+      "gitBlobSha": "e4ff0d077a350e4f3598cd16ee64ee3e11849dd9",
+      "sha256": "c022ee249db8a79784831a7a74b7b38eb650aefc18ad06d7fdd8e97a74892143"
+    },
+    {
+      "path": "scripts/benchmarks/unified/report.ts",
+      "byteCount": 21847,
+      "gitBlobSha": "3fdb978407f2a7b2ad1a570d585ffbeb87b4f979",
+      "sha256": "6dc605d59cfec75e347cfeb1066212a82e3ab9b3151879a75e75ce25ec05a9a3"
+    },
+    {
+      "path": "server/lib/runtime/phase-applicability-contract.ts",
+      "byteCount": 8792,
+      "gitBlobSha": "1b5f4c527703347e70298bb6103e059243a1fc2c",
+      "sha256": "c3bfc1bffeb64c106f360e3c117cfaaf67173b4af9065c99ffdb30336f4bbfc0"
+    },
+    {
+      "path": "server/lib/runtime/provider-request-contract.ts",
+      "byteCount": 4026,
+      "gitBlobSha": "7e868f80e28c2712a20a6e719633fbe7ddf5635a",
+      "sha256": "9621d31a401e280d377ec490be5422097e85173c06b1db242c0cfca15ecf41f9"
+    },
+    {
+      "path": "server/lib/runtime/retry-manager.ts",
+      "byteCount": 100973,
+      "gitBlobSha": "a20afc2503ead53199342c086b7d927a078ef3dc",
+      "sha256": "da05566e11c3b31348e7f5a40f88fd96ec308ec2cef19d545ca6edb327c40533"
+    },
+    {
+      "path": "server/lib/runtime/phase-loop-error-classifier.ts",
+      "byteCount": 7957,
+      "gitBlobSha": "6aa9ec8db6db9e325b4e00a317868962252bc26c",
+      "sha256": "0bbfa3dd966f96b47ac23e7aea3a4af81182035ed83ca67dd26101c05bbb59bd"
+    },
+    {
+      "path": "server/lib/runtime/phase-scheduler-semantics.ts",
+      "byteCount": 3075,
+      "gitBlobSha": "bad75762c0ac5ccd700f7e38dcc3f7548d50df5d",
+      "sha256": "5738d3c146541ddff82c18d6160da8ca36d5afd9b6d1d722d44590e34185ff71"
+    },
+    {
+      "path": "server/lib/runtime/execution-heartbeat.ts",
+      "byteCount": 4395,
+      "gitBlobSha": "8574bf6e72fba68e668038fedec356021920f687",
+      "sha256": "4ec5f13325c0380c1d37fb2e5a2fd0fa8361e83378dc40c34985878c8f0e090f"
+    },
+    {
+      "path": "server/lib/runtime/phase-loop-safety-net.ts",
+      "byteCount": 12424,
+      "gitBlobSha": "1047c0ae9d67aec944f6a113b5551520b7bef36d",
+      "sha256": "0e844b6dc6bb48771ae904451b7d0e75767f23820de3e6ff6b2bc9695f1791b6"
+    },
+    {
+      "path": "server/lib/runtime/terminal-closure.ts",
+      "byteCount": 23638,
+      "gitBlobSha": "7fc614da360fe7265d1b7c3e11b27e72fc31536d",
+      "sha256": "5174b9bf3834432a3bd400dcc62d9be2789abb4e1a0afeb042233adc49a6e328"
+    },
+    {
+      "path": "server/lib/runtime/phase-controller.ts",
+      "byteCount": 1111620,
+      "gitBlobSha": "44c17125cbb7b74e7fc50690ac86c2a6cbb7bdac",
+      "sha256": "54cd28edcb3c0d6510312fb6f4e37fa6e42573defe1a50069196ed988c8dc4df"
+    },
+    {
+      "path": "server/lib/runtime/terminal-outcome/persist-terminal-outcome.ts",
+      "byteCount": 141576,
+      "gitBlobSha": "14e8d5da809252edab5d47b75d9ecffdbc7a8ff0",
+      "sha256": "94ec278b7e8632883b7c127d17a7c7f05048d860c8bf8a0e05f61b11f24aa79a"
+    },
+    {
+      "path": "tests/unit/unified-benchmark-restart.test.ts",
+      "byteCount": 12073,
+      "gitBlobSha": "cadb74f32c98e1bf4fd576c435d9bf194127e2b6",
+      "sha256": "f0f6e91d97e90ff17e0a563dfb3d3f2d59074c086e1202f2cdce7ae1f64032b9"
+    },
+    {
+      "path": "tests/unit/unified-runtime-resume.test.ts",
+      "byteCount": 8859,
+      "gitBlobSha": "3c48fb2333c73dd2a584e63c7d3f604f01e148d7",
+      "sha256": "ed8f66a47995e9740c89d7e4d66daec2b8e8b1d303334a01014138ced93ef8b6"
+    },
+    {
+      "path": "tests/unit/runtime/phase-applicability-contract.test.ts",
+      "byteCount": 4056,
+      "gitBlobSha": "a5f81e7c7ed64b1f7c295df2f9c3cd450a06ed94",
+      "sha256": "90a39fdf9d0777090eb3707f5e677cdf87f9d556cc7604ab7e9c3f8cbb890064"
+    }
+  ]
+}
