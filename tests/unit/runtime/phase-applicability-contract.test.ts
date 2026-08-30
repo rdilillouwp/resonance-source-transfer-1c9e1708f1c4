@@ -149,6 +149,64 @@ describe("phase applicability contract", () => {
     }
   });
 
+  it("rejects an applicability-only violation without inventing a materiality error", () => {
+    const parsed = parsePhaseApplicabilityEnvelope(JSON.stringify({
+      phaseOutput: "The phase text remains valid.",
+      cognitiveAssessment: {
+        status: "available",
+        dimensions: [{
+          dimension: "evidence",
+          applicability: "inapplicable",
+          materiality: "high",
+          rationale: "Evidence is not applicable to this prompt.",
+          evidence: [],
+          requestedPhaseIds: ["phase_9b"],
+        }],
+      },
+    }));
+
+    expect(parsed.ok).toBe(false);
+    if (!parsed.ok) {
+      expect(parsed.issues).toEqual([
+        expect.objectContaining({
+          category: "cross_field",
+          code: "PHASE_REQUEST_REQUIRES_MATERIAL_APPLICABILITY",
+          path: "$.cognitiveAssessment.dimensions[0].requestedPhaseIds",
+        }),
+      ]);
+      expect(parsed.candidate?.phaseOutput).toBe("The phase text remains valid.");
+    }
+  });
+
+  it("rejects a materiality-only violation without inventing an applicability error", () => {
+    const parsed = parsePhaseApplicabilityEnvelope(JSON.stringify({
+      phaseOutput: "The phase text remains valid.",
+      cognitiveAssessment: {
+        status: "available",
+        dimensions: [{
+          dimension: "evidence",
+          applicability: "applicable",
+          materiality: "low",
+          rationale: "Evidence is relevant but not materially route-changing.",
+          evidence: ["One bounded observation"],
+          requestedPhaseIds: ["phase_9b"],
+        }],
+      },
+    }));
+
+    expect(parsed.ok).toBe(false);
+    if (!parsed.ok) {
+      expect(parsed.issues).toEqual([
+        expect.objectContaining({
+          category: "cross_field",
+          code: "PHASE_REQUEST_REQUIRES_MATERIAL_APPLICABILITY",
+          path: "$.cognitiveAssessment.dimensions[0].requestedPhaseIds",
+        }),
+      ]);
+      expect(parsed.candidate?.phaseOutput).toBe("The phase text remains valid.");
+    }
+  });
+
   it("derives provider vocabulary and limits from the canonical contract", () => {
     const available = PHASE_APPLICABILITY_STRUCTURED_OUTPUT_SCHEMA.schema
       .properties.cognitiveAssessment.anyOf[0];

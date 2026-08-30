@@ -14,6 +14,7 @@ import {
   classifyPhaseLoopError,
   EnrichedInfraFailure,
   RequiredPhaseContractValidationError,
+  isRequiredPhaseContractValidationError,
 } from "../../server/lib/runtime/phase-loop-error-classifier";
 
 describe("classifyPhaseLoopError — structured validator route failures only", () => {
@@ -36,6 +37,41 @@ describe("classifyPhaseLoopError — structured validator route failures only", 
     const c = classifyPhaseLoopError(outer);
     expect(c.class).toBe("route");
     expect(c.matchedMarker).toBe("explicit_routeFailureClass=REQUIRED_PHASE_CONTRACT_VALIDATION");
+  });
+
+  it("preserves the required failure fields and bounded contract issues", () => {
+    const issues = [{
+      category: "cross_field" as const,
+      code: "PHASE_REQUEST_REQUIRES_MATERIAL_APPLICABILITY",
+      path: "$.cognitiveAssessment.dimensions[0].requestedPhaseIds",
+      message: "Downstream phase requests require applicable medium/high materiality",
+    }];
+    const error = new RequiredPhaseContractValidationError(
+      "phase_7",
+      "CONTRACT_INVALID",
+      "required cognitive assessment remained invalid after retry exhaustion",
+      issues,
+    );
+
+    expect(error.phaseId).toBe("phase_7");
+    expect(error.semanticVerdict).toBe("CONTRACT_INVALID");
+    expect(error.reason).toContain("retry exhaustion");
+    expect(error.issues).toBe(issues);
+    expect(isRequiredPhaseContractValidationError(error)).toBe(true);
+    expect(classifyPhaseLoopError(error)).toMatchObject({
+      class: "route",
+      matchedMarker: "explicit_routeFailureClass=REQUIRED_PHASE_CONTRACT_VALIDATION",
+    });
+  });
+
+  it("detects a required contract failure through a generic wrapper", () => {
+    const inner = new RequiredPhaseContractValidationError(
+      "phase_9b",
+      "CONTRACT_INVALID",
+      "materiality-only violation",
+    );
+    const outer = new Error("phase worker wrapper", { cause: inner });
+    expect(isRequiredPhaseContractValidationError(outer)).toBe(true);
   });
 });
 

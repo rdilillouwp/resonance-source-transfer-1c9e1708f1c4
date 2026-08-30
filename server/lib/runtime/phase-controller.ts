@@ -11767,6 +11767,49 @@ export function _shouldDeferToPeer(
   return hadLockContention && !hadAnyNonLockFailure;
 }
 
+/**
+ * Runs one parallel scheduler group under a local abort domain.
+ *
+ * A required cognitive-contract failure stops sibling work immediately, while
+ * Promise.allSettled remains the cleanup barrier before canonical terminal
+ * handling. This controller is intentionally not registered in the global
+ * session-abort registry: only a successful canonical terminal write may
+ * broadcast a session-wide abort.
+ */
+export async function _settleParallelPhaseGroupWithContractAbort<T>(
+  jobs: Array<(signal: AbortSignal) => Promise<T>>,
+  parentSignal?: AbortSignal,
+): Promise<PromiseSettledResult<T>[]> {
+  const groupAbort = new AbortController();
+  const forwardParentAbort = () => groupAbort.abort(parentSignal?.reason);
+  if (parentSignal?.aborted) {
+    forwardParentAbort();
+  } else {
+    parentSignal?.addEventListener("abort", forwardParentAbort, { once: true });
+  }
+
+  try {
+    const { isRequiredPhaseContractValidationError } = await import(
+      "./phase-loop-error-classifier"
+    );
+    return await Promise.allSettled(jobs.map(async (job) => {
+      try {
+        return await job(groupAbort.signal);
+      } catch (error) {
+        if (
+          !groupAbort.signal.aborted &&
+          isRequiredPhaseContractValidationError(error)
+        ) {
+          groupAbort.abort(error);
+        }
+        throw error;
+      }
+    }));
+  } finally {
+    parentSignal?.removeEventListener("abort", forwardParentAbort);
+  }
+}
+
 export async function runSessionToCompletion(
   sessionId: number,
   protocol: ProtocolDefinition,
@@ -13231,13 +13274,17 @@ async function runSessionToCompletionInner(
       };
     };
 
-    const runOneParallel = async (phaseId: string, phaseIdx: number) => {
+    const runOneParallel = async (
+      phaseId: string,
+      phaseIdx: number,
+      groupSignal: AbortSignal = signal ?? new AbortController().signal,
+    ) => {
       const startTs = Date.now();
       const receiptId = `phase_generation:${_coordinatorGeneration}:${_ticketAttempt}:${phaseId}:parallel`;
       const llmCallsBefore = getActiveLlmCallCount();
       const result = await advanceSession(
         sessionId, protocol, userInput, provider, userApiKey, inputContentType,
-        opts?.imageData, opts?.analysisType, signal,
+        opts?.imageData, opts?.analysisType, groupSignal,
         undefined, opts?.attachmentDocumentId, opts?.rawUserPrompt,
         phaseIdx, true, _effectiveGroupStart,
       );
@@ -13306,10 +13353,17 @@ async function runSessionToCompletionInner(
               if (parallelSlots >= 2) {
                 const parallelPart = _effectiveGroup.slice(0, parallelSlots);
                 _serialTailIds = _effectiveGroup.slice(parallelSlots);
-                _parallelSettled = await Promise.allSettled(parallelPart.map((phaseId, k) => {
-                  _phaseStartTimes[k] = Date.now();
-                  return runOneParallel(phaseId, _effectiveGroupStart + k);
-                }));
+                _parallelSettled = await _settleParallelPhaseGroupWithContractAbort(
+                  parallelPart.map((phaseId, k) => (groupSignal) => {
+                    _phaseStartTimes[k] = Date.now();
+                    return runOneParallel(
+                      phaseId,
+                      _effectiveGroupStart + k,
+                      groupSignal,
+                    );
+                  }),
+                  signal,
+                );
                 _parallelCount = parallelPart.length;
               } else {
                 // 0 or 1 slot immediately available — not enough for meaningful
@@ -13323,13 +13377,48 @@ async function runSessionToCompletionInner(
           // ── Process parallel results ──────────────────────────────────────
           if (_parallelSettled !== null) {
             const { handlePhaseLoopFailure } = await import("./phase-loop-safety-net");
-            const { EnrichedInfraFailure } = await import("./phase-loop-error-classifier");
+            const {
+              EnrichedInfraFailure,
+              isRequiredPhaseContractValidationError,
+            } = await import("./phase-loop-error-classifier");
 
             // Type assertion required: TypeScript cannot narrow a `let` variable
             // that was assigned inside an async closure (the closure assignment
             // is not visible to the control-flow narrowing at this call site).
             type _ParallelResult = Awaited<ReturnType<typeof runOneParallel>>;
             const parallelResultsSettled = _parallelSettled as PromiseSettledResult<_ParallelResult>[];
+            const requiredFailureIndex = parallelResultsSettled.findIndex(
+              (settled) =>
+                settled.status === "rejected" &&
+                isRequiredPhaseContractValidationError(settled.reason),
+            );
+            if (requiredFailureIndex >= 0) {
+              const requiredFailure =
+                parallelResultsSettled[requiredFailureIndex] as PromiseRejectedResult;
+              const phaseId = _effectiveGroup[requiredFailureIndex];
+              const outcome = await handlePhaseLoopFailure({
+                sessionId,
+                err: requiredFailure.reason,
+                lastPhaseIndex: _effectiveGroupStart + requiredFailureIndex,
+                lastPhaseId: phaseId,
+                source: `parallel_group_dispatch[session=${sessionId},phase=${phaseId}]`,
+                storage,
+              });
+              if (outcome.action === "route_withhold") {
+                phaseEvents.push({
+                  phaseId,
+                  status: "failed",
+                  durationMs: 0,
+                  llmCalls: 0,
+                });
+                return { finalized: true, hardlocked: false, phaseEvents };
+              }
+              throw new EnrichedInfraFailure(
+                outcome.classification,
+                requiredFailure.reason,
+                `parallel_group[session=${sessionId},phase=${phaseId}]`,
+              );
+            }
             for (let k = 0; k < parallelResultsSettled.length; k++) {
               const settled = parallelResultsSettled[k];
               const phaseId = _effectiveGroup[k];
@@ -18118,6 +18207,15 @@ async function advanceSessionInner(
     result.hardlockReason?.startsWith("REQUIRED_PHASE_CONTRACT_VALIDATION:") &&
     isRequiredPhaseForRoute(currentPhase.id, _ctxRouteAuth)
   ) {
+    // Preserve the rejected attempt as durable evidence without advancing the
+    // session cursor. Route terminalization happens only after this write.
+    await finalizeCanonicalWorkerPhaseAttempt(
+      sessionId,
+      currentPhase.id,
+      "failed",
+      "FAILED",
+      _capturedRouteGeneration,
+    );
     const { RequiredPhaseContractValidationError } = await import("./phase-loop-error-classifier");
     throw new RequiredPhaseContractValidationError(
       currentPhase.id,

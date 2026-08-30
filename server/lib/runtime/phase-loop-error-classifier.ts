@@ -79,6 +79,29 @@ export class RequiredPhaseContractValidationError extends Error {
   }
 }
 
+/**
+ * Cause-chain-aware discriminator used by the parallel scheduler. A generic
+ * wrapper must not hide the one failure that requires prompt sibling unwind.
+ */
+export function isRequiredPhaseContractValidationError(
+  err: unknown,
+): err is RequiredPhaseContractValidationError {
+  for (const node of walkCauseChain(err)) {
+    if (
+      node instanceof RequiredPhaseContractValidationError ||
+      (
+        typeof node === "object" &&
+        node !== null &&
+        (node as { routeFailureClass?: unknown }).routeFailureClass ===
+          "REQUIRED_PHASE_CONTRACT_VALIDATION"
+      )
+    ) {
+      return true;
+    }
+  }
+  return false;
+}
+
 function isString(v: unknown): v is string {
   return typeof v === "string";
 }

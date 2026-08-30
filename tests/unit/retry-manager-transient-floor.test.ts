@@ -242,6 +242,18 @@ describe("executeWithRetry — Task #1488 transient-error retry floor", () => {
 
     expect(result.status).toBe("passed");
     expect(result.output).toContain("KEEP THIS VALID PHASE OUTPUT");
+    expect(result.cognitiveAssessment).toEqual({
+      status: "available",
+      dimensions: [{
+        dimension: "evidence",
+        applicability: "applicable",
+        materiality: "high",
+        rationale: "Evidence is material.",
+        evidence: ["claim"],
+        requestedPhaseIds: ["phase_9b"],
+      }],
+    });
+    expect(result.cognitiveContractIssues).toBeUndefined();
     expect(callModelMock).toHaveBeenCalledTimes(2);
     const repairMessages = callModelMock.mock.calls[1][0].messages as Array<{ role: string; content: string }>;
     expect(repairMessages).toEqual(expect.arrayContaining([
@@ -251,6 +263,52 @@ describe("executeWithRetry — Task #1488 transient-error retry floor", () => {
         content: expect.stringContaining("UNKNOWN_PHASE_ID"),
       }),
     ]));
+  });
+
+  it("fails a required invalid assessment while preserving the valid phase text and bounded issues", async () => {
+    const phase = makePhase({ retryLimit: 0 });
+    callModelMock.mockResolvedValueOnce({
+      ...SUCCESS_CALL,
+      output: JSON.stringify({
+        phaseOutput: "VALID PHASE TEXT MUST SURVIVE CONTRACT EXHAUSTION",
+        cognitiveAssessment: {
+          status: "available",
+          dimensions: [{
+            dimension: "evidence",
+            applicability: "applicable",
+            materiality: "high",
+            rationale: "Evidence is material.",
+            evidence: ["claim"],
+            requestedPhaseIds: ["phase_999"],
+          }],
+        },
+      }),
+    });
+    validatePhaseOutputMock.mockReturnValue(PASS_VALIDATION);
+    isRetryableProviderErrorMock.mockReturnValue(false);
+
+    const { result } = await executeWithRetry({
+      ...makeCtx(phase),
+      cognitiveAssessmentRequired: true,
+    }, 109);
+
+    expect(result.status).toBe("failed");
+    expect(result.output).toContain("VALID PHASE TEXT MUST SURVIVE CONTRACT EXHAUSTION");
+    expect(result.hardlockReason).toBe(
+      "REQUIRED_PHASE_CONTRACT_VALIDATION:CONTRACT_INVALID",
+    );
+    expect(result.cognitiveContractIssues).toEqual([
+      expect.objectContaining({
+        category: "cross_field",
+        code: "UNKNOWN_PHASE_ID",
+        actual: "<redacted-string:9-chars>",
+      }),
+    ]);
+    expect(result.cognitiveAssessment).toEqual({
+      status: "unavailable",
+      reasonCode: "CONTRACT_INVALID",
+      dimensions: [],
+    });
   });
 
   it("does not relabel a provider failure as a cognitive contract failure", async () => {
@@ -272,6 +330,38 @@ describe("executeWithRetry — Task #1488 transient-error retry floor", () => {
       dimensions: [],
     });
   });
+
+  it.each([
+    ["timeout", Object.assign(new Error("provider timed out"), { name: "PhaseTimeoutError" }), false],
+    ["transient", Object.assign(new Error("temporary upstream failure"), { name: "FetchError" }), true],
+    ["refusal", Object.assign(new Error("provider refused the request"), { name: "ProviderRefusalError" }), false],
+  ])(
+    "keeps required %s failures in the provider-failure class with no contract reason",
+    async (_kind, providerError, retryable) => {
+      const phase = makePhase({ retryLimit: 0 });
+      callModelMock.mockRejectedValueOnce(providerError);
+      validatePhaseOutputMock.mockReturnValue(FAIL_VALIDATION);
+      isRetryableProviderErrorMock.mockReturnValue(retryable);
+
+      const { result } = await executeWithRetry({
+        ...makeCtx(phase),
+        cognitiveAssessmentRequired: true,
+      }, 110);
+
+      expect(result.status).toBe("failed");
+      expect(result.hardlockReason).toMatch(/^PROVIDER_FAILURE:/);
+      expect(result.hardlockReason).not.toContain("REQUIRED_PHASE_CONTRACT_VALIDATION");
+      expect(result.validatorResults?.summary).not.toContain(
+        "REQUIRED_PHASE_CONTRACT_VALIDATION",
+      );
+      expect(result.cognitiveContractIssues).toBeUndefined();
+      expect(result.cognitiveAssessment).toEqual({
+        status: "unavailable",
+        reasonCode: "PROVIDER_FAILURE",
+        dimensions: [],
+      });
+    },
+  );
 
   it("degrades an invalid assessment on a route-optional phase without terminal contract failure", async () => {
     const phase = makePhase({ retryLimit: 0 });

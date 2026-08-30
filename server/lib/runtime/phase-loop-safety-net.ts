@@ -191,7 +191,14 @@ export async function handlePhaseLoopFailure(inputs: SafetyNetInputs): Promise<S
             source,
           },
         })
-        .catch((err: unknown) => console.warn('[PHASE-LOOP-SAFETY-NET] audit log write failed (non-fatal):', err instanceof Error ? err.message : String(err)));
+        .catch((err: unknown) => {
+          secondaryCauses.push({
+            stage: "route_audit_write",
+            errorClassName: err instanceof Error ? err.constructor.name : "UnknownError",
+            errorMessage: (err instanceof Error ? err.message : String(err)).slice(0, 500),
+          });
+          console.warn('[PHASE-LOOP-SAFETY-NET] audit log write failed (non-fatal):', err instanceof Error ? err.message : String(err));
+        });
       return {
         classification,
         primaryClassification,

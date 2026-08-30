@@ -132,6 +132,39 @@ describe("canonical public answer surfaces P0", () => {
     });
   });
 
+  it("retains owner/admin diagnostics internally but excludes them from the public response", async () => {
+    const internalDiagnostics = {
+      routeFailureClass: "REQUIRED_PHASE_CONTRACT_VALIDATION",
+      contractIssues: [{
+        code: "PHASE_REQUEST_REQUIRES_MATERIAL_APPLICABILITY",
+        path: "$.cognitiveAssessment.dimensions[0].requestedPhaseIds",
+      }],
+      infraFailure: {
+        errorClassName: "FinalizationLeaseLostError",
+        errorMessage: "INTERNAL LEASE DETAIL MUST NOT LEAK",
+        stackPreview: "INTERNAL STACK MUST NOT LEAK",
+      },
+      protocolDiagnostic: "INTERNAL COGNITIVE CONTRACT DETAIL MUST NOT LEAK",
+    };
+    const internalSession = session({ adaptiveIntelligence: internalDiagnostics });
+    storageMocks.getSession.mockResolvedValueOnce(internalSession);
+
+    const response = await buildPublicResponseForSession(SESSION_ID);
+
+    // The owner/admin source object still retains the diagnostic evidence.
+    expect(internalSession.adaptiveIntelligence).toEqual(internalDiagnostics);
+    // The public boundary remains an exact three-field canonical projection.
+    expect(response).toEqual({
+      answer: BODY,
+      confidencePosture: "strongly_supported",
+      confidenceReason: "This is the active certified publication.",
+    });
+    const serialized = JSON.stringify(response);
+    expect(serialized).not.toMatch(
+      /REQUIRED_PHASE_CONTRACT_VALIDATION|PHASE_REQUEST_REQUIRES_MATERIAL_APPLICABILITY|routeFailureClass|contractIssues|infraFailure|stackPreview|INTERNAL .* MUST NOT LEAK/,
+    );
+  });
+
   it("contains no callable read-time synthesis, recovery, gate, or feature-flag path", () => {
     const source = readFileSync(
       new URL("../../../server/lib/runtime/output/public-response-for-session.ts", import.meta.url),

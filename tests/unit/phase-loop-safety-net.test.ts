@@ -94,8 +94,15 @@ describe("phase-loop-safety-net (Task #1226 — behavior tests)", () => {
 
     const err = new Error("synthesis returned undefined for candidate index 0") as Error & {
       routeFailureClass?: string;
+      issues?: Array<Record<string, unknown>>;
     };
     err.routeFailureClass = "REQUIRED_PHASE_CONTRACT_VALIDATION";
+    err.issues = [{
+      category: "cross_field",
+      code: "PHASE_REQUEST_REQUIRES_MATERIAL_APPLICABILITY",
+      path: "$.cognitiveAssessment.dimensions[0].requestedPhaseIds",
+      message: "Downstream phase requests require applicable medium/high materiality",
+    }];
 
     const outcome = await handlePhaseLoopFailure({
       sessionId: SESSION_ID,
@@ -115,6 +122,7 @@ describe("phase-loop-safety-net (Task #1226 — behavior tests)", () => {
     expect(audits).toHaveLength(1);
     expect(audits[0].action).toBe("phase_loop_safety_net_route_withhold");
     expect(audits[0].sessionId).toBe(SESSION_ID);
+    expect(audits[0].details).toMatchObject({ contractIssues: err.issues });
     expect(aiWrites).toHaveLength(0);
   });
 
@@ -264,6 +272,83 @@ describe("phase-loop-safety-net (Task #1226 — behavior tests)", () => {
     // Infra metadata still persisted even though audit write failed.
     expect(aiWrites).toHaveLength(1);
   });
+
+  it("appends a route-audit failure without changing the primary route cause or terminal digest", async () => {
+    const { storage } = makeMockStorage({ failAuditWrite: true });
+    const issue = {
+      category: "cross_field" as const,
+      code: "PHASE_REQUEST_REQUIRES_MATERIAL_APPLICABILITY",
+      path: "$.cognitiveAssessment.dimensions[0].requestedPhaseIds",
+      message: "Downstream phase requests require applicable medium/high materiality",
+    };
+    const err = new Error("required assessment remained invalid") as Error & {
+      routeFailureClass: string;
+      issues: typeof issue[];
+    };
+    err.routeFailureClass = "REQUIRED_PHASE_CONTRACT_VALIDATION";
+    err.issues = [issue];
+
+    const outcome = await handlePhaseLoopFailure({
+      sessionId: SESSION_ID,
+      err,
+      lastPhaseIndex: PHASE_INDEX,
+      lastPhaseId: PHASE_ID,
+      source: "test_route_audit_failure",
+      storage,
+    });
+
+    expect(outcome.action).toBe("route_withhold");
+    expect(outcome.terminalReceiptConfirmed).toBe(true);
+    expect(outcome.primaryClassification).toMatchObject({
+      class: "route",
+      matchedMarker: "explicit_routeFailureClass=REQUIRED_PHASE_CONTRACT_VALIDATION",
+    });
+    expect(outcome.classification).toEqual(outcome.primaryClassification);
+    expect(outcome.secondaryCauses).toEqual([
+      expect.objectContaining({
+        stage: "route_audit_write",
+        errorClassName: "Error",
+        errorMessage: "AUDIT WRITE FAILED",
+      }),
+    ]);
+    const durable = await storage.getSession(SESSION_ID);
+    expect(durable?.terminalDecisionBodySha256).toBe(EMPTY_BODY_SHA256);
+  });
+
+  it.each([
+    ["heartbeat", Object.assign(new Error("heartbeat persistence failed"), { name: "HeartbeatWriteError" })],
+    ["persistence", Object.assign(new Error("terminal persistence failed"), { name: "DrizzleQueryError" })],
+    ["lease", Object.assign(new Error("finalization lease lost"), { name: "FinalizationLeaseLostError" })],
+  ])(
+    "keeps the contract failure primary when secondary %s work blocks terminal persistence",
+    async (_stage, terminalWriteError) => {
+      const { storage } = makeMockStorage({ terminalWriteError });
+      const err = new Error("required cognitive assessment failed") as Error & {
+        routeFailureClass: string;
+      };
+      err.routeFailureClass = "REQUIRED_PHASE_CONTRACT_VALIDATION";
+
+      const outcome = await handlePhaseLoopFailure({
+        sessionId: SESSION_ID,
+        err,
+        lastPhaseIndex: PHASE_INDEX,
+        lastPhaseId: PHASE_ID,
+        source: "test_secondary_terminal_failure",
+        storage,
+      });
+
+      expect(outcome.primaryClassification).toMatchObject({
+        class: "route",
+        matchedMarker: "explicit_routeFailureClass=REQUIRED_PHASE_CONTRACT_VALIDATION",
+      });
+      expect(outcome.secondaryCauses[0]).toMatchObject({
+        stage: "canonical_withhold_write",
+        errorClassName: terminalWriteError.name,
+        errorMessage: terminalWriteError.message,
+      });
+      expect(outcome.terminalReceiptConfirmed).toBe(false);
+    },
+  );
 
   it("does not throw when the AI metadata write fails (infra persistence failure must not poison the safety net)", async () => {
     const { storage, audits } = makeMockStorage({ failAiWrite: true });
