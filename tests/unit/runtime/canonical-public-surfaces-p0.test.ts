@@ -14,6 +14,11 @@ import {
   projectCanonicalPublicResponse,
 } from "../../../server/lib/runtime/output/public-response-for-session";
 import type { CanonicalPublicDeliveryResult } from "../../../server/lib/runtime/canonical-public-delivery";
+import {
+  createFailureAuthorityEnvelope,
+  appendFailureAuthoritySecondaryCause,
+  projectFailureAuthorityForOwnerAdmin,
+} from "../../../shared/failure-authority";
 
 const SESSION_ID = 91_001;
 const PUBLICATION_ID = "canonical-publication-91001";
@@ -145,6 +150,11 @@ describe("canonical public answer surfaces P0", () => {
         stackPreview: "INTERNAL STACK MUST NOT LEAK",
       },
       protocolDiagnostic: "INTERNAL COGNITIVE CONTRACT DETAIL MUST NOT LEAK",
+      rejectedValue: "REJECTED VALUE MUST NOT LEAK",
+      repairText: "REPAIR TEXT MUST NOT LEAK",
+      systemPrompt: "SYSTEM PROMPT MUST NOT LEAK",
+      providerDetails: "PROVIDER DETAIL MUST NOT LEAK",
+      internalError: "INTERNAL ERROR MUST NOT LEAK",
     };
     const internalSession = session({ adaptiveIntelligence: internalDiagnostics });
     storageMocks.getSession.mockResolvedValueOnce(internalSession);
@@ -161,7 +171,48 @@ describe("canonical public answer surfaces P0", () => {
     });
     const serialized = JSON.stringify(response);
     expect(serialized).not.toMatch(
-      /REQUIRED_PHASE_CONTRACT_VALIDATION|PHASE_REQUEST_REQUIRES_MATERIAL_APPLICABILITY|routeFailureClass|contractIssues|infraFailure|stackPreview|INTERNAL .* MUST NOT LEAK/,
+      /REQUIRED_PHASE_CONTRACT_VALIDATION|PHASE_REQUEST_REQUIRES_MATERIAL_APPLICABILITY|routeFailureClass|contractIssues|infraFailure|stackPreview|MUST NOT LEAK/,
+    );
+  });
+
+  it("projects bounded owner/admin diagnostics from canonical primary data only", () => {
+    const authority = appendFailureAuthoritySecondaryCause(
+      createFailureAuthorityEnvelope({
+        terminal: {
+          publicationState: "withheld",
+          terminalClass: "hardlocked",
+          publicationReasonCode: "WITHHELD_VALIDATOR_BLOCKING",
+        },
+        primary: {
+          class: "route",
+          marker: "explicit_routeFailureClass=REQUIRED_PHASE_CONTRACT_VALIDATION",
+          errorClassName: "RequiredPhaseContractValidationError",
+          errorMessage: "raw rejected assessment and provider prompt",
+          contractIssues: [{ code: "UNKNOWN_PHASE_ID", message: "raw rejected value" }],
+        },
+      }),
+      {
+        stage: "persistence",
+        errorClassName: "DrizzleQueryError",
+        errorMessage: "raw database connection detail",
+      },
+    );
+
+    const projected = projectFailureAuthorityForOwnerAdmin(authority);
+    expect(projected).toMatchObject({
+      terminal: {
+        publicationState: "withheld",
+        terminalClass: "hardlocked",
+        publicationReasonCode: "WITHHELD_VALIDATOR_BLOCKING",
+      },
+      primary: {
+        class: "route",
+        issueCodes: ["UNKNOWN_PHASE_ID"],
+      },
+      secondaryCauses: [{ stage: "persistence", errorClassName: "DrizzleQueryError" }],
+    });
+    expect(JSON.stringify(projected)).not.toMatch(
+      /raw rejected|provider prompt|database connection|errorMessage|message/,
     );
   });
 

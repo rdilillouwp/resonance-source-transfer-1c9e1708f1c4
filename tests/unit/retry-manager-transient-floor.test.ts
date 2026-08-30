@@ -332,6 +332,53 @@ describe("executeWithRetry — Task #1488 transient-error retry floor", () => {
   });
 
   it.each([
+    ["provider", Object.assign(new Error("provider transport failed after repair"), { name: "ProviderTransportError" })],
+    ["refusal", Object.assign(new Error("provider refused after repair"), { name: "ProviderRefusalError" })],
+  ])(
+    "does not let an earlier malformed assessment contaminate a later %s failure",
+    async (_kind, terminalError) => {
+      const phase = makePhase({ retryLimit: 1 });
+      callModelMock
+        .mockResolvedValueOnce({
+          ...SUCCESS_CALL,
+          output: JSON.stringify({
+            phaseOutput: "VALID TEXT FROM MALFORMED ASSESSMENT ATTEMPT",
+            cognitiveAssessment: {
+              status: "available",
+              dimensions: [{
+                dimension: "evidence",
+                applicability: "applicable",
+                materiality: "high",
+                rationale: "Evidence matters.",
+                evidence: ["claim"],
+                requestedPhaseIds: ["phase_999"],
+              }],
+            },
+          }),
+        })
+        .mockRejectedValueOnce(terminalError);
+      validatePhaseOutputMock.mockReturnValue(PASS_VALIDATION);
+      isRetryableProviderErrorMock.mockReturnValue(false);
+
+      const { result } = await executeWithRetry({
+        ...makeCtx(phase),
+        cognitiveAssessmentRequired: true,
+      }, 111);
+
+      expect(result.status).toBe("failed");
+      expect(result.hardlockReason).toMatch(/^PROVIDER_FAILURE:/);
+      expect(result.hardlockReason).not.toContain("REQUIRED_PHASE_CONTRACT_VALIDATION");
+      expect(result.cognitiveContractIssues).toBeUndefined();
+      expect(result.callError?.errorMessage).toContain(terminalError.message);
+      expect(result.cognitiveAssessment).toEqual({
+        status: "unavailable",
+        reasonCode: "PROVIDER_FAILURE",
+        dimensions: [],
+      });
+    },
+  );
+
+  it.each([
     ["timeout", Object.assign(new Error("provider timed out"), { name: "PhaseTimeoutError" }), false],
     ["transient", Object.assign(new Error("temporary upstream failure"), { name: "FetchError" }), true],
     ["refusal", Object.assign(new Error("provider refused the request"), { name: "ProviderRefusalError" }), false],

@@ -55,7 +55,7 @@ import {
 import { extractSpineFromOutput, formatSpineForContext, validateSpineIntegrity, type RuntimeSpine, type PhaseGroundingMode } from "./spine-generator";
 import { HANDOFF_VERSION, packPhaseHandoff, formatHandoffForPrompt, summarizePackedFields, estimatePromptTokens } from "./inter-phase-packer";
 import { checkInterPhaseCoherence } from "./semantic-coherence-checker";
-import { getPhaseClassification, isRequiredPhase, isRequiredPhaseForRoute, getEffectivePhaseClassification, resolveCanonicalRouteAuthority, reconcileEffectiveFamilyConsistency, shouldForceDegraded, validateAndThrowOnUnknownPhaseRoute, resolveRouteProfilePrecedence, isStaleEthicsRouteProfileOverride, resolvePsychShadowSafeLockedRouteFamily, PAR_OPTIONAL_SYNTHESIS_PHASES, SYNTHESIS_PHASE_IDS, LIGHTWEIGHT_PHASE_IDS, type PhaseSkipRecord, type PhaseSkipReason, type CanonicalRouteAuthority } from "./phase-classification";
+import { getPhaseClassification, isRequiredPhase, isRequiredPhaseForRoute, isRequiredPhaseForExecutionPlan, getEffectivePhaseClassification, resolveCanonicalRouteAuthority, reconcileEffectiveFamilyConsistency, shouldForceDegraded, validateAndThrowOnUnknownPhaseRoute, resolveRouteProfilePrecedence, isStaleEthicsRouteProfileOverride, resolvePsychShadowSafeLockedRouteFamily, PAR_OPTIONAL_SYNTHESIS_PHASES, SYNTHESIS_PHASE_IDS, LIGHTWEIGHT_PHASE_IDS, type PhaseSkipRecord, type PhaseSkipReason, type CanonicalRouteAuthority } from "./phase-classification";
 import { extractTrustInputsFromAI } from "./finalization-gate";
 import { incrementActiveSessions, decrementActiveSessions } from "./session-tracker";
 import { emitRepairPassApplied } from "./publication-lifecycle-audit";
@@ -11776,11 +11776,19 @@ export function _shouldDeferToPeer(
  * session-abort registry: only a successful canonical terminal write may
  * broadcast a session-wide abort.
  */
+export type ParallelGroupSettlements<T> = PromiseSettledResult<T>[] & {
+  temporalFirstRequiredFailure?: {
+    jobIndex: number;
+    error: unknown;
+  };
+};
+
 export async function _settleParallelPhaseGroupWithContractAbort<T>(
   jobs: Array<(signal: AbortSignal) => Promise<T>>,
   parentSignal?: AbortSignal,
-): Promise<PromiseSettledResult<T>[]> {
+): Promise<ParallelGroupSettlements<T>> {
   const groupAbort = new AbortController();
+  let temporalFirstRequiredFailure: ParallelGroupSettlements<T>["temporalFirstRequiredFailure"];
   const forwardParentAbort = () => groupAbort.abort(parentSignal?.reason);
   if (parentSignal?.aborted) {
     forwardParentAbort();
@@ -11792,7 +11800,7 @@ export async function _settleParallelPhaseGroupWithContractAbort<T>(
     const { isRequiredPhaseContractValidationError } = await import(
       "./phase-loop-error-classifier"
     );
-    return await Promise.allSettled(jobs.map(async (job) => {
+    const settlements = await Promise.allSettled(jobs.map(async (job, jobIndex) => {
       try {
         return await job(groupAbort.signal);
       } catch (error) {
@@ -11800,11 +11808,20 @@ export async function _settleParallelPhaseGroupWithContractAbort<T>(
           !groupAbort.signal.aborted &&
           isRequiredPhaseContractValidationError(error)
         ) {
+          temporalFirstRequiredFailure = { jobIndex, error };
           groupAbort.abort(error);
         }
         throw error;
       }
-    }));
+    })) as ParallelGroupSettlements<T>;
+    if (temporalFirstRequiredFailure) {
+      Object.defineProperty(settlements, "temporalFirstRequiredFailure", {
+        value: temporalFirstRequiredFailure,
+        enumerable: false,
+        configurable: false,
+      });
+    }
+    return settlements;
   } finally {
     parentSignal?.removeEventListener("abort", forwardParentAbort);
   }
@@ -13379,26 +13396,21 @@ async function runSessionToCompletionInner(
             const { handlePhaseLoopFailure } = await import("./phase-loop-safety-net");
             const {
               EnrichedInfraFailure,
-              isRequiredPhaseContractValidationError,
             } = await import("./phase-loop-error-classifier");
 
             // Type assertion required: TypeScript cannot narrow a `let` variable
             // that was assigned inside an async closure (the closure assignment
             // is not visible to the control-flow narrowing at this call site).
             type _ParallelResult = Awaited<ReturnType<typeof runOneParallel>>;
-            const parallelResultsSettled = _parallelSettled as PromiseSettledResult<_ParallelResult>[];
-            const requiredFailureIndex = parallelResultsSettled.findIndex(
-              (settled) =>
-                settled.status === "rejected" &&
-                isRequiredPhaseContractValidationError(settled.reason),
-            );
-            if (requiredFailureIndex >= 0) {
-              const requiredFailure =
-                parallelResultsSettled[requiredFailureIndex] as PromiseRejectedResult;
+            const parallelResultsSettled = _parallelSettled as ParallelGroupSettlements<_ParallelResult>;
+            const temporalRequiredFailure = parallelResultsSettled.temporalFirstRequiredFailure;
+            if (temporalRequiredFailure) {
+              const requiredFailureIndex = temporalRequiredFailure.jobIndex;
+              const requiredFailure = temporalRequiredFailure.error;
               const phaseId = _effectiveGroup[requiredFailureIndex];
               const outcome = await handlePhaseLoopFailure({
                 sessionId,
-                err: requiredFailure.reason,
+                err: requiredFailure,
                 lastPhaseIndex: _effectiveGroupStart + requiredFailureIndex,
                 lastPhaseId: phaseId,
                 source: `parallel_group_dispatch[session=${sessionId},phase=${phaseId}]`,
@@ -13415,8 +13427,9 @@ async function runSessionToCompletionInner(
               }
               throw new EnrichedInfraFailure(
                 outcome.classification,
-                requiredFailure.reason,
+                requiredFailure,
                 `parallel_group[session=${sessionId},phase=${phaseId}]`,
+                outcome,
               );
             }
             for (let k = 0; k < parallelResultsSettled.length; k++) {
@@ -13451,6 +13464,7 @@ async function runSessionToCompletionInner(
                   outcome.classification,
                   phaseErr,
                   `parallel_group[session=${sessionId},phase=${phaseId}]`,
+                  outcome,
                 );
               }
             }
@@ -13498,6 +13512,7 @@ async function runSessionToCompletionInner(
                   outcome.classification,
                   tailErr,
                   `parallel_group_serial_tail[session=${sessionId},phase=${_tailPhaseId}]`,
+                  outcome,
                 );
               }
             }
@@ -13686,6 +13701,7 @@ async function runSessionToCompletionInner(
           outcome.classification,
           phaseErr,
           `phase_loop[session=${sessionId},phase=${phaseId}]`,
+          outcome,
         );
       }
     }
@@ -17189,6 +17205,13 @@ async function advanceSessionInner(
     attachedChunks: phaseAttachedChunks,
     phaseSystemPrompt: "",                    // Extracted by retry-manager from built phase messages
   };
+  const _sealedExecutionPlanForPhase =
+    (sessionAIForDomain.executionPlan ?? null) as SessionExecutionPlan | null;
+  const _cognitiveAssessmentRequired = isRequiredPhaseForExecutionPlan(
+    currentPhase.id,
+    _sealedExecutionPlanForPhase,
+    _ctxRouteAuth,
+  );
 
   const ctx: PhaseExecutionContext = {
     sessionId,
@@ -17211,7 +17234,7 @@ async function advanceSessionInner(
     // Task #2356: thread the canonical effective family so retry-manager and other
     // downstream consumers prefer this resolved value over raw domainFamily.
     effectiveRouteFamily: _ctxRouteAuth.effectiveFamily ?? undefined,
-    cognitiveAssessmentRequired: isRequiredPhaseForRoute(currentPhase.id, _ctxRouteAuth),
+    cognitiveAssessmentRequired: _cognitiveAssessmentRequired,
     signal,
     hardeningContextBlock: [
       hardeningCtxBlock,
@@ -18205,7 +18228,7 @@ async function advanceSessionInner(
   // later group can observe the rejected result.
   if (
     result.hardlockReason?.startsWith("REQUIRED_PHASE_CONTRACT_VALIDATION:") &&
-    isRequiredPhaseForRoute(currentPhase.id, _ctxRouteAuth)
+    _cognitiveAssessmentRequired
   ) {
     // Preserve the rejected attempt as durable evidence without advancing the
     // session cursor. Route terminalization happens only after this write.
@@ -18501,12 +18524,12 @@ async function advanceSessionInner(
     await logSessionEvent(sessionId, "phase_null_output_enforcement_failure", {
       phaseId: currentPhase.id,
       // Task #1984: PAR-aware classification so audit log reflects effective route policy.
-      classification: isRequiredPhaseForRoute(currentPhase.id, _emptyOutputAuth) ? "REQUIRED_ENFORCEMENT_PHASE" : "OPTIONAL_ENHANCEMENT_PHASE",
+      classification: _cognitiveAssessmentRequired ? "REQUIRED_ENFORCEMENT_PHASE" : "OPTIONAL_ENHANCEMENT_PHASE",
     }).catch((err: unknown) => console.warn(`[ENFORCEMENT-GATE] Session ${sessionId}: audit log write failed (non-fatal):`, err instanceof Error ? err.message : String(err)));
   }
 
   // Enforcement gate: only applies to fully-passed phases — timed-out phases always produce the timeout message.
-  if (!phaseEnforcementFailed && result.status === "passed" && isRequiredPhaseForRoute(currentPhase.id, _emptyOutputAuth) && (!result.output || (typeof result.output === "string" && result.output.trim().length < 20))) {
+  if (!phaseEnforcementFailed && result.status === "passed" && _cognitiveAssessmentRequired && (!result.output || (typeof result.output === "string" && result.output.trim().length < 20))) {
     phaseEnforcementFailed = true;
     const _emptyOutputLength = typeof result.output === "string" ? result.output.trim().length : 0;
     (result as { status: string; hardlockReason?: string }).status = "failed";
@@ -18520,7 +18543,7 @@ async function advanceSessionInner(
       terminalDisposition: "failed",
       schedulerAction: "continue_independent_plan",
     });
-  } else if (result.status === "passed" && !isRequiredPhaseForRoute(currentPhase.id, _emptyOutputAuth) && (!result.output || (typeof result.output === "string" && result.output.trim().length < 20))) {
+  } else if (result.status === "passed" && !_cognitiveAssessmentRequired && (!result.output || (typeof result.output === "string" && result.output.trim().length < 20))) {
     // BUG-18: Optional phases with empty output were silently ignored — no log entry, no
     // signal to operators. Add a non-fatal warning so empty optional phases are visible
     // in the audit trail without blocking execution.
@@ -18587,7 +18610,7 @@ async function advanceSessionInner(
           : "mixed";
         const spineIntegrity = validateSpineIntegrity(spineText, userInput, priorConclusions, enforceEntityGrounding, phaseGroundingMode);
         if (!spineIntegrity.passed) {
-          const phaseRequired = isRequiredPhaseForRoute(currentPhase.id, _spineCanonicalAuth);
+          const phaseRequired = _cognitiveAssessmentRequired;
           // A "degraded" verdict from the grounding soft-demote path means the spine is thin
           // but has partial overlap on a non-evidence route — vocabulary divergence expected
           // for abstract multi-domain questions (legal risk, reputational analysis, etc.).
@@ -18642,9 +18665,7 @@ async function advanceSessionInner(
         // Task #1957: use PAR-aware phase classification in the error path as well.
         // _spineCanonicalAuth is hoisted before the try; fall back to plain
         // isRequiredPhase if getCachedSession threw before it could be computed.
-        const phaseRequired = (_spineCanonicalAuth !== null)
-          ? isRequiredPhaseForRoute(currentPhase.id, _spineCanonicalAuth)
-          : isRequiredPhase(currentPhase.id);
+        const phaseRequired = _cognitiveAssessmentRequired;
         if (phaseRequired) {
           phaseEnforcementFailed = true;
           console.error(`[SPINE-INTEGRITY-GATE] Session ${sessionId} phase ${currentPhase.id}: Enforcement gate error on REQUIRED phase — MERGE_SKIPPED — ${spineErrMsg.slice(0, 200)}`);
@@ -19208,7 +19229,7 @@ async function advanceSessionInner(
         // output structural divergence (expected during packaging) would register as
         // phaseRequiredForSemantic=true, setting semanticPassed=false and
         // enforcementVerdict="degraded" even when the session is advisory-safe.
-        const phaseRequiredForSemantic = isRequiredPhaseForRoute(currentPhase.id, _emptyOutputAuth);
+        const phaseRequiredForSemantic = _cognitiveAssessmentRequired;
         const semanticPassed = semanticResult.availability === "available" && (
           semanticResult.verdict === "pass" ||
           (semanticResult.verdict === "repairable" && !phaseRequiredForSemantic)
@@ -19261,7 +19282,7 @@ async function advanceSessionInner(
         if (
           semanticResult.availability === "available" &&
           enforcementVerdict === "fail" &&
-          isRequiredPhaseForRoute(currentPhase.id, _semCanonicalAuth)
+          _cognitiveAssessmentRequired
         ) {
           phaseEnforcementFailed = true;
           console.error(`[SEMANTIC-VERIFY-GATE] Session ${sessionId} phase ${currentPhase.id}: MERGE_SKIPPED — verdict=${semanticResult.verdict}, coherence=${semanticResult.coherenceScore}/10. Required phase semantic validation did not pass.`);
@@ -19276,7 +19297,7 @@ async function advanceSessionInner(
         } else if (
           semanticResult.availability === "available" &&
           enforcementVerdict === "fail" &&
-          !isRequiredPhaseForRoute(currentPhase.id, _semCanonicalAuth) &&
+          !_cognitiveAssessmentRequired &&
           PAR_OPTIONAL_SYNTHESIS_PHASES.has(currentPhase.id)
         ) {
           // Task #1984: PAR optional synthesis phase major_failure → DEGRADED, not terminal-failed.
@@ -19300,7 +19321,7 @@ async function advanceSessionInner(
         // admins can trace why a PAR phase_19/23/24 major_failure did not terminal-fail.
         if (
           enforcementVerdict === "fail" &&
-          !isRequiredPhaseForRoute(currentPhase.id, _semCanonicalAuth)
+          !_cognitiveAssessmentRequired
         ) {
           logSessionEvent(sessionId, "phase_19_semantic_failure_degraded_not_terminal", {
             phaseId: currentPhase.id,
@@ -19324,9 +19345,7 @@ async function advanceSessionInner(
         }
         const semErrMsg = semErr instanceof Error ? semErr.message : String(semErr);
         // Task #1957: use PAR-aware classification in the error path.
-        const phaseRequired = (_semCanonicalAuth !== null)
-          ? isRequiredPhaseForRoute(currentPhase.id, _semCanonicalAuth)
-          : isRequiredPhase(currentPhase.id);
+        const phaseRequired = _cognitiveAssessmentRequired;
         if (phaseRequired) {
           phaseEnforcementFailed = true;
           console.error(`[SEMANTIC-VERIFY-GATE] Session ${sessionId} phase ${currentPhase.id}: Enforcement gate error on REQUIRED phase — MERGE_SKIPPED — ${semErrMsg.slice(0, 200)}`);
@@ -19781,7 +19800,7 @@ async function advanceSessionInner(
     phaseId: currentPhase.id,
     phaseStatus: result.status,
     output: result.output,
-    required: isRequiredPhaseForRoute(currentPhase.id, _emptyOutputAuth),
+    required: _cognitiveAssessmentRequired,
     // phaseEnforcementFailed is true when the ECPE gate or enforcement logic
     // detected that the phase output was below-threshold even though status="passed".
     // result.ecreStatus carries the ECRE degradation reason when the Evidence

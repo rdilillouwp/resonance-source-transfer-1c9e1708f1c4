@@ -2663,6 +2663,7 @@ export class DatabaseStorage implements IStorage {
     source: string;
     currentPhaseIndex?: number;
     standardError?: string;
+    failureAuthority?: import("@shared/failure-authority").FailureAuthorityEnvelope;
   }): Promise<TerminalTruthWriteReceipt> {
     // Storage may close a non-delivery outcome for infrastructure recovery,
     // but it may never select or publish answer bytes. Positive publication
@@ -2721,18 +2722,20 @@ export class DatabaseStorage implements IStorage {
             };
     const effectivePublicationReasonCode =
       args.publicationReasonCode ?? tuple.publicationReasonCode;
+    const { failureAuthorityIdentityTuple } = await import("@shared/failure-authority");
+    const authorityIdentity = failureAuthorityIdentityTuple(args.failureAuthority);
     const decisionDigest = createHash("sha256")
       .update(JSON.stringify([
         "storage-terminal-decision-v1",
         args.sessionId,
-        args.source,
+        authorityIdentity ? "failure_authority" : args.source,
         args.publicationState,
         terminalClass,
         tuple.targetStatus,
         tuple.finalStatus,
         tuple.outputStatus,
         effectivePublicationReasonCode,
-        args.failureReason,
+        authorityIdentity ?? args.failureReason,
         selectedBodySha256,
       ]))
       .digest("hex");
@@ -2770,6 +2773,7 @@ export class DatabaseStorage implements IStorage {
           finalAnswer: publicBody,
           outputStatus: tuple.outputStatus,
         },
+        ...(args.failureAuthority ? { failureAuthority: args.failureAuthority } : {}),
       },
       synthesizedOutputMode:
         "preserve_and_mark_stale",

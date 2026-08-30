@@ -29,6 +29,13 @@ import {
   parseTerminalTruthWriteReceipt,
 } from "@shared/terminal-write-receipt";
 import { createHash } from "node:crypto";
+import {
+  appendFailureAuthoritySecondaryCause,
+  classifyFailureAuthoritySecondaryStage,
+  createFailureAuthorityEnvelope,
+  type FailureAuthorityEnvelope,
+  type FailureAuthoritySecondaryCause,
+} from "@shared/failure-authority";
 
 /**
  * Minimal storage surface needed by the safety net. Defined locally so
@@ -61,6 +68,7 @@ export interface SafetyNetStorage {
     source: string;
     currentPhaseIndex?: number;
     standardError?: string;
+    failureAuthority?: FailureAuthorityEnvelope;
   }): Promise<unknown>;
 }
 
@@ -85,11 +93,9 @@ export interface SafetyNetOutcome {
   /** Immutable classification of the failure that entered the safety net. */
   primaryClassification: PhaseLoopErrorClassification;
   /** Bounded failures encountered while trying to persist the primary outcome. */
-  secondaryCauses: Array<{
-    stage: string;
-    errorClassName: string;
-    errorMessage: string;
-  }>;
+  secondaryCauses: FailureAuthoritySecondaryCause[];
+  /** Canonical primary plus every bounded secondary observed by this handler. */
+  failureAuthority: FailureAuthorityEnvelope;
   /** What the safety net actually did. The IIFE / phase-controller
    *  wrappers use this to decide which downstream side-effects to run
    *  (e.g. failSession + tryRefundStandardRun for `failed_status`,
@@ -132,6 +138,39 @@ export async function handlePhaseLoopFailure(inputs: SafetyNetInputs): Promise<S
     ? (err as { issues: unknown[] }).issues.slice(0, 12)
     : [];
   let stack = err instanceof Error ? (err.stack ?? "<no stack>") : "<non-Error throw>";
+  let failureAuthority = createFailureAuthorityEnvelope({
+    terminal: primaryClassification.class === "route"
+      ? {
+          publicationState: "withheld",
+          terminalClass: "hardlocked",
+          publicationReasonCode: "WITHHELD_VALIDATOR_BLOCKING",
+        }
+      : {
+          publicationState: "failed",
+          terminalClass: "failed",
+          publicationReasonCode: "RUNTIME_FAILURE",
+        },
+    primary: {
+      class: primaryClassification.class,
+      marker: primaryClassification.matchedMarker,
+      errorClassName: primaryClassification.errorClassName,
+      errorMessage: primaryClassification.errorMessage,
+      contractIssues: primaryContractIssues,
+    },
+  });
+  const appendSecondary = (
+    fallbackStage: FailureAuthoritySecondaryCause["stage"],
+    error: unknown,
+  ): void => {
+    failureAuthority = appendFailureAuthoritySecondaryCause(failureAuthority, {
+      stage: classifyFailureAuthoritySecondaryStage(error, fallbackStage),
+      errorClassName: error instanceof Error
+        ? (error.name || error.constructor.name)
+        : "UnknownError",
+      errorMessage: error instanceof Error ? error.message : String(error),
+    });
+    secondaryCauses.splice(0, secondaryCauses.length, ...failureAuthority.secondaryCauses);
+  };
 
   console.error(
     `[PHASE-LOOP-SAFETY-NET] Session ${sessionId} ` +
@@ -159,6 +198,7 @@ export async function handlePhaseLoopFailure(inputs: SafetyNetInputs): Promise<S
         source: `phase-loop-safety-net.${source}`,
         currentPhaseIndex: lastPhaseIndex,
         standardError: classification.errorMessage,
+        failureAuthority,
       });
       const receipt = parseTerminalTruthWriteReceipt(rawReceipt);
       if (
@@ -192,13 +232,25 @@ export async function handlePhaseLoopFailure(inputs: SafetyNetInputs): Promise<S
           },
         })
         .catch((err: unknown) => {
-          secondaryCauses.push({
-            stage: "route_audit_write",
-            errorClassName: err instanceof Error ? err.constructor.name : "UnknownError",
-            errorMessage: (err instanceof Error ? err.message : String(err)).slice(0, 500),
-          });
+          appendSecondary("audit", err);
           console.warn('[PHASE-LOOP-SAFETY-NET] audit log write failed (non-fatal):', err instanceof Error ? err.message : String(err));
         });
+      if (secondaryCauses.length > 0) {
+        try {
+          const current = await storage.getSession(sessionId);
+          const currentAi = (current?.adaptiveIntelligence as Record<string, unknown> | null) ?? {};
+          await storage.updateSessionAdaptiveIntelligence(sessionId, {
+            ...currentAi,
+            failureAuthority,
+          });
+        } catch (error: unknown) {
+          appendSecondary("diagnostic", error);
+          console.warn(
+            `[PHASE-LOOP-SAFETY-NET] Session ${sessionId}: route diagnostic persistence failed after confirmed terminal receipt (non-fatal):`,
+            error instanceof Error ? error.message : String(error),
+          );
+        }
+      }
       return {
         classification,
         primaryClassification,
@@ -206,17 +258,14 @@ export async function handlePhaseLoopFailure(inputs: SafetyNetInputs): Promise<S
         action: "route_withhold",
         stackPreview: previewStack(stack),
         terminalReceiptConfirmed,
+        failureAuthority,
       };
     } catch (canonErr) {
       // Canonical-withhold write itself failed — that IS infra. Reclassify
       // with canonErr (NOT the original err) so the persisted attribution
       // points at the actual blocker.
       const canonClass = classifyPhaseLoopError(canonErr);
-      secondaryCauses.push({
-        stage: "canonical_withhold_write",
-        errorClassName: canonClass.errorClassName,
-        errorMessage: canonClass.errorMessage.slice(0, 500),
-      });
+      appendSecondary("persistence", canonErr);
       const canonStack =
         canonErr instanceof Error ? (canonErr.stack ?? "<no stack>") : "<non-Error throw>";
       console.error(
@@ -247,6 +296,7 @@ export async function handlePhaseLoopFailure(inputs: SafetyNetInputs): Promise<S
     const existingAi = (existingSess?.adaptiveIntelligence as AdaptiveIntelligenceShape | null) || {};
     await storage.updateSessionAdaptiveIntelligence(sessionId, {
       ...existingAi,
+      failureAuthority,
       infraFailure: {
         infraFailureClass: classification.matchedMarker,
         errorClassName: classification.errorClassName,
@@ -264,15 +314,11 @@ export async function handlePhaseLoopFailure(inputs: SafetyNetInputs): Promise<S
           errorMessage: primaryClassification.errorMessage.slice(0, 1000),
           contractIssues: primaryContractIssues,
         },
-        secondaryCauses,
+        secondaryCauses: failureAuthority.secondaryCauses,
       },
     });
   } catch (aiErr) {
-    secondaryCauses.push({
-      stage: "infra_diagnostic_write",
-      errorClassName: aiErr instanceof Error ? aiErr.constructor.name : "UnknownError",
-      errorMessage: (aiErr instanceof Error ? aiErr.message : String(aiErr)).slice(0, 500),
-    });
+    appendSecondary("diagnostic", aiErr);
     console.error(
       `[PHASE-LOOP-SAFETY-NET] Session ${sessionId}: failed to persist infraFailure metadata:`,
       aiErr,
@@ -294,11 +340,7 @@ export async function handlePhaseLoopFailure(inputs: SafetyNetInputs): Promise<S
       },
     })
     .catch((err: unknown) => {
-      secondaryCauses.push({
-        stage: "infra_audit_write",
-        errorClassName: err instanceof Error ? err.constructor.name : "UnknownError",
-        errorMessage: (err instanceof Error ? err.message : String(err)).slice(0, 500),
-      });
+      appendSecondary("audit", err);
       console.warn('[PHASE-LOOP-SAFETY-NET] audit log write failed (non-fatal):', err instanceof Error ? err.message : String(err));
     });
 
@@ -309,6 +351,7 @@ export async function handlePhaseLoopFailure(inputs: SafetyNetInputs): Promise<S
   // failure envelope if the primary canonical non-delivery writer throws.
   // It never throws — any inner failure is audit-logged and swallowed.
   let terminalReceiptConfirmed = false;
+  const secondaryCountBeforeClosure = failureAuthority.secondaryCauses.length;
   try {
     const { ensureCanonicalTerminalClosure } = await import("./terminal-closure");
     const closure = await ensureCanonicalTerminalClosure({
@@ -316,15 +359,17 @@ export async function handlePhaseLoopFailure(inputs: SafetyNetInputs): Promise<S
       reason: "phase_loop_safety_net",
       source,
       phaseIndex: lastPhaseIndex,
+      originalError: err,
+      failureAuthority,
       _storage: storage,
     });
     terminalReceiptConfirmed = closure.persisted === true;
+    if (closure.failureAuthority) {
+      failureAuthority = closure.failureAuthority;
+      secondaryCauses.splice(0, secondaryCauses.length, ...failureAuthority.secondaryCauses);
+    }
   } catch (closureErr) {
-    secondaryCauses.push({
-      stage: "terminal_closure",
-      errorClassName: closureErr instanceof Error ? closureErr.constructor.name : "UnknownError",
-      errorMessage: (closureErr instanceof Error ? closureErr.message : String(closureErr)).slice(0, 500),
-    });
+    appendSecondary("terminal_closure", closureErr);
     // Belt-and-suspenders: ensureCanonicalTerminalClosure should never throw,
     // but if the dynamic import itself fails, log and continue so the caller
     // still receives the action token and can run its own side-effects.
@@ -332,6 +377,18 @@ export async function handlePhaseLoopFailure(inputs: SafetyNetInputs): Promise<S
       `[PHASE-LOOP-SAFETY-NET] Session ${sessionId}: ensureCanonicalTerminalClosure import/call failed:`,
       closureErr instanceof Error ? closureErr.message : String(closureErr),
     );
+  }
+  if (failureAuthority.secondaryCauses.length > secondaryCountBeforeClosure) {
+    try {
+      const current = await storage.getSession(sessionId);
+      const currentAi = (current?.adaptiveIntelligence as Record<string, unknown> | null) ?? {};
+      await storage.updateSessionAdaptiveIntelligence(sessionId, {
+        ...currentAi,
+        failureAuthority,
+      });
+    } catch (diagnosticErr) {
+      appendSecondary("diagnostic", diagnosticErr);
+    }
   }
 
   return {
@@ -341,6 +398,7 @@ export async function handlePhaseLoopFailure(inputs: SafetyNetInputs): Promise<S
     action: "failed_status",
     stackPreview: previewStack(stack),
     terminalReceiptConfirmed,
+    failureAuthority,
   };
 }
 

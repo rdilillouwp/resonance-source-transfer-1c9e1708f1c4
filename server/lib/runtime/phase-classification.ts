@@ -941,6 +941,27 @@ export function isRequiredPhaseForRoute(
   return getEffectivePhaseClassification(phaseId, canonicalAuthority) === "REQUIRED_ENFORCEMENT_PHASE";
 }
 
+/**
+ * Per-phase authority for a sealed execution plan. A non-empty, hash-valid
+ * phaseEligibility list outranks route/static classification. A dispatched
+ * phase missing from that authoritative list fails closed as required.
+ */
+export function isRequiredPhaseForExecutionPlan(
+  phaseId: string,
+  executionPlan: SessionExecutionPlan | null | undefined,
+  fallbackAuthority: CanonicalRouteAuthority | null,
+): boolean {
+  if (
+    executionPlan &&
+    validateExecutionPlanHash(executionPlan) &&
+    executionPlan.phaseEligibility.length > 0
+  ) {
+    const planned = executionPlan.phaseEligibility.find((phase) => phase.phaseId === phaseId);
+    return planned ? planned.eligibility === "required" : true;
+  }
+  return isRequiredPhaseForRoute(phaseId, fallbackAuthority);
+}
+
 // ═══════════════════════════════════════════════════════════════════════════
 // NON-DECISION ADVISORY FAMILY HELPERS (Task #2192)
 //

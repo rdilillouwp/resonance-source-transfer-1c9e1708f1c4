@@ -14,6 +14,7 @@
  */
 
 import type { V2EnvelopeShape } from "./v2-output-authority";
+import type { FailureAuthorityEnvelope } from "./failure-authority";
 
 export interface AdaptiveIntelligenceShape {
   // ─── V2 terminal outcome envelope ─────────────────────────────────────────
@@ -291,7 +292,9 @@ export interface AdaptiveIntelligenceShape {
   promptHash?: string | null;
   toneCodeSelected?: string | null;
   nonObviousFlavor?: string | null;
-  infraFailure?: boolean | null;
+  infraFailure?: Record<string, unknown> | boolean | null;
+  /** Immutable primary terminal failure plus bounded append-only secondary causes. */
+  failureAuthority?: FailureAuthorityEnvelope | null;
   primaryProviderUnavailable?: boolean | null;
   providerUnavailable?: boolean | null;
   baselineProvider?: string | null;

@@ -46,6 +46,7 @@ import {
   resolveCanonicalPublicPendingStatus,
   type CanonicalPublicDeliveryResult,
 } from "./lib/runtime/canonical-public-delivery";
+import { projectFailureAuthorityForOwnerAdmin } from "@shared/failure-authority";
 
 const PHASE_ID_CATEGORY_MAP: Record<string, string> = {
   phase_1: "READING", phase_2: "READING", phase_3: "READING", phase_4: "READING",
@@ -17670,14 +17671,18 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
           const { handlePhaseLoopFailure: _handlePhaseLoopFailure } = await import(
             "./lib/runtime/phase-loop-safety-net"
           );
-          const _safetyOutcome = await _handlePhaseLoopFailure({
-            sessionId: session.id,
-            err,
-            lastPhaseIndex,
-            lastPhaseId: liveRoute[lastPhaseIndex] ?? "",
-            source: "public_run_iife_catch",
-            storage,
-          });
+          const { getHandledPhaseLoopSafetyNetOutcome } = await import(
+            "./lib/runtime/phase-loop-error-classifier"
+          );
+          const _alreadyHandled = getHandledPhaseLoopSafetyNetOutcome(err);
+          const _safetyOutcome = (_alreadyHandled ?? await _handlePhaseLoopFailure({
+              sessionId: session.id,
+              err,
+              lastPhaseIndex,
+              lastPhaseId: liveRoute[lastPhaseIndex] ?? "",
+              source: "public_run_iife_catch",
+              storage,
+            })) as import("./lib/runtime/phase-loop-safety-net").SafetyNetOutcome;
 
           if (_safetyOutcome.action === "route_withhold") {
             // Canonical hard_withhold envelope already persisted by the
@@ -19504,6 +19509,11 @@ Be specific about content differences, not process details. Do not mention inter
         snapshotStatus: (session.snapshotStatus as string | null) || null,
         finalStatus: derivedFinalStatus || (protocolComplete ? "completed_successfully" : null),
         failureReason: session.failureReason || null,
+        failureDiagnostic: isAdmin
+          ? projectFailureAuthorityForOwnerAdmin(
+              (session.adaptiveIntelligence as AdaptiveIntelligenceShape | null)?.failureAuthority,
+            )
+          : null,
         // Task #681: clarification pause fields
         clarificationQuestion: status === "awaiting_clarification" ? (session.clarificationQuestion || null) : null,
         clarificationDeadline: status === "awaiting_clarification" ? (session.clarificationDeadline ? new Date(session.clarificationDeadline).getTime() : null) : null,

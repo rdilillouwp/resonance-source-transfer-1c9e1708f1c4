@@ -20,6 +20,11 @@ import {
   parseTerminalTruthWriteReceipt,
 } from "@shared/terminal-write-receipt";
 import { createHash } from "node:crypto";
+import {
+  appendFailureAuthoritySecondaryCause,
+  classifyFailureAuthoritySecondaryStage,
+  type FailureAuthorityEnvelope,
+} from "@shared/failure-authority";
 
 export type TerminalClosureReason =
   | "phase_loop_safety_net"
@@ -64,6 +69,7 @@ export interface MinimalTerminalClosureStorage {
     source: string;
     currentPhaseIndex?: number;
     standardError?: string;
+    failureAuthority?: FailureAuthorityEnvelope;
   }): Promise<unknown>;
 }
 
@@ -75,6 +81,8 @@ export interface EnsureCanonicalTerminalClosureInput {
   phaseIndex?: number;
   _closureAttempt?: ClosureAttempt;
   _storage?: MinimalTerminalClosureStorage;
+  /** Preserved terminal tuple and immutable semantic primary from the first handler. */
+  failureAuthority?: FailureAuthorityEnvelope;
   /**
    * Task #2753 repair — watchdog claim retention.
    *
@@ -103,6 +111,7 @@ export interface EnsureCanonicalTerminalClosureResult {
    * expected skips must still alert on infrastructure failures.
    */
   infrastructureFailure?: boolean;
+  failureAuthority?: FailureAuthorityEnvelope;
 }
 
 export interface TerminalWriteReceiptLike {
@@ -187,6 +196,20 @@ export async function ensureCanonicalTerminalClosure(
     phaseIndex = -1,
   } = input;
   const closureAttempt = input._closureAttempt ?? "primary";
+  let failureAuthority = input.failureAuthority;
+  const appendSecondary = (
+    fallbackStage: "heartbeat" | "lease" | "persistence" | "audit" | "diagnostic" | "terminal_closure",
+    error: unknown,
+  ): void => {
+    if (!failureAuthority) return;
+    failureAuthority = appendFailureAuthoritySecondaryCause(failureAuthority, {
+      stage: classifyFailureAuthoritySecondaryStage(error, fallbackStage),
+      errorClassName: error instanceof Error
+        ? (error.name || error.constructor.name)
+        : "UnknownError",
+      errorMessage: error instanceof Error ? error.message : String(error),
+    });
+  };
 
   let storageImpl: MinimalTerminalClosureStorage;
   try {
@@ -203,6 +226,7 @@ export async function ensureCanonicalTerminalClosure(
     try {
       await storageImpl.createAuditLog({ sessionId, action, details });
     } catch (auditErr) {
+      appendSecondary("audit", auditErr);
       console.error(
         `[TERMINAL-CLOSURE] session=${sessionId}: audit log write failed for action=${action}:`,
         auditErr instanceof Error ? auditErr.message : String(auditErr),
@@ -222,7 +246,8 @@ export async function ensureCanonicalTerminalClosure(
       skipReason: "session_read_error",
       errorMessage: readErr instanceof Error ? readErr.message : String(readErr),
     });
-    return { skipped: true, skipReason: "session_read_error", persisted: false, attempted: false, infrastructureFailure: true };
+    appendSecondary("persistence", readErr);
+    return { skipped: true, skipReason: "session_read_error", persisted: false, attempted: false, infrastructureFailure: true, failureAuthority };
   }
 
   if (!sess) {
@@ -273,12 +298,12 @@ export async function ensureCanonicalTerminalClosure(
   const priorStatus = sess.status;
   const priorPublicationState = sess.publicationState ?? null;
 
-  const errorMessage =
-    originalError instanceof Error
+  const errorMessage = failureAuthority?.primary.errorMessage ??
+    (originalError instanceof Error
       ? originalError.message
       : typeof originalError === "string"
         ? originalError
-        : `terminal_closure_triggered: ${reason}`;
+        : `terminal_closure_triggered: ${reason}`);
 
   // ─── Step C: Primary canonical closure ─────────────────────────────────
   try {
@@ -335,15 +360,21 @@ export async function ensureCanonicalTerminalClosure(
         "canonical non-delivery terminal writer is unavailable on injected storage",
       );
     }
+    const terminal = failureAuthority?.terminal ?? {
+      publicationState: "failed" as const,
+      terminalClass: "failed" as const,
+      publicationReasonCode: "RUNTIME_FAILURE",
+    };
     const writeReceipt = await storageImpl.persistNonDeliveryTerminalDecision({
       sessionId,
-      publicationState: "failed",
-      terminalClass: "failed",
-      publicationReasonCode: "RUNTIME_FAILURE",
+      publicationState: terminal.publicationState,
+      terminalClass: terminal.terminalClass,
+      publicationReasonCode: terminal.publicationReasonCode,
       failureReason: errorMessage,
       source: `terminal-closure.${source}`,
       ...(phaseIndex >= 0 ? { currentPhaseIndex: phaseIndex } : {}),
       standardError: errorMessage,
+      failureAuthority,
     });
 
     const parsedReceipt = parseTerminalTruthWriteReceipt(writeReceipt);
@@ -361,8 +392,8 @@ export async function ensureCanonicalTerminalClosure(
     }
     const committedSession = await storageImpl.getSession(sessionId);
     if (
-      committedSession?.status !== "failed" ||
-      committedSession.publicationState !== "failed" ||
+      committedSession?.status !== terminal.terminalClass ||
+      committedSession.publicationState !== terminal.publicationState ||
       committedSession.terminalDecisionId !== parsedReceipt.canonicalPublicationDecisionId ||
       committedSession.terminalDecisionBodySha256 !== parsedReceipt.selectedBodySha256
     ) {
@@ -386,9 +417,9 @@ export async function ensureCanonicalTerminalClosure(
       sessionId,
       source,
       reason,
-      publicationState: "failed",
-      finalStatus: "failed",
-      outputStatus: "failed",
+      publicationState: terminal.publicationState,
+      finalStatus: terminal.terminalClass,
+      outputStatus: terminal.publicationState,
       priorStatus,
       priorPublicationState,
       attempt: closureAttempt,
@@ -396,8 +427,9 @@ export async function ensureCanonicalTerminalClosure(
       errorMessage: errorMessage.slice(0, 500),
     });
 
-    return { skipped: false, persisted: true, attempted: true, publicationState: "failed" };
+    return { skipped: false, persisted: true, attempted: true, publicationState: terminal.publicationState, failureAuthority };
   } catch (primaryErr) {
+    appendSecondary("persistence", primaryErr);
     // ─── Step D: Primary closure failed — audit and try failure envelope ──
     const primaryErrMessage =
       primaryErr instanceof Error ? primaryErr.message : String(primaryErr);
@@ -425,7 +457,7 @@ export async function ensureCanonicalTerminalClosure(
         primaryError: primaryErrMessage.slice(0, 500),
         fallbackError: "failure_envelope_was_already_in_progress",
       });
-      return { skipped: false, persisted: false, attempted: true };
+      return { skipped: false, persisted: false, attempted: true, failureAuthority };
     }
 
     // ─── Attempt failure envelope ───────────────────────────────────────
@@ -492,15 +524,21 @@ export async function ensureCanonicalTerminalClosure(
           "canonical non-delivery terminal writer is unavailable on injected storage",
         );
       }
+      const terminal = failureAuthority?.terminal ?? {
+        publicationState: "failed" as const,
+        terminalClass: "failed" as const,
+        publicationReasonCode: "RUNTIME_FAILURE",
+      };
       const envelopeReceipt = await storageImpl.persistNonDeliveryTerminalDecision({
         sessionId,
-        publicationState: "failed",
-        terminalClass: "failed",
-        publicationReasonCode: "RUNTIME_FAILURE",
+        publicationState: terminal.publicationState,
+        terminalClass: terminal.terminalClass,
+        publicationReasonCode: terminal.publicationReasonCode,
         failureReason: errorMessage,
         source: `terminal-closure.${source}`,
         ...(phaseIndex >= 0 ? { currentPhaseIndex: phaseIndex } : {}),
         standardError: errorMessage,
+        failureAuthority,
       });
 
       const parsedEnvelopeReceipt = parseTerminalTruthWriteReceipt(envelopeReceipt);
@@ -518,8 +556,8 @@ export async function ensureCanonicalTerminalClosure(
       }
       const envelopeSession = await storageImpl.getSession(sessionId);
       if (
-        envelopeSession?.status !== "failed" ||
-        envelopeSession.publicationState !== "failed" ||
+        envelopeSession?.status !== terminal.terminalClass ||
+        envelopeSession.publicationState !== terminal.publicationState ||
         envelopeSession.terminalDecisionId !== parsedEnvelopeReceipt.canonicalPublicationDecisionId ||
         envelopeSession.terminalDecisionBodySha256 !== parsedEnvelopeReceipt.selectedBodySha256
       ) {
@@ -543,9 +581,9 @@ export async function ensureCanonicalTerminalClosure(
         sessionId,
         source,
         reason,
-        publicationState: "failed",
-        finalStatus: "failed",
-        outputStatus: "failed",
+        publicationState: terminal.publicationState,
+        finalStatus: terminal.terminalClass,
+        outputStatus: terminal.publicationState,
         priorStatus,
         priorPublicationState,
         attempt: "failure_envelope",
@@ -558,9 +596,11 @@ export async function ensureCanonicalTerminalClosure(
         skipped: false,
         persisted: true,
         attempted: true,
-        publicationState: "failed",
+        publicationState: terminal.publicationState,
+        failureAuthority,
       };
     } catch (fallbackErr) {
+      appendSecondary("persistence", fallbackErr);
       // ─── Step E: Both attempts failed — log and swallow ───────────────
       const fallbackErrMessage =
         fallbackErr instanceof Error ? fallbackErr.message : String(fallbackErr);
@@ -579,7 +619,7 @@ export async function ensureCanonicalTerminalClosure(
         fallbackError: fallbackErrMessage.slice(0, 500),
       }).catch((err: unknown) => console.warn('[TERMINAL-CLOSURE] audit log write failed (non-fatal):', err instanceof Error ? err.message : String(err)));
 
-      return { skipped: false, persisted: false, attempted: true };
+      return { skipped: false, persisted: false, attempted: true, failureAuthority };
     }
   }
 }

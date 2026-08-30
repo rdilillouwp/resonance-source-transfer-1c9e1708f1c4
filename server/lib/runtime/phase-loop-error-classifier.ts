@@ -222,10 +222,13 @@ export class EnrichedInfraFailure extends Error {
   readonly infraFailureClass: string;
   readonly originalStack: string | null;
   readonly originalErrorClassName: string;
+  readonly phaseLoopSafetyNetHandled: boolean;
+  readonly safetyNetOutcome: unknown;
   constructor(
     classification: PhaseLoopErrorClassification,
     original: unknown,
     contextHint: string,
+    safetyNetOutcome?: unknown,
   ) {
     const baseMsg = classification.errorMessage || "infrastructure_failure";
     super(`[INFRA-FAILURE] ${contextHint}: ${classification.errorClassName} — ${baseMsg}`);
@@ -233,8 +236,21 @@ export class EnrichedInfraFailure extends Error {
     this.infraFailureClass = classification.matchedMarker;
     this.originalErrorClassName = classification.errorClassName;
     this.originalStack = original instanceof Error ? (original.stack ?? null) : null;
+    this.phaseLoopSafetyNetHandled = safetyNetOutcome !== undefined;
+    this.safetyNetOutcome = safetyNetOutcome;
     if (original !== undefined) {
       (this as Error & { cause?: unknown }).cause = original;
     }
   }
+}
+
+export function getHandledPhaseLoopSafetyNetOutcome(error: unknown): unknown | null {
+  if (
+    error instanceof EnrichedInfraFailure &&
+    error.phaseLoopSafetyNetHandled &&
+    error.safetyNetOutcome
+  ) {
+    return error.safetyNetOutcome;
+  }
+  return null;
 }

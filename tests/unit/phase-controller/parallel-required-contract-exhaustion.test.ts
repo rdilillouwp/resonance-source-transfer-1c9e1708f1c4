@@ -65,6 +65,34 @@ describe("parallel required-contract exhaustion", () => {
     expect(settled[1].status).toBe("rejected");
   });
 
+  it("latches the first required failure by time rather than array order", async () => {
+    const laterArrayFirstError = new RequiredPhaseContractValidationError(
+      "phase_7",
+      "LATER_ARRAY_FIRST",
+      "array index zero failed later",
+    );
+    const temporalFirstError = new RequiredPhaseContractValidationError(
+      "phase_8",
+      "TEMPORAL_FIRST",
+      "array index one failed first",
+    );
+    const settled = await _settleParallelPhaseGroupWithContractAbort([
+      async () => {
+        await new Promise<void>((resolveDelay) => setTimeout(resolveDelay, 20));
+        throw laterArrayFirstError;
+      },
+      async () => {
+        throw temporalFirstError;
+      },
+    ]);
+
+    expect(settled[0]).toMatchObject({ status: "rejected", reason: laterArrayFirstError });
+    expect(settled.temporalFirstRequiredFailure).toEqual({
+      jobIndex: 1,
+      error: temporalFirstError,
+    });
+  });
+
   it("keeps the required route failure ahead of sibling abort/provider failures", () => {
     const source = readFileSync(
       resolve(process.cwd(), "server/lib/runtime/phase-controller.ts"),
@@ -76,7 +104,7 @@ describe("parallel required-contract exhaustion", () => {
       parallelStart,
     );
     const requiredBranch = source.indexOf(
-      "const requiredFailureIndex = parallelResultsSettled.findIndex",
+      "const temporalRequiredFailure = parallelResultsSettled.temporalFirstRequiredFailure",
       helperCall,
     );
     const genericSettlementLoop = source.indexOf(
@@ -99,6 +127,9 @@ describe("parallel required-contract exhaustion", () => {
     );
     expect(source.slice(requiredBranch, genericSettlementLoop)).toContain(
       "return { finalized: true, hardlocked: false, phaseEvents }",
+    );
+    expect(source.slice(requiredBranch, genericSettlementLoop)).not.toContain(
+      "parallelResultsSettled.findIndex",
     );
   });
 

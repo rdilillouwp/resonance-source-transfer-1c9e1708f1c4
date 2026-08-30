@@ -74,7 +74,7 @@ function _isDecisionFamily(family: string): boolean {
  * the feature flag (which is a deployment-time concern, not a route-identity concern).
  * Changing the budget raises does not affect the plan's identity — only its enforcement.
  */
-function _computePlanHash(plan: Omit<SessionExecutionPlan, "planHash">): string {
+export function computeExecutionPlanHash(plan: Omit<SessionExecutionPlan, "planHash">): string {
   // Task #2399: v2 hash includes phaseEligibility so any post-seal mutation to
   // the eligibility array is detectable. v1 (legacy / planHashVersion absent)
   // hashes phaseRoute only for backward compatibility.
@@ -705,7 +705,7 @@ export function buildAndSealExecutionPlan(args: {
 
   const plan: SessionExecutionPlan = Object.freeze({
     ...partial,
-    planHash: _computePlanHash(partial),
+    planHash: computeExecutionPlanHash(partial),
   }) as SessionExecutionPlan;
 
   return plan;
@@ -722,7 +722,7 @@ export function validateExecutionPlanHash(plan: SessionExecutionPlan | null | un
   if (typeof plan.planHash !== "string" || plan.planHash.length === 0) return false;
   try {
     const { planHash, ...rest } = plan;
-    const expected = _computePlanHash(rest as Omit<SessionExecutionPlan, "planHash">);
+    const expected = computeExecutionPlanHash(rest as Omit<SessionExecutionPlan, "planHash">);
     return expected === planHash;
   } catch {
     return false;
