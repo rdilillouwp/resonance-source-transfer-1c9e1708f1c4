@@ -61,6 +61,11 @@ export interface PhaseExecutionContext {
    * When absent, retry-manager falls back to domainFamily (backward compat).
    */
   effectiveRouteFamily?: string;
+  /**
+   * Sealed route-aware decision made by phase-controller. Retry-manager must
+   * not re-derive requiredness from a static global phase list.
+   */
+  cognitiveAssessmentRequired?: boolean;
   signal?: AbortSignal;
   hardeningContextBlock?: string;
   /**
@@ -212,6 +217,8 @@ export interface PhaseExecutionResult {
   ecreStatus?: string;
   /** Validated phase-only applicability result; never part of public output. */
   cognitiveAssessment?: import("./phase-applicability-contract").PhaseCognitiveAssessment;
+  /** Bounded, secret-safe semantic contract diagnostics for repair and audit. */
+  cognitiveContractIssues?: import("./phase-applicability-contract").CognitiveContractIssue[];
 }
 
 export interface HardlockEvent {

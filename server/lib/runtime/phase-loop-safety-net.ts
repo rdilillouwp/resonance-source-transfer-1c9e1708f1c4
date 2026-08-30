@@ -82,6 +82,14 @@ export interface SafetyNetOutcome {
    *  error's classification when the canonical-withhold write itself
    *  failed and the canonErr was promoted. */
   classification: PhaseLoopErrorClassification;
+  /** Immutable classification of the failure that entered the safety net. */
+  primaryClassification: PhaseLoopErrorClassification;
+  /** Bounded failures encountered while trying to persist the primary outcome. */
+  secondaryCauses: Array<{
+    stage: string;
+    errorClassName: string;
+    errorMessage: string;
+  }>;
   /** What the safety net actually did. The IIFE / phase-controller
    *  wrappers use this to decide which downstream side-effects to run
    *  (e.g. failSession + tryRefundStandardRun for `failed_status`,
@@ -117,7 +125,12 @@ export async function handlePhaseLoopFailure(inputs: SafetyNetInputs): Promise<S
 
   // Mutable so the canonical-write-failure branch can promote a route
   // classification to infra without losing the canonErr attribution.
-  let classification = classifyPhaseLoopError(err);
+  const primaryClassification = classifyPhaseLoopError(err);
+  let classification = primaryClassification;
+  const secondaryCauses: SafetyNetOutcome["secondaryCauses"] = [];
+  const primaryContractIssues = Array.isArray((err as { issues?: unknown } | null)?.issues)
+    ? (err as { issues: unknown[] }).issues.slice(0, 12)
+    : [];
   let stack = err instanceof Error ? (err.stack ?? "<no stack>") : "<non-Error throw>";
 
   console.error(
@@ -172,6 +185,7 @@ export async function handlePhaseLoopFailure(inputs: SafetyNetInputs): Promise<S
           details: {
             errorClass: classification.errorClassName,
             matchedMarker: classification.matchedMarker,
+            contractIssues: primaryContractIssues,
             lastPhaseId,
             lastPhaseIndex,
             source,
@@ -180,6 +194,8 @@ export async function handlePhaseLoopFailure(inputs: SafetyNetInputs): Promise<S
         .catch((err: unknown) => console.warn('[PHASE-LOOP-SAFETY-NET] audit log write failed (non-fatal):', err instanceof Error ? err.message : String(err)));
       return {
         classification,
+        primaryClassification,
+        secondaryCauses,
         action: "route_withhold",
         stackPreview: previewStack(stack),
         terminalReceiptConfirmed,
@@ -189,6 +205,11 @@ export async function handlePhaseLoopFailure(inputs: SafetyNetInputs): Promise<S
       // with canonErr (NOT the original err) so the persisted attribution
       // points at the actual blocker.
       const canonClass = classifyPhaseLoopError(canonErr);
+      secondaryCauses.push({
+        stage: "canonical_withhold_write",
+        errorClassName: canonClass.errorClassName,
+        errorMessage: canonClass.errorMessage.slice(0, 500),
+      });
       const canonStack =
         canonErr instanceof Error ? (canonErr.stack ?? "<no stack>") : "<non-Error throw>";
       console.error(
@@ -228,10 +249,23 @@ export async function handlePhaseLoopFailure(inputs: SafetyNetInputs): Promise<S
         stackPreview: previewStack(stack),
         capturedAt: new Date().toISOString(),
         source,
-        originalClassification: classification.class,
+        originalClassification: primaryClassification.class,
+        primaryFailure: {
+          class: primaryClassification.class,
+          marker: primaryClassification.matchedMarker,
+          errorClassName: primaryClassification.errorClassName,
+          errorMessage: primaryClassification.errorMessage.slice(0, 1000),
+          contractIssues: primaryContractIssues,
+        },
+        secondaryCauses,
       },
     });
   } catch (aiErr) {
+    secondaryCauses.push({
+      stage: "infra_diagnostic_write",
+      errorClassName: aiErr instanceof Error ? aiErr.constructor.name : "UnknownError",
+      errorMessage: (aiErr instanceof Error ? aiErr.message : String(aiErr)).slice(0, 500),
+    });
     console.error(
       `[PHASE-LOOP-SAFETY-NET] Session ${sessionId}: failed to persist infraFailure metadata:`,
       aiErr,
@@ -246,11 +280,20 @@ export async function handlePhaseLoopFailure(inputs: SafetyNetInputs): Promise<S
         matchedMarker: classification.matchedMarker,
         lastPhaseId,
         lastPhaseIndex,
-        originalClassification: classification.class,
+        originalClassification: primaryClassification.class,
+        primaryFailureMarker: primaryClassification.matchedMarker,
+        secondaryCauses,
         source,
       },
     })
-    .catch((err: unknown) => console.warn('[PHASE-LOOP-SAFETY-NET] audit log write failed (non-fatal):', err instanceof Error ? err.message : String(err)));
+    .catch((err: unknown) => {
+      secondaryCauses.push({
+        stage: "infra_audit_write",
+        errorClassName: err instanceof Error ? err.constructor.name : "UnknownError",
+        errorMessage: (err instanceof Error ? err.message : String(err)).slice(0, 500),
+      });
+      console.warn('[PHASE-LOOP-SAFETY-NET] audit log write failed (non-fatal):', err instanceof Error ? err.message : String(err));
+    });
 
   // Task #1610 — Canonical terminal closure guarantee.
   // The infra branch must route through canonical terminal persistence so
@@ -270,6 +313,11 @@ export async function handlePhaseLoopFailure(inputs: SafetyNetInputs): Promise<S
     });
     terminalReceiptConfirmed = closure.persisted === true;
   } catch (closureErr) {
+    secondaryCauses.push({
+      stage: "terminal_closure",
+      errorClassName: closureErr instanceof Error ? closureErr.constructor.name : "UnknownError",
+      errorMessage: (closureErr instanceof Error ? closureErr.message : String(closureErr)).slice(0, 500),
+    });
     // Belt-and-suspenders: ensureCanonicalTerminalClosure should never throw,
     // but if the dynamic import itself fails, log and continue so the caller
     // still receives the action token and can run its own side-effects.
@@ -281,6 +329,8 @@ export async function handlePhaseLoopFailure(inputs: SafetyNetInputs): Promise<S
 
   return {
     classification,
+    primaryClassification,
+    secondaryCauses,
     action: "failed_status",
     stackPreview: previewStack(stack),
     terminalReceiptConfirmed,

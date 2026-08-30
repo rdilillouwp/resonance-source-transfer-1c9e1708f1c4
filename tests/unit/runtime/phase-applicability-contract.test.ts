@@ -81,7 +81,7 @@ describe("phase applicability contract", () => {
       ok: false,
       code: "MALFORMED_ENVELOPE",
     });
-    expect(parsePhaseApplicabilityEnvelope(JSON.stringify({
+    const invalid = parsePhaseApplicabilityEnvelope(JSON.stringify({
       phaseOutput: "text",
       cognitiveAssessment: {
         status: "available",
@@ -94,7 +94,79 @@ describe("phase applicability contract", () => {
           requestedPhaseIds: ["phase_999"],
         }],
       },
-    }))).toMatchObject({ ok: false, code: "INVALID_ENVELOPE" });
+    }));
+    expect(invalid).toMatchObject({ ok: false, code: "INVALID_ENVELOPE" });
+    if (!invalid.ok) {
+      expect(invalid.candidate?.phaseOutput).toBe("text");
+      expect(invalid.issues).toEqual(expect.arrayContaining([
+        expect.objectContaining({
+          category: "vocabulary",
+          path: "$.cognitiveAssessment.dimensions[0].dimension",
+          actual: "<redacted-string:7-chars>",
+        }),
+      ]));
+    }
+  });
+
+  it("returns bounded field-specific issues for duplicate and cross-field rules", () => {
+    const parsed = parsePhaseApplicabilityEnvelope(JSON.stringify({
+      phaseOutput: "Keep this valid phase output unchanged.",
+      cognitiveAssessment: {
+        status: "available",
+        dimensions: [
+          {
+            dimension: "evidence",
+            applicability: "applicable",
+            materiality: "low",
+            rationale: "Evidence matters.",
+            evidence: ["claim"],
+            requestedPhaseIds: ["phase_9b", "phase_9b"],
+          },
+          {
+            dimension: "evidence",
+            applicability: "inapplicable",
+            materiality: "none",
+            rationale: "Duplicate finding.",
+            evidence: [],
+            requestedPhaseIds: ["phase_1"],
+          },
+        ],
+      },
+    }));
+
+    expect(parsed.ok).toBe(false);
+    if (!parsed.ok) {
+      expect(parsed.issues.length).toBeLessThanOrEqual(12);
+      expect(parsed.candidate?.phaseOutput).toBe("Keep this valid phase output unchanged.");
+      expect(parsed.issues).toEqual(expect.arrayContaining([
+        expect.objectContaining({ category: "duplicate", code: "DUPLICATE_PHASE_ID" }),
+        expect.objectContaining({ category: "duplicate", code: "DUPLICATE_DIMENSION" }),
+        expect.objectContaining({
+          category: "cross_field",
+          code: "PHASE_REQUEST_REQUIRES_MATERIAL_APPLICABILITY",
+        }),
+      ]));
+    }
+  });
+
+  it("derives provider vocabulary and limits from the canonical contract", () => {
+    const available = PHASE_APPLICABILITY_STRUCTURED_OUTPUT_SCHEMA.schema
+      .properties.cognitiveAssessment.anyOf[0];
+    const dimensionItem = available.properties.dimensions.items;
+    expect(dimensionItem.properties.dimension.enum).toEqual([
+      "psychological", "legal", "safety", "evidence",
+      "decision", "confidence", "contextual", "deliverable",
+    ]);
+    expect(dimensionItem.properties.applicability.enum).toEqual([
+      "applicable", "inapplicable", "uncertain",
+    ]);
+    expect(dimensionItem.properties.materiality.enum).toEqual([
+      "none", "low", "medium", "high",
+    ]);
+    expect(dimensionItem.properties.evidence.maxItems).toBe(8);
+    expect(dimensionItem.properties.requestedPhaseIds.items.enum).toContain("phase_9b");
+    expect(dimensionItem.properties.requestedPhaseIds.items.enum).toContain("psych_10");
+    expect(dimensionItem.properties.requestedPhaseIds.maxItems).toBe(6);
   });
 
   it("treats unavailable as explicit non-conclusion", () => {

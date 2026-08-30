@@ -1,0 +1,17 @@
+timestamp_utc=2026-08-30T00:20:59Z
+branch=main
+head=8d021513ab34c17f79d347c09f8a2e456d179101
+tree=fcb5c5b1651f18d6b6d268c341aa9b1825ffb76a
+worktree=dirty
+?? .agents/evidence/phase2-runtime-repair-preimage.txt
+c3bfc1bffeb64c106f360e3c117cfaaf67173b4af9065c99ffdb30336f4bbfc0  server/lib/runtime/phase-applicability-contract.ts
+da05566e11c3b31348e7f5a40f88fd96ec308ec2cef19d545ca6edb327c40533  server/lib/runtime/retry-manager.ts
+54cd28edcb3c0d6510312fb6f4e37fa6e42573defe1a50069196ed988c8dc4df  server/lib/runtime/phase-controller.ts
+df356f15350755f42dc6ca7b3600d7acdf67b4cecd26441e3cfab6c2068c937b  server/lib/runtime/phase-classification.ts
+0e844b6dc6bb48771ae904451b7d0e75767f23820de3e6ff6b2bc9695f1791b6  server/lib/runtime/phase-loop-safety-net.ts
+0bbfa3dd966f96b47ac23e7aea3a4af81182035ed83ca67dd26101c05bbb59bd  server/lib/runtime/phase-loop-error-classifier.ts
+90a39fdf9d0777090eb3707f5e677cdf87f9d556cc7604ab7e9c3f8cbb890064  tests/unit/runtime/phase-applicability-contract.test.ts
+a137a842ab86c0adba8a4cde755137553b4bb99358b3f2e0ad5a6c41114d326e  tests/unit/phase-loop-error-classifier.test.ts
+2ef42f9acc41c63f3ca7cce78695872d8ddd14d751cdfa6122da690dc0d0d24a  tests/unit/phase-loop-safety-net.test.ts
+076d0df1f92fb774bbb3bd025b33add5cc6fa64a3a1dc90cb43a287913eaa2b7  tests/unit/par-synthesis-phase-settlement.test.ts
+0b3180879fa06093c37054f02ddaebc3c0f682ff660101b5bbdcddb25afa7a64  package.json

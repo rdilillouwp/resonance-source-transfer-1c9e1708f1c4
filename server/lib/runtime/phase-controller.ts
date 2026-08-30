@@ -17122,6 +17122,7 @@ async function advanceSessionInner(
     // Task #2356: thread the canonical effective family so retry-manager and other
     // downstream consumers prefer this resolved value over raw domainFamily.
     effectiveRouteFamily: _ctxRouteAuth.effectiveFamily ?? undefined,
+    cognitiveAssessmentRequired: isRequiredPhaseForRoute(currentPhase.id, _ctxRouteAuth),
     signal,
     hardeningContextBlock: [
       hardeningCtxBlock,
@@ -18110,6 +18111,22 @@ async function advanceSessionInner(
   }
   void cachedOutput; // legacy lookup retained for kill-switch wiring contract
 
+  // Contract exhaustion is a route-semantic terminal boundary. Stop before
+  // corruption checks, ECPE, semantic verification, cursor advancement, or any
+  // later group can observe the rejected result.
+  if (
+    result.hardlockReason?.startsWith("REQUIRED_PHASE_CONTRACT_VALIDATION:") &&
+    isRequiredPhaseForRoute(currentPhase.id, _ctxRouteAuth)
+  ) {
+    const { RequiredPhaseContractValidationError } = await import("./phase-loop-error-classifier");
+    throw new RequiredPhaseContractValidationError(
+      currentPhase.id,
+      "cognitive_assessment_missing_or_invalid",
+      result.hardlockReason,
+      result.cognitiveContractIssues,
+    );
+  }
+
   const integrity = getOrCreateRunIntegrity(sessionId);
   // Skip corruption detection for timed-out phases — truncated timeout messages produce false positives.
   if (result.status === "passed" && result.output && result.output.length > 30) {
@@ -18555,22 +18572,6 @@ async function advanceSessionInner(
           console.warn(`[SPINE-INTEGRITY] Session ${sessionId} phase ${currentPhase.id}: Integrity check error on optional phase (fail-open) — ${spineErrMsg.slice(0, 200)}`);
         }
       }
-    }
-
-    // The retry manager has already exhausted initial-envelope retries. Route
-    // this required semantic contract failure through the existing controlled
-    // withhold classifier instead of allowing a later verifier to recast it
-    // as a provider/infrastructure problem.
-    if (
-      result.hardlockReason?.startsWith("REQUIRED_PHASE_CONTRACT_VALIDATION:") &&
-      isRequiredPhase(currentPhase.id)
-    ) {
-      const { RequiredPhaseContractValidationError } = await import("./phase-loop-error-classifier");
-      throw new RequiredPhaseContractValidationError(
-        currentPhase.id,
-        "cognitive_assessment_missing_or_invalid",
-        result.hardlockReason,
-      );
     }
 
     if (currentPhaseIndex > 0) {

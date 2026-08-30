@@ -45,6 +45,7 @@ import {
   parsePhaseApplicabilityEnvelope,
   requiresCognitiveAssessment,
   unavailableCognitiveAssessment,
+  type CognitiveContractIssue,
   type PhaseCognitiveAssessment,
 } from "./phase-applicability-contract";
 
@@ -578,6 +579,10 @@ export async function executeWithRetry(
   // never inferred from prose: a retry must supply a fresh valid envelope, and
   // a plain-text continuation merely extends the already accepted phaseOutput.
   let lastValidatedCognitiveAssessment: PhaseCognitiveAssessment | null = null;
+  let lastCognitiveContractIssues: CognitiveContractIssue[] = [];
+  let lastCognitiveAssessmentRepairSeed: string | null = null;
+  const cognitiveAssessmentRequired =
+    ctx.cognitiveAssessmentRequired ?? requiresCognitiveAssessment(phase.id);
 
   const buildPromptFn = buildDeepShieldPrompt;
 
@@ -982,7 +987,13 @@ export async function executeWithRetry(
       const parsedCorrections = parseValidationCorrections(lastValidation!.corrections);
       phraseOnlyFixForAttempt = parsedCorrections.isPhraseOnlyFix ? parsedCorrections : null;
 
-      const rawRepairContent = buildRepairPrompt(lastValidation!.corrections, sanitizedLastOutput);
+      const rawRepairContent = [
+        buildRepairPrompt(lastValidation!.corrections, sanitizedLastOutput),
+        ...(lastCognitiveAssessmentRepairSeed ? [
+          "Preserve every valid cognitiveAssessment field below and change only fields named by the contract issues:",
+          lastCognitiveAssessmentRepairSeed,
+        ] : []),
+      ].join("\n\n");
       const repairContent = guardDeepShieldText(rawRepairContent);
       currentMessages = [
         ...currentMessages,
@@ -1015,6 +1026,7 @@ export async function executeWithRetry(
     let output = "";
     let attemptCognitiveAssessment: PhaseCognitiveAssessment | null = null;
     let assessmentFailureCode: "CONTRACT_MALFORMED" | "CONTRACT_INVALID" | null = null;
+    let attemptCognitiveContractIssues: CognitiveContractIssue[] = [];
     let callError: string | undefined;
     // Task #909 — captured once the model call (and any continuation loop)
     // settles, then read by the validator fast-path battery below to
@@ -1131,21 +1143,28 @@ export async function executeWithRetry(
       }
       const parsedEnvelope = parsePhaseApplicabilityEnvelope(callResult.output);
       if (!parsedEnvelope.ok) {
-        assessmentFailureCode = parsedEnvelope.code === "MALFORMED_ENVELOPE"
-          ? "CONTRACT_MALFORMED"
-          : "CONTRACT_INVALID";
+        assessmentFailureCode = parsedEnvelope.code === "INVALID_ENVELOPE"
+          ? "CONTRACT_INVALID"
+          : "CONTRACT_MALFORMED";
+        attemptCognitiveContractIssues = parsedEnvelope.issues;
+        lastCognitiveContractIssues = attemptCognitiveContractIssues;
+        lastCognitiveAssessmentRepairSeed = parsedEnvelope.candidate?.cognitiveAssessment === undefined
+          ? null
+          : JSON.stringify(parsedEnvelope.candidate.cognitiveAssessment).slice(0, 4_000);
         await logSessionEvent(ctx.sessionId, "phase_cognitive_assessment_rejected", {
           phaseId: phase.id,
           attempt,
           reasonCode: assessmentFailureCode,
+          issues: attemptCognitiveContractIssues,
         }).catch(() => {});
-        // Preserve the text only for validator diagnostics/retry. It is never
-        // accepted as a required phase success without its envelope.
-        output = callResult.output;
+        // Keep a valid phaseOutput while repairing only the rejected assessment.
+        // Raw provider bytes remain diagnostic-only and never become phase text.
+        output = parsedEnvelope.candidate?.phaseOutput ?? "";
       } else {
         output = parsedEnvelope.envelope.phaseOutput;
         attemptCognitiveAssessment = parsedEnvelope.envelope.cognitiveAssessment;
         lastValidatedCognitiveAssessment = attemptCognitiveAssessment;
+        lastCognitiveAssessmentRepairSeed = null;
         await logSessionEvent(ctx.sessionId, "phase_cognitive_assessment_accepted", {
           phaseId: phase.id,
           attempt,
@@ -1844,14 +1863,23 @@ export async function executeWithRetry(
     // the cognitive envelope. The existing retry/semantic-failure path owns
     // recovery and terminal handling; this only adds a deterministic contract
     // correction to that path.
-    if (requiresCognitiveAssessment(phase.id) && attemptCognitiveAssessment === null) {
+    if (
+      cognitiveAssessmentRequired &&
+      attemptCognitiveAssessment === null &&
+      assessmentFailureCode !== null
+    ) {
       const code = assessmentFailureCode ?? "CONTRACT_MALFORMED";
+      const issueCorrections = attemptCognitiveContractIssues.map((contractIssue) =>
+        `COGNITIVE_CONTRACT ${contractIssue.code} ${contractIssue.path}: ${contractIssue.message}` +
+        (contractIssue.actual !== undefined ? ` (received ${JSON.stringify(contractIssue.actual)})` : ""),
+      );
       validation = {
         ...validation,
         passed: false,
         corrections: [
           ...validation.corrections,
           `REQUIRED_PHASE_CONTRACT_VALIDATION:${code}`,
+          ...issueCorrections,
         ],
         summary: `${validation.summary}; required cognitive assessment unavailable (${code})`,
       };
@@ -2006,7 +2034,43 @@ export async function executeWithRetry(
 
     // If this was the last attempt, accept the best available output and continue
     if (attempt >= effectiveRetryLimit) {
-      if (requiresCognitiveAssessment(phase.id) && attemptCognitiveAssessment === null) {
+      if (lastCallError && assessmentFailureCode === null) {
+        const reason = `PROVIDER_FAILURE:${lastCallError.errorClass}`;
+        return {
+          result: {
+            phaseId: phase.id,
+            phaseName: phase.name,
+            status: "failed",
+            output: applyShieldedMapping(output, ctx),
+            prompt,
+            promptHash,
+            validatorResults: {
+              ...validation,
+              passed: false,
+              summary: `${validation.summary}; provider call failed`,
+              corrections: [...validation.corrections, reason],
+            },
+            retries,
+            externalConstraintRetries,
+            infrastructureRetries,
+            hardlockReason: reason,
+            model,
+            provider: activeProvider,
+            promptTokens,
+            completionTokens,
+            providerReceipts: [...providerReceipts],
+            providerReceiptBodies: { ...providerReceiptBodies },
+            callError: lastCallError,
+            cognitiveAssessment: unavailableCognitiveAssessment("PROVIDER_FAILURE"),
+          },
+          hardlocked: false,
+        };
+      }
+      if (
+        cognitiveAssessmentRequired &&
+        attemptCognitiveAssessment === null &&
+        assessmentFailureCode !== null
+      ) {
         const reason = `REQUIRED_PHASE_CONTRACT_VALIDATION:${assessmentFailureCode ?? "CONTRACT_MALFORMED"}`;
         return {
           result: {
@@ -2036,6 +2100,7 @@ export async function executeWithRetry(
             cognitiveAssessment: unavailableCognitiveAssessment(
               assessmentFailureCode ?? "CONTRACT_MALFORMED",
             ),
+            cognitiveContractIssues: [...lastCognitiveContractIssues],
           },
           hardlocked: false,
         };
@@ -2097,7 +2162,9 @@ export async function executeWithRetry(
           callError: lastCallError,
           cognitiveAssessment: attemptCognitiveAssessment
             ?? lastValidatedCognitiveAssessment
-            ?? unavailableCognitiveAssessment("DEGRADED_FALLBACK"),
+            ?? unavailableCognitiveAssessment(
+              lastCallError ? "PROVIDER_FAILURE" : "DEGRADED_FALLBACK",
+            ),
         },
         hardlocked: false,
       };

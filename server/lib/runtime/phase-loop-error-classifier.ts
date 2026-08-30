@@ -72,6 +72,7 @@ export class RequiredPhaseContractValidationError extends Error {
     readonly phaseId: string,
     readonly semanticVerdict: string,
     readonly reason: string,
+    readonly issues: import("./phase-applicability-contract").CognitiveContractIssue[] = [],
   ) {
     super(`Required phase ${phaseId} failed semantic contract: ${semanticVerdict}; ${reason}`);
     this.name = "RequiredPhaseContractValidationError";

@@ -184,7 +184,7 @@ describe("phase-loop-safety-net (Task #1226 — behavior tests)", () => {
     expect(outcome.terminalReceiptConfirmed).toBe(true);
   });
 
-  it("CANONICAL-WRITE FAILURE: a route exception whose canonical-withhold write fails is reclassified to infra USING canonErr's attribution (not the original route error)", async () => {
+  it("CANONICAL-WRITE FAILURE: preserves the route failure as primary evidence and appends the write failure", async () => {
     // Make the canonical write itself blow up with a clearly different
     // error class so we can verify the persisted attribution points at
     // canonErr, not at the original route exception.
@@ -217,12 +217,29 @@ describe("phase-loop-safety-net (Task #1226 — behavior tests)", () => {
     expect(outcome.classification.errorClassName).toBe("DrizzleQueryError");
     expect(outcome.classification.matchedMarker).toMatch(/^canonical_write_failure:/);
     expect(outcome.classification.errorMessage).toMatch(/^canonical_withhold_write_failed:/);
+    expect(outcome.primaryClassification).toMatchObject({
+      class: "route",
+      errorClassName: "SynthesisCandidateMissingError",
+      matchedMarker: "explicit_routeFailureClass=COMPOSITION_INTEGRITY_FAILURE",
+    });
+    expect(outcome.secondaryCauses).toEqual([
+      expect.objectContaining({
+        stage: "canonical_withhold_write",
+        errorClassName: "DrizzleQueryError",
+        errorMessage: expect.stringContaining("DB write failed"),
+      }),
+    ]);
 
     expect(aiWrites).toHaveLength(1);
     const persisted = aiWrites[0].ai.infraFailure as Record<string, unknown>;
     expect(persisted.errorClassName).toBe("DrizzleQueryError");
     expect(String(persisted.infraFailureClass)).toMatch(/^canonical_write_failure:/);
     expect(String(persisted.errorMessage)).toMatch(/^canonical_withhold_write_failed:/);
+    expect(persisted.primaryFailure).toMatchObject({
+      class: "route",
+      errorClassName: "SynthesisCandidateMissingError",
+    });
+    expect(persisted.secondaryCauses).toEqual(outcome.secondaryCauses);
     expect(outcome.terminalReceiptConfirmed).toBe(false);
   });
 
