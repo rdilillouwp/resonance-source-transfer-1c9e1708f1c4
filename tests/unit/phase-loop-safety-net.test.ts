@@ -375,6 +375,43 @@ describe("phase-loop-safety-net (Task #1226 — behavior tests)", () => {
     expect(durable?.terminalDecisionBodySha256).toBe(EMPTY_BODY_SHA256);
   });
 
+  it("preserves an upstream evidence-write failure as secondary to the required contract stop", async () => {
+    const { storage } = makeMockStorage();
+    const err = Object.assign(
+      new Error("required assessment remained invalid"),
+      {
+        routeFailureClass: "REQUIRED_PHASE_CONTRACT_VALIDATION",
+        secondaryCauses: [{
+          stage: "persistence" as const,
+          errorClassName: "DrizzleQueryError",
+          errorMessage: "phase disposition write failed",
+        }],
+      },
+    );
+
+    const outcome = await handlePhaseLoopFailure({
+      sessionId: SESSION_ID,
+      err,
+      lastPhaseIndex: PHASE_INDEX,
+      lastPhaseId: PHASE_ID,
+      source: "test_required_boundary_write_failure",
+      storage,
+    });
+
+    expect(outcome.action).toBe("route_withhold");
+    expect(outcome.primaryClassification.class).toBe("route");
+    expect(outcome.classification).toEqual(outcome.primaryClassification);
+    expect(outcome.failureAuthority.terminal.publicationReasonCode).toBe(
+      "WITHHELD_VALIDATOR_BLOCKING",
+    );
+    expect(outcome.secondaryCauses).toEqual([
+      expect.objectContaining({
+        stage: "persistence",
+        errorClassName: "DrizzleQueryError",
+      }),
+    ]);
+  });
+
   it("keeps a confirmed route hardlock primary when post-audit diagnostic read also fails", async () => {
     const { storage } = makeMockStorage({
       failAuditWrite: true,

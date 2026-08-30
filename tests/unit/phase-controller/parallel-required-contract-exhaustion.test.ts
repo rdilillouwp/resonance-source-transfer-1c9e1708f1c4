@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   _settleParallelPhaseGroupWithContractAbort,
   persistRequiredCognitiveContractExhaustionAndThrow,
@@ -11,6 +11,9 @@ import {
 import { storage } from "../../../server/storage";
 
 describe("parallel required-contract exhaustion", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
   it("aborts siblings promptly and awaits their cleanup before returning settlements", async () => {
     const events: string[] = [];
     const siblingCleanup = vi.fn(async () => {
@@ -190,6 +193,7 @@ describe("parallel required-contract exhaustion", () => {
               reasonCode: "CONTRACT_INVALID",
               dimensions: [],
             },
+            cognitiveContractIssues: [expect.objectContaining({ code: "UNKNOWN_PHASE_ID" })],
           },
         });
         return { status: "created", disposition: {} } as never;
@@ -230,5 +234,63 @@ describe("parallel required-contract exhaustion", () => {
     expect(dispositionWrite).toHaveBeenCalledTimes(1);
     expect(progressWrite).not.toHaveBeenCalled();
     expect(downstreamReached).toBe(false);
+  });
+
+  it("keeps the semantic contract failure primary when its disposition write fails", async () => {
+    const sessionId = 91_102;
+    vi.spyOn(storage, "getPhaseExecutions").mockResolvedValue([{
+      id: 445,
+      sessionId,
+      phaseId: "phase_7",
+      status: "running",
+      retries: 1,
+      attemptOrdinal: 2,
+    }] as never);
+    vi.spyOn(storage, "updatePhaseExecution").mockResolvedValue({} as never);
+    vi.spyOn(storage, "createAuditLogIfGenerationMatches")
+      .mockResolvedValue({ written: true } as never);
+    vi.spyOn(storage, "getSession").mockResolvedValue({
+      id: sessionId,
+      routeExecutionGeneration: 8,
+      adaptiveIntelligence: {
+        executionPlan: { planId: "plan-write-failure", planRevision: 1 },
+      },
+    } as never);
+    vi.spyOn(storage, "persistPhaseDisposition").mockRejectedValue(
+      Object.assign(new Error("phase disposition database write failed"), {
+        name: "DrizzleQueryError",
+      }),
+    );
+
+    let thrown: unknown;
+    try {
+      await persistRequiredCognitiveContractExhaustionAndThrow(
+        sessionId,
+        "phase_7",
+        8,
+        {
+          hardlockReason: "REQUIRED_PHASE_CONTRACT_VALIDATION:CONTRACT_INVALID",
+          cognitiveContractIssues: [{
+            category: "cross_field",
+            code: "UNKNOWN_PHASE_ID",
+            path: "$.cognitiveAssessment.dimensions[0].requestedPhaseIds",
+            message: "unknown phase",
+          }],
+        },
+      );
+    } catch (error) {
+      thrown = error;
+    }
+
+    expect(thrown).toBeInstanceOf(RequiredPhaseContractValidationError);
+    expect((thrown as RequiredPhaseContractValidationError).routeFailureClass).toBe(
+      "REQUIRED_PHASE_CONTRACT_VALIDATION",
+    );
+    expect((thrown as RequiredPhaseContractValidationError).secondaryCauses).toEqual([
+      expect.objectContaining({
+        stage: "persistence",
+        errorClassName: "DrizzleQueryError",
+      }),
+    ]);
   });
 });

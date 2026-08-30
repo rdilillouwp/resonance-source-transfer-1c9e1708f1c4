@@ -20168,36 +20168,58 @@ export async function persistRequiredCognitiveContractExhaustionAndThrow(
     "phaseAttemptId" | "attemptOrdinal"
   >,
 ): Promise<never> {
-  const failedPhaseExecutionId = await finalizeCanonicalWorkerPhaseAttempt(
-    sessionId,
-    phaseId,
-    "failed",
-    "FAILED",
-    capturedGeneration,
-  );
-  await persistCurrentPlanPhaseDisposition(
-    sessionId,
-    phaseId,
-    "failed",
-    capturedGeneration,
-    "required_cognitive_contract_exhausted",
-    {
-      reason: result.hardlockReason ?? "required cognitive assessment remained invalid",
-      phaseExecutionId: failedPhaseExecutionId,
-      attemptId: result.phaseAttemptId ?? null,
-      attemptOrdinal: result.attemptOrdinal ?? null,
-      details: result.cognitiveAssessment
-        ? { cognitiveAssessment: result.cognitiveAssessment }
-        : undefined,
-    },
-  );
   const { RequiredPhaseContractValidationError } = await import("./phase-loop-error-classifier");
-  throw new RequiredPhaseContractValidationError(
+  const semanticError = new RequiredPhaseContractValidationError(
     phaseId,
     "cognitive_assessment_missing_or_invalid",
     result.hardlockReason ?? "required cognitive assessment remained invalid",
     result.cognitiveContractIssues,
   );
+  try {
+    const failedPhaseExecutionId = await finalizeCanonicalWorkerPhaseAttempt(
+      sessionId,
+      phaseId,
+      "failed",
+      "FAILED",
+      capturedGeneration,
+    );
+    const dispositionWritten = await persistCurrentPlanPhaseDisposition(
+      sessionId,
+      phaseId,
+      "failed",
+      capturedGeneration,
+      "required_cognitive_contract_exhausted",
+      {
+        reason: result.hardlockReason ?? "required cognitive assessment remained invalid",
+        phaseExecutionId: failedPhaseExecutionId,
+        attemptId: result.phaseAttemptId ?? null,
+        attemptOrdinal: result.attemptOrdinal ?? null,
+        details: {
+          ...(result.cognitiveAssessment
+            ? { cognitiveAssessment: result.cognitiveAssessment }
+            : {}),
+          cognitiveContractIssues: (result.cognitiveContractIssues ?? []).slice(0, 12),
+        },
+      },
+    );
+    if (!dispositionWritten) {
+      throw new Error(
+        `[PHASE-DISPOSITION] Session ${sessionId} phase ${phaseId}: ` +
+        "required contract failure had no sealed execution plan",
+      );
+    }
+  } catch (boundaryError) {
+    semanticError.addSecondaryCause({
+      stage: "persistence",
+      errorClassName: boundaryError instanceof Error
+        ? (boundaryError.name || boundaryError.constructor.name)
+        : "UnknownError",
+      errorMessage: boundaryError instanceof Error
+        ? boundaryError.message
+        : String(boundaryError),
+    });
+  }
+  throw semanticError;
 }
 
 async function logGenerationFencedWorkerEvent(

@@ -67,6 +67,7 @@ const STRUCTURED_VALIDATOR_ROUTE_FAILURES = new Set([
 /** A required phase failed its semantic contract, not the runtime itself. */
 export class RequiredPhaseContractValidationError extends Error {
   readonly routeFailureClass = "REQUIRED_PHASE_CONTRACT_VALIDATION" as const;
+  readonly secondaryCauses: import("@shared/failure-authority").FailureAuthoritySecondaryCause[] = [];
 
   constructor(
     readonly phaseId: string,
@@ -76,6 +77,12 @@ export class RequiredPhaseContractValidationError extends Error {
   ) {
     super(`Required phase ${phaseId} failed semantic contract: ${semanticVerdict}; ${reason}`);
     this.name = "RequiredPhaseContractValidationError";
+  }
+
+  addSecondaryCause(
+    cause: import("@shared/failure-authority").FailureAuthoritySecondaryCause,
+  ): void {
+    this.secondaryCauses.push(cause);
   }
 }
 

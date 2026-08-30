@@ -176,6 +176,23 @@ export async function handlePhaseLoopFailure(inputs: SafetyNetInputs): Promise<S
     });
     secondaryCauses.splice(0, secondaryCauses.length, ...failureAuthority.secondaryCauses);
   };
+  const propagatedSecondaryCauses =
+    err && typeof err === "object" && Array.isArray(
+      (err as { secondaryCauses?: unknown }).secondaryCauses,
+    )
+      ? (err as { secondaryCauses: FailureAuthoritySecondaryCause[] }).secondaryCauses
+      : [];
+  for (const cause of propagatedSecondaryCauses) {
+    if (
+      cause &&
+      typeof cause === "object" &&
+      typeof cause.errorClassName === "string" &&
+      typeof cause.errorMessage === "string"
+    ) {
+      failureAuthority = appendFailureAuthoritySecondaryCause(failureAuthority, cause);
+    }
+  }
+  secondaryCauses.splice(0, secondaryCauses.length, ...failureAuthority.secondaryCauses);
 
   console.error(
     `[PHASE-LOOP-SAFETY-NET] Session ${sessionId} ` +
