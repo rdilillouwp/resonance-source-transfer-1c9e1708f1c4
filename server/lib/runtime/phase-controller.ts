@@ -18230,21 +18230,11 @@ async function advanceSessionInner(
     result.hardlockReason?.startsWith("REQUIRED_PHASE_CONTRACT_VALIDATION:") &&
     _cognitiveAssessmentRequired
   ) {
-    // Preserve the rejected attempt as durable evidence without advancing the
-    // session cursor. Route terminalization happens only after this write.
-    await finalizeCanonicalWorkerPhaseAttempt(
+    await persistRequiredCognitiveContractExhaustionAndThrow(
       sessionId,
       currentPhase.id,
-      "failed",
-      "FAILED",
       _capturedRouteGeneration,
-    );
-    const { RequiredPhaseContractValidationError } = await import("./phase-loop-error-classifier");
-    throw new RequiredPhaseContractValidationError(
-      currentPhase.id,
-      "cognitive_assessment_missing_or_invalid",
-      result.hardlockReason,
-      result.cognitiveContractIssues,
+      result,
     );
   }
 
@@ -20161,6 +20151,53 @@ async function finalizeCanonicalWorkerPhaseAttempt(
     attemptOrdinal: execution.attemptOrdinal ?? null,
   });
   return execution.id;
+}
+
+/**
+ * Fail-closed controller boundary for a required cognitive-contract
+ * exhaustion. Both durable ledgers settle before the typed route failure is
+ * raised, while the progress cursor remains untouched.
+ */
+export async function persistRequiredCognitiveContractExhaustionAndThrow(
+  sessionId: number,
+  phaseId: string,
+  capturedGeneration: number,
+  result: Pick<
+    PhaseExecutionResult,
+    "hardlockReason" | "cognitiveAssessment" | "cognitiveContractIssues" |
+    "phaseAttemptId" | "attemptOrdinal"
+  >,
+): Promise<never> {
+  const failedPhaseExecutionId = await finalizeCanonicalWorkerPhaseAttempt(
+    sessionId,
+    phaseId,
+    "failed",
+    "FAILED",
+    capturedGeneration,
+  );
+  await persistCurrentPlanPhaseDisposition(
+    sessionId,
+    phaseId,
+    "failed",
+    capturedGeneration,
+    "required_cognitive_contract_exhausted",
+    {
+      reason: result.hardlockReason ?? "required cognitive assessment remained invalid",
+      phaseExecutionId: failedPhaseExecutionId,
+      attemptId: result.phaseAttemptId ?? null,
+      attemptOrdinal: result.attemptOrdinal ?? null,
+      details: result.cognitiveAssessment
+        ? { cognitiveAssessment: result.cognitiveAssessment }
+        : undefined,
+    },
+  );
+  const { RequiredPhaseContractValidationError } = await import("./phase-loop-error-classifier");
+  throw new RequiredPhaseContractValidationError(
+    phaseId,
+    "cognitive_assessment_missing_or_invalid",
+    result.hardlockReason ?? "required cognitive assessment remained invalid",
+    result.cognitiveContractIssues,
+  );
 }
 
 async function logGenerationFencedWorkerEvent(

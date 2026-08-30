@@ -17671,18 +17671,20 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
           const { handlePhaseLoopFailure: _handlePhaseLoopFailure } = await import(
             "./lib/runtime/phase-loop-safety-net"
           );
-          const { getHandledPhaseLoopSafetyNetOutcome } = await import(
+          const { resolvePhaseLoopSafetyNetOnce } = await import(
             "./lib/runtime/phase-loop-error-classifier"
           );
-          const _alreadyHandled = getHandledPhaseLoopSafetyNetOutcome(err);
-          const _safetyOutcome = (_alreadyHandled ?? await _handlePhaseLoopFailure({
-              sessionId: session.id,
-              err,
-              lastPhaseIndex,
-              lastPhaseId: liveRoute[lastPhaseIndex] ?? "",
-              source: "public_run_iife_catch",
-              storage,
-            })) as import("./lib/runtime/phase-loop-safety-net").SafetyNetOutcome;
+          const _safetyOutcome = await resolvePhaseLoopSafetyNetOnce(
+            err,
+            () => _handlePhaseLoopFailure({
+                sessionId: session.id,
+                err,
+                lastPhaseIndex,
+                lastPhaseId: liveRoute[lastPhaseIndex] ?? "",
+                source: "public_run_iife_catch",
+                storage,
+              }),
+          ) as import("./lib/runtime/phase-loop-safety-net").SafetyNetOutcome;
 
           if (_safetyOutcome.action === "route_withhold") {
             // Canonical hard_withhold envelope already persisted by the

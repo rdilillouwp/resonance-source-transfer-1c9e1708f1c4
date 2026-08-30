@@ -23,11 +23,13 @@ function makeMockStorage(opts?: {
   failAiWrite?: boolean;
   failAuditWrite?: boolean;
   terminalWriteError?: Error;
+  terminalWriteErrors?: Array<Error | null>;
   failGetSessionAfterCalls?: number;
 }): {
   storage: SafetyNetStorage;
   audits: AuditCall[];
   aiWrites: AiUpdateCall[];
+  terminalAttempts: Array<Record<string, unknown>>;
 } {
   const audits: AuditCall[] = [];
   const aiWrites: AiUpdateCall[] = [];
@@ -37,6 +39,7 @@ function makeMockStorage(opts?: {
   let currentDecisionId: string | null = null;
   let currentBodySha256: string | null = null;
   let getSessionCalls = 0;
+  const terminalAttempts: Array<Record<string, unknown>> = [];
 
   const storage: SafetyNetStorage = {
     async getSession(sessionId: number) {
@@ -68,6 +71,9 @@ function makeMockStorage(opts?: {
     },
     async updateSessionStatus() { return null; },
     async persistNonDeliveryTerminalDecision(args) {
+      terminalAttempts.push(args as unknown as Record<string, unknown>);
+      const attemptError = opts?.terminalWriteErrors?.[terminalAttempts.length - 1];
+      if (attemptError) throw attemptError;
       if (opts?.terminalWriteError) throw opts.terminalWriteError;
       currentStatus = args.terminalClass === "hardlocked"
         ? "hardlocked"
@@ -90,7 +96,7 @@ function makeMockStorage(opts?: {
       };
     },
   };
-  return { storage, audits, aiWrites };
+  return { storage, audits, aiWrites, terminalAttempts };
 }
 
 describe("phase-loop-safety-net (Task #1226 — behavior tests)", () => {
@@ -260,6 +266,49 @@ describe("phase-loop-safety-net (Task #1226 — behavior tests)", () => {
         ?.secondaryCauses,
     ).toEqual(outcome.secondaryCauses);
     expect(outcome.terminalReceiptConfirmed).toBe(false);
+  });
+
+  it("retries the exact withheld/hardlocked tuple after the first canonical write fails", async () => {
+    const firstWriteFailure = Object.assign(
+      new Error("temporary terminal persistence failure"),
+      { name: "DrizzleQueryError" },
+    );
+    const { storage, terminalAttempts } = makeMockStorage({
+      terminalWriteErrors: [firstWriteFailure, null],
+    });
+    const err = Object.assign(
+      new Error("required cognitive assessment remained invalid"),
+      {
+        routeFailureClass: "REQUIRED_PHASE_CONTRACT_VALIDATION",
+        issues: [{ code: "UNKNOWN_PHASE_ID", path: "$.requestedPhaseIds[0]" }],
+      },
+    );
+
+    const outcome = await handlePhaseLoopFailure({
+      sessionId: SESSION_ID,
+      err,
+      lastPhaseIndex: PHASE_INDEX,
+      lastPhaseId: PHASE_ID,
+      source: "test_preserve_withhold_retry",
+      storage,
+    });
+
+    expect(outcome.action).toBe("failed_status");
+    expect(outcome.terminalReceiptConfirmed).toBe(true);
+    expect(outcome.failureAuthority.terminal).toEqual({
+      publicationState: "withheld",
+      terminalClass: "hardlocked",
+      publicationReasonCode: "WITHHELD_VALIDATOR_BLOCKING",
+    });
+    expect(terminalAttempts).toHaveLength(2);
+    for (const attempt of terminalAttempts) {
+      expect(attempt).toMatchObject({
+        publicationState: "withheld",
+        terminalClass: "hardlocked",
+        publicationReasonCode: "WITHHELD_VALIDATOR_BLOCKING",
+        failureReason: "required cognitive assessment remained invalid",
+      });
+    }
   });
 
   it("does not throw when the audit-log write itself fails (audit failure must not poison the safety net)", async () => {

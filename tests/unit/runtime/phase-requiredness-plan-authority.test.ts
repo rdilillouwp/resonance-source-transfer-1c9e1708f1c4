@@ -19,12 +19,47 @@ function sealedParPlan() {
   });
 }
 
+function withPhase7Eligibility(
+  eligibility: "required" | "optional" | "inapplicable",
+) {
+  const original = sealedParPlan();
+  const withoutHash = {
+    ...original,
+    phaseEligibility: original.phaseEligibility.map((phase) =>
+      phase.phaseId === "phase_7" ? { ...phase, eligibility } : phase
+    ),
+  };
+  const { planHash: _discarded, ...hashable } = withoutHash;
+  return {
+    ...withoutHash,
+    planHash: computeExecutionPlanHash(hashable),
+  };
+}
+
 describe("sealed phaseEligibility requiredness authority", () => {
   it("uses the sealed per-phase eligibility for required and optional phases", () => {
     const plan = sealedParPlan();
     expect(isRequiredPhaseForExecutionPlan("phase_1", plan, null)).toBe(true);
     expect(isRequiredPhaseForExecutionPlan("phase_7", plan, null)).toBe(false);
     expect(isRequiredPhaseForExecutionPlan("phase_24", plan, null)).toBe(true);
+  });
+
+  it("gives the same dispatched phase required, optional, or inapplicable authority under different valid seals", () => {
+    expect(isRequiredPhaseForExecutionPlan(
+      "phase_7",
+      withPhase7Eligibility("required"),
+      null,
+    )).toBe(true);
+    expect(isRequiredPhaseForExecutionPlan(
+      "phase_7",
+      withPhase7Eligibility("optional"),
+      null,
+    )).toBe(false);
+    expect(isRequiredPhaseForExecutionPlan(
+      "phase_7",
+      withPhase7Eligibility("inapplicable"),
+      null,
+    )).toBe(false);
   });
 
   it("lets sealed eligibility override the legacy static classification", () => {

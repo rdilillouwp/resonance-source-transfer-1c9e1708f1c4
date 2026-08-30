@@ -1181,7 +1181,18 @@ export interface IStorage {
     source: string;
     currentPhaseIndex?: number;
     standardError?: string;
+    failureAuthority?: import("@shared/failure-authority").FailureAuthorityEnvelope;
   }): Promise<TerminalTruthWriteReceipt>;
+  /**
+   * Append one bounded diagnostic cause after terminal commit only when the
+   * caller still names the winning decision. This cannot mutate or reopen the
+   * canonical terminal tuple.
+   */
+  appendTerminalFailureAuthoritySecondaryCause(args: {
+    sessionId: number;
+    expectedCanonicalPublicationDecisionId: string;
+    cause: import("@shared/failure-authority").FailureAuthoritySecondaryCause;
+  }): Promise<import("@shared/failure-authority").FailureAuthorityEnvelope | null>;
   /**
    * Task #924 — persist the canonical TerminalAssessment on a session row.
    * Best-effort: callers must not block request flow on this; the /status
@@ -2782,6 +2793,55 @@ export class DatabaseStorage implements IStorage {
       terminalCommitSource: args.source,
       currentPhaseIndex: args.currentPhaseIndex,
       standardError: args.standardError,
+    });
+  }
+
+  async appendTerminalFailureAuthoritySecondaryCause(args: {
+    sessionId: number;
+    expectedCanonicalPublicationDecisionId: string;
+    cause: import("@shared/failure-authority").FailureAuthoritySecondaryCause;
+  }): Promise<import("@shared/failure-authority").FailureAuthorityEnvelope | null> {
+    const {
+      appendFailureAuthoritySecondaryCause,
+      projectFailureAuthorityForOwnerAdmin,
+    } = await import("@shared/failure-authority");
+    return db.transaction(async (tx: TransactionDB) => {
+      const [locked] = await tx
+        .select({
+          status: sessions.status,
+          terminalDecisionId: sessions.terminalDecisionId,
+          adaptiveIntelligence: sessions.adaptiveIntelligence,
+        })
+        .from(sessions)
+        .where(eq(sessions.id, args.sessionId))
+        .for("update");
+      if (
+        !locked ||
+        !PROTECTED_TERMINAL_STATUS_SET.has(locked.status as TerminalStatus) ||
+        locked.terminalDecisionId !== args.expectedCanonicalPublicationDecisionId
+      ) {
+        return null;
+      }
+      const existingAi =
+        locked.adaptiveIntelligence && typeof locked.adaptiveIntelligence === "object"
+          ? locked.adaptiveIntelligence as AdaptiveIntelligenceShape
+          : {};
+      const existingAuthority = existingAi.failureAuthority;
+      if (!projectFailureAuthorityForOwnerAdmin(existingAuthority)) return null;
+      const appended = appendFailureAuthoritySecondaryCause(existingAuthority!, args.cause);
+      await tx
+        .update(sessions)
+        .set({
+          adaptiveIntelligence: {
+            ...existingAi,
+            failureAuthority: appended,
+          },
+        })
+        .where(and(
+          eq(sessions.id, args.sessionId),
+          eq(sessions.terminalDecisionId, args.expectedCanonicalPublicationDecisionId),
+        ));
+      return appended;
     });
   }
 

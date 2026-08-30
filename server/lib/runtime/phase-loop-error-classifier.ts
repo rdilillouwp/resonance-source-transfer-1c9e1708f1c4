@@ -254,3 +254,17 @@ export function getHandledPhaseLoopSafetyNetOutcome(error: unknown): unknown | n
   }
   return null;
 }
+
+/**
+ * Route-boundary single-invocation guard. An inner controller safety net may
+ * attach its completed outcome to an enriched infrastructure error; the outer
+ * HTTP boundary must reuse that outcome instead of running terminal handling a
+ * second time.
+ */
+export async function resolvePhaseLoopSafetyNetOnce<T>(
+  error: unknown,
+  invokeSafetyNet: () => Promise<T>,
+): Promise<T> {
+  const handled = getHandledPhaseLoopSafetyNetOutcome(error);
+  return handled !== null ? handled as T : invokeSafetyNet();
+}

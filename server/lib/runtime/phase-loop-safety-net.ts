@@ -70,6 +70,11 @@ export interface SafetyNetStorage {
     standardError?: string;
     failureAuthority?: FailureAuthorityEnvelope;
   }): Promise<unknown>;
+  appendTerminalFailureAuthoritySecondaryCause?(args: {
+    sessionId: number;
+    expectedCanonicalPublicationDecisionId: string;
+    cause: FailureAuthoritySecondaryCause;
+  }): Promise<FailureAuthorityEnvelope | null>;
 }
 
 export interface SafetyNetInputs {
@@ -237,12 +242,23 @@ export async function handlePhaseLoopFailure(inputs: SafetyNetInputs): Promise<S
         });
       if (secondaryCauses.length > 0) {
         try {
-          const current = await storage.getSession(sessionId);
-          const currentAi = (current?.adaptiveIntelligence as Record<string, unknown> | null) ?? {};
-          await storage.updateSessionAdaptiveIntelligence(sessionId, {
-            ...currentAi,
-            failureAuthority,
-          });
+          if (storage.appendTerminalFailureAuthoritySecondaryCause) {
+            for (const cause of secondaryCauses) {
+              const appended = await storage.appendTerminalFailureAuthoritySecondaryCause({
+                sessionId,
+                expectedCanonicalPublicationDecisionId: receipt.canonicalPublicationDecisionId,
+                cause,
+              });
+              if (appended) failureAuthority = appended;
+            }
+          } else {
+            const current = await storage.getSession(sessionId);
+            const currentAi = (current?.adaptiveIntelligence as Record<string, unknown> | null) ?? {};
+            await storage.updateSessionAdaptiveIntelligence(sessionId, {
+              ...currentAi,
+              failureAuthority,
+            });
+          }
         } catch (error: unknown) {
           appendSecondary("diagnostic", error);
           console.warn(
@@ -381,11 +397,25 @@ export async function handlePhaseLoopFailure(inputs: SafetyNetInputs): Promise<S
   if (failureAuthority.secondaryCauses.length > secondaryCountBeforeClosure) {
     try {
       const current = await storage.getSession(sessionId);
-      const currentAi = (current?.adaptiveIntelligence as Record<string, unknown> | null) ?? {};
-      await storage.updateSessionAdaptiveIntelligence(sessionId, {
-        ...currentAi,
-        failureAuthority,
-      });
+      if (
+        storage.appendTerminalFailureAuthoritySecondaryCause &&
+        current?.terminalDecisionId
+      ) {
+        for (const cause of failureAuthority.secondaryCauses.slice(secondaryCountBeforeClosure)) {
+          const appended = await storage.appendTerminalFailureAuthoritySecondaryCause({
+            sessionId,
+            expectedCanonicalPublicationDecisionId: current.terminalDecisionId,
+            cause,
+          });
+          if (appended) failureAuthority = appended;
+        }
+      } else {
+        const currentAi = (current?.adaptiveIntelligence as Record<string, unknown> | null) ?? {};
+        await storage.updateSessionAdaptiveIntelligence(sessionId, {
+          ...currentAi,
+          failureAuthority,
+        });
+      }
     } catch (diagnosticErr) {
       appendSecondary("diagnostic", diagnosticErr);
     }

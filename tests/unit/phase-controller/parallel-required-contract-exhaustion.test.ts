@@ -3,10 +3,12 @@ import { resolve } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import {
   _settleParallelPhaseGroupWithContractAbort,
+  persistRequiredCognitiveContractExhaustionAndThrow,
 } from "../../../server/lib/runtime/phase-controller";
 import {
   RequiredPhaseContractValidationError,
 } from "../../../server/lib/runtime/phase-loop-error-classifier";
+import { storage } from "../../../server/storage";
 
 describe("parallel required-contract exhaustion", () => {
   it("aborts siblings promptly and awaits their cleanup before returning settlements", async () => {
@@ -133,32 +135,100 @@ describe("parallel required-contract exhaustion", () => {
     );
   });
 
-  it("canonicalizes the failed attempt before throwing and before semantic verification", () => {
-    const source = readFileSync(
-      resolve(process.cwd(), "server/lib/runtime/phase-controller.ts"),
-      "utf8",
-    );
-    const requiredGuard = source.indexOf(
-      'result.hardlockReason?.startsWith("REQUIRED_PHASE_CONTRACT_VALIDATION:")',
-    );
-    const failedAttemptWrite = source.indexOf(
-      "await finalizeCanonicalWorkerPhaseAttempt(",
-      requiredGuard,
-    );
-    const requiredThrow = source.indexOf(
-      "throw new RequiredPhaseContractValidationError(",
-      failedAttemptWrite,
-    );
-    const semanticVerification = source.indexOf(
-      "const semanticVerificationStartedAt = Date.now()",
-      requiredThrow,
-    );
+  it("settles the worker attempt and sealed-plan disposition without advancing the cursor", async () => {
+    const events: string[] = [];
+    const sessionId = 91_101;
+    const generation = 7;
+    const hardlockReason = "REQUIRED_PHASE_CONTRACT_VALIDATION:CONTRACT_INVALID";
 
-    expect(requiredGuard).toBeGreaterThan(-1);
-    expect(failedAttemptWrite).toBeGreaterThan(requiredGuard);
-    expect(source.slice(failedAttemptWrite, requiredThrow)).toContain('"failed"');
-    expect(source.slice(failedAttemptWrite, requiredThrow)).toContain('"FAILED"');
-    expect(requiredThrow).toBeGreaterThan(failedAttemptWrite);
-    expect(semanticVerification).toBeGreaterThan(requiredThrow);
+    vi.spyOn(storage, "getPhaseExecutions").mockResolvedValue([{
+      id: 444,
+      sessionId,
+      phaseId: "phase_7",
+      status: "running",
+      retries: 1,
+      attemptOrdinal: 2,
+      phaseAttemptId: "attempt-2",
+    }] as never);
+    vi.spyOn(storage, "updatePhaseExecution").mockImplementation(async () => {
+      events.push("worker_attempt_failed");
+      return {} as never;
+    });
+    vi.spyOn(storage, "createAuditLogIfGenerationMatches").mockImplementation(async () => {
+      events.push("attempt_canonicalized_audit");
+      return { written: true } as never;
+    });
+    vi.spyOn(storage, "getSession").mockResolvedValue({
+      id: sessionId,
+      currentPhaseIndex: 6,
+      routeExecutionGeneration: generation,
+      adaptiveIntelligence: {
+        executionPlan: {
+          planId: "plan-required-contract",
+          planRevision: 3,
+        },
+      },
+    } as never);
+    const dispositionWrite = vi.spyOn(storage, "persistPhaseDisposition")
+      .mockImplementation(async (input) => {
+        events.push("sealed_plan_failed");
+        expect(input).toMatchObject({
+          sessionId,
+          planId: "plan-required-contract",
+          planRevision: 3,
+          routeExecutionGeneration: generation,
+          phaseId: "phase_7",
+          disposition: "failed",
+          source: "required_cognitive_contract_exhausted",
+          reason: hardlockReason,
+          phaseExecutionId: 444,
+          attemptId: "attempt-2",
+          attemptOrdinal: 2,
+          details: {
+            cognitiveAssessment: {
+              status: "unavailable",
+              reasonCode: "CONTRACT_INVALID",
+              dimensions: [],
+            },
+          },
+        });
+        return { status: "created", disposition: {} } as never;
+      });
+    const progressWrite = vi.spyOn(storage, "updateSessionProgressIfGenerationMatches");
+    let downstreamReached = false;
+
+    await expect((async () => {
+      await persistRequiredCognitiveContractExhaustionAndThrow(
+        sessionId,
+        "phase_7",
+        generation,
+        {
+          hardlockReason,
+          cognitiveAssessment: {
+            status: "unavailable",
+            reasonCode: "CONTRACT_INVALID",
+            dimensions: [],
+          },
+          cognitiveContractIssues: [{
+            category: "cross_field",
+            code: "UNKNOWN_PHASE_ID",
+            path: "$.cognitiveAssessment.dimensions[0].requestedPhaseIds",
+            message: "unknown phase",
+          }],
+          phaseAttemptId: "attempt-2",
+          attemptOrdinal: 2,
+        },
+      );
+      downstreamReached = true;
+    })()).rejects.toBeInstanceOf(RequiredPhaseContractValidationError);
+
+    expect(events).toEqual([
+      "worker_attempt_failed",
+      "attempt_canonicalized_audit",
+      "sealed_plan_failed",
+    ]);
+    expect(dispositionWrite).toHaveBeenCalledTimes(1);
+    expect(progressWrite).not.toHaveBeenCalled();
+    expect(downstreamReached).toBe(false);
   });
 });
