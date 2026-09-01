@@ -1,0 +1,74 @@
+{
+  "chunks": {
+    "count": 1,
+    "max_bytes": 90000000,
+    "ordered": [
+      {
+        "bytes": 2471344,
+        "filename": "RESONANCE_PRODUCTION_EVIDENCE_SUPPLEMENT_20260901.enc.part-0000",
+        "order": 1,
+        "path": "encrypted-production-evidence-supplement-20260901/chunks/RESONANCE_PRODUCTION_EVIDENCE_SUPPLEMENT_20260901.enc.part-0000",
+        "sha256": "38f339b068a69f1b8976e47a8476d0fc284a6cbf3533f8039cfbaed8a88a694d"
+      }
+    ],
+    "reconstruction_order": "ascending order field; concatenate raw chunk bytes"
+  },
+  "cipher": {
+    "algorithm": "AES-256-CBC",
+    "digest": "SHA-256",
+    "iterations": 600000,
+    "key_derivation": "PBKDF2",
+    "passphrase": "not stored in manifest or repository",
+    "salt": true,
+    "salt_storage": "embedded OpenSSL Salted__ header"
+  },
+  "ciphertext": {
+    "bytes": 2471344,
+    "decrypt_compare_verified": true,
+    "format": "OpenSSL salted enc ciphertext",
+    "local_source_path": "artifacts/transfer-encrypted-production-evidence-20260901/RESONANCE_PRODUCTION_EVIDENCE_SUPPLEMENT_20260901.enc",
+    "salt_header_magic": "Salted__",
+    "sha256": "38f339b068a69f1b8976e47a8476d0fc284a6cbf3533f8039cfbaed8a88a694d"
+  },
+  "created_at_utc": "2026-09-01",
+  "credential_scan": {
+    "actual_values_excluded": true,
+    "report_path": "artifacts/evidence-supplement-20260901/CREDENTIAL_SCAN_REPORT.json",
+    "report_sha256": "4d4f3b51a83a0637dda02afa05a2ef03f96a6c6c8f1decca5c60f7fc5ae8a658",
+    "result": "zero_matches",
+    "scope": "plaintext evidence supplement staging before encryption"
+  },
+  "manifest_format": "resonance-encrypted-transfer-manifest-v1",
+  "plaintext": {
+    "archive_type": "ZIP64-compatible ZIP",
+    "bytes": 2471327,
+    "sha256": "b3401911b3d2f92a1e1ab9a53c3aad8484bbab5bc4daf605bbdd63f9e2060493",
+    "sha256_verified_before_encryption": true,
+    "source_path": "artifacts/RESONANCE_PRODUCTION_EVIDENCE_SUPPLEMENT_20260901.zip"
+  },
+  "scope_controls": {
+    "application_source_committed": false,
+    "benchmarks_mutated": false,
+    "database_mutated": false,
+    "deployment_mutated": false,
+    "git_main_mutated": false,
+    "plaintext_committed": false,
+    "publication_mutated": false,
+    "read_only_evidence_source": true,
+    "sessions_mutated": false
+  },
+  "source_checkout_provenance": {
+    "checkout_branch": "session-3147-integration",
+    "checkout_commit": "c3d9e6fb21c7190f3719c1ca4df099ace1942176",
+    "checkout_tree": "71c3e25092c5d10921563dee720e29465b5bddcb",
+    "deployed_repair_commit": "6b0c46e6cea3e7c159b96a91f43b699be97de7cb",
+    "deployed_tree": "dfa72b5462a14f98d453ce0d663b3cee90663151",
+    "production_url": "https://urbanwolfprotocol.com",
+    "replit_app_id": "015c0ce4-fe70-4257-9742-743cdf149a50"
+  },
+  "transfer": {
+    "branch": "codex/encrypted-production-evidence-supplement-20260901",
+    "repository": "rdilillouwp/resonance-source-transfer-1c9e1708f1c4",
+    "tree_policy": "orphan branch containing only this manifest and encrypted chunks"
+  }
+}
