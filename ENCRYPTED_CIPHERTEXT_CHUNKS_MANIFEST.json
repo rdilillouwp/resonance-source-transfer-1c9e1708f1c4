@@ -1,0 +1,133 @@
+{
+  "format": "encrypted-ciphertext-chunk-transfer",
+  "version": 1,
+  "createdAt": "2026-09-01T10:43:34.213709Z",
+  "chunkSizeLimitBytes": 90000000,
+  "ciphertexts": [
+    {
+      "originalCiphertextFilename": "RESONANCE_HANDOVER.part-01-of-03.enc",
+      "originalCiphertextBytes": 500000032,
+      "originalCiphertextSha256": "5f0370e44cb1776bc7c3c44de17d26529240bbe20a7ef01d1965650f92c5b2f8",
+      "chunks": [
+        {
+          "order": 1,
+          "filename": "RESONANCE_HANDOVER.part-01-of-03.enc.chunk-001-of-006",
+          "bytes": 90000000,
+          "sha256": "cbcbf28dc7266e18a008faa4ecea5db51f3a033738c8359c8c408ecc94acdb96"
+        },
+        {
+          "order": 2,
+          "filename": "RESONANCE_HANDOVER.part-01-of-03.enc.chunk-002-of-006",
+          "bytes": 90000000,
+          "sha256": "ea4e689820421dc95329a00a8d1cd6eb60a0000b2a6fca36486dcd6b7c4fe91f"
+        },
+        {
+          "order": 3,
+          "filename": "RESONANCE_HANDOVER.part-01-of-03.enc.chunk-003-of-006",
+          "bytes": 90000000,
+          "sha256": "5e6b413f7ec6e0ec248b2524cd2df65d4aee6b50d8bc52422f101128512ae6ed"
+        },
+        {
+          "order": 4,
+          "filename": "RESONANCE_HANDOVER.part-01-of-03.enc.chunk-004-of-006",
+          "bytes": 90000000,
+          "sha256": "2ca3863bed527c0c4ca9234c3b3015af4f19236db151e2653dae5a3efac9d98b"
+        },
+        {
+          "order": 5,
+          "filename": "RESONANCE_HANDOVER.part-01-of-03.enc.chunk-005-of-006",
+          "bytes": 90000000,
+          "sha256": "0e8b873b23b527a457df83e10303ffea201fc21f1dcb572b79f5475cc4fedabf"
+        },
+        {
+          "order": 6,
+          "filename": "RESONANCE_HANDOVER.part-01-of-03.enc.chunk-006-of-006",
+          "bytes": 50000032,
+          "sha256": "497a93c19f1792507c3cd97e1ae1822fd72f23de4529a8796c2e8b9c9e718e3b"
+        }
+      ]
+    },
+    {
+      "originalCiphertextFilename": "RESONANCE_HANDOVER.part-02-of-03.enc",
+      "originalCiphertextBytes": 500000032,
+      "originalCiphertextSha256": "32ff709104c9741efd9f7a4d818b7dbab71f76f67ba5033b87ff6a34e6b3af74",
+      "chunks": [
+        {
+          "order": 1,
+          "filename": "RESONANCE_HANDOVER.part-02-of-03.enc.chunk-001-of-006",
+          "bytes": 90000000,
+          "sha256": "312d6eed758e286a9c51da30581bedfd5e7174118c0802e27b05ee4fd136facc"
+        },
+        {
+          "order": 2,
+          "filename": "RESONANCE_HANDOVER.part-02-of-03.enc.chunk-002-of-006",
+          "bytes": 90000000,
+          "sha256": "1f589b7cdd4879def75573b4243db3262ca2efe9de77e48dba1b18e5e3e02fc5"
+        },
+        {
+          "order": 3,
+          "filename": "RESONANCE_HANDOVER.part-02-of-03.enc.chunk-003-of-006",
+          "bytes": 90000000,
+          "sha256": "c1087a0d5571146b9a17e5534fa6c1c74910891697292a52ad00f153fa42079a"
+        },
+        {
+          "order": 4,
+          "filename": "RESONANCE_HANDOVER.part-02-of-03.enc.chunk-004-of-006",
+          "bytes": 90000000,
+          "sha256": "53ec3de8e915b7fad2bb0871f1b402e10390fd989bdcb75cb4c8e59cc7f9463f"
+        },
+        {
+          "order": 5,
+          "filename": "RESONANCE_HANDOVER.part-02-of-03.enc.chunk-005-of-006",
+          "bytes": 90000000,
+          "sha256": "00df4adb5fe22cf282f59fb6a2b68e0b9cfca8fafce23136122cc27e27172f71"
+        },
+        {
+          "order": 6,
+          "filename": "RESONANCE_HANDOVER.part-02-of-03.enc.chunk-006-of-006",
+          "bytes": 50000032,
+          "sha256": "25c87fdfb4c7233a04bdf5f3082e5955e1f4d87e612064155723bad4457e1d34"
+        }
+      ]
+    },
+    {
+      "originalCiphertextFilename": "RESONANCE_HANDOVER.part-03-of-03.enc",
+      "originalCiphertextBytes": 178888368,
+      "originalCiphertextSha256": "8fa32d9be975e820017fa2ee7cf48e11c11a29502b7831dfb6df87da69df3e17",
+      "chunks": [
+        {
+          "order": 1,
+          "filename": "RESONANCE_HANDOVER.part-03-of-03.enc.chunk-001-of-002",
+          "bytes": 90000000,
+          "sha256": "3acc8b86738d8538819615d755cf402e36a9d2ecfaa232b83d55e18f7e86ed2a"
+        },
+        {
+          "order": 2,
+          "filename": "RESONANCE_HANDOVER.part-03-of-03.enc.chunk-002-of-002",
+          "bytes": 88888368,
+          "sha256": "c081ba5020703655114f3c275830a9dc8b74db89d5b2be171a1eb136566a6d96"
+        }
+      ]
+    }
+  ],
+  "reconstruction": {
+    "order": [
+      "RESONANCE_HANDOVER.part-01-of-03.enc.chunk-001-of-006",
+      "RESONANCE_HANDOVER.part-01-of-03.enc.chunk-002-of-006",
+      "RESONANCE_HANDOVER.part-01-of-03.enc.chunk-003-of-006",
+      "RESONANCE_HANDOVER.part-01-of-03.enc.chunk-004-of-006",
+      "RESONANCE_HANDOVER.part-01-of-03.enc.chunk-005-of-006",
+      "RESONANCE_HANDOVER.part-01-of-03.enc.chunk-006-of-006",
+      "RESONANCE_HANDOVER.part-02-of-03.enc.chunk-001-of-006",
+      "RESONANCE_HANDOVER.part-02-of-03.enc.chunk-002-of-006",
+      "RESONANCE_HANDOVER.part-02-of-03.enc.chunk-003-of-006",
+      "RESONANCE_HANDOVER.part-02-of-03.enc.chunk-004-of-006",
+      "RESONANCE_HANDOVER.part-02-of-03.enc.chunk-005-of-006",
+      "RESONANCE_HANDOVER.part-02-of-03.enc.chunk-006-of-006",
+      "RESONANCE_HANDOVER.part-03-of-03.enc.chunk-001-of-002",
+      "RESONANCE_HANDOVER.part-03-of-03.enc.chunk-002-of-002"
+    ],
+    "method": "concatenate each ciphertext group in numeric chunk order; concatenate the three reconstructed ciphertexts in original part order"
+  },
+  "noMutationAttestation": "Only encrypted ciphertext chunks and transfer metadata were prepared. No source contents or application, database, sessions, benchmark, deployment, or production state was changed."
+}
